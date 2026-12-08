@@ -135,7 +135,8 @@ enabled = true
 #   ALLOWED_ORIGINS_JSON       — JSON array of allowed CORS origins (optional; defaults to integritystudio.ai and integritystudio.dev, apex and www — workers/lib/http/cors.ts)
 #   STRIPE_SECRET_KEY, STRIPE_PLAN_TO_PRICE_JSON, APP_BASE_URL
 #                              — no longer read (/create-checkout-session removed; checkout is
-#                                api-gateway's org-scoped route); unbind from both Workers.
+#                                api-gateway's org-scoped route); unbound from sender-worker and
+#                                sender-worker-dev 2026-12-08 (APP_BASE_URL was never bound).
 #   SENTRY_DSN                 — Sentry DSN (optional; unset = no reporting). Reports unhandled
 #                                exceptions.
 #                                prd binds the `integritystudio-ai` project, the receiver's, from

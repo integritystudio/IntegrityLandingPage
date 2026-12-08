@@ -30,7 +30,6 @@ interface Env {
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
   ALLOWED_ORIGINS_JSON?: string;
-  APP_BASE_URL?: string;
 }
 
 import worker from './index';
