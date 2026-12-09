@@ -79,9 +79,23 @@ select assert_no_table('J2b no update on organizations', 'update public.organiza
 select assert_no_table('J2c no select on users', 'select count(*) from public.users');
 rollback;
 
-select assert_eq('J2d no table privilege of any kind on organizations',
+select assert_eq('J2d no table privilege of any kind in public',
   (select string_agg(privilege_type, ',') from information_schema.role_table_grants
     where grantee = 'judge_reader' and table_schema = 'public'), null);
+
+-- J2e what judge_reader can execute in public, as an explicit list. No table grant says
+-- nothing about functions: every role is a member of PUBLIC (noinherit does not change
+-- that), so judge_reader also executes any function whose PUBLIC grant was never revoked.
+-- Here that is the tier mapping and the two trigger functions of 20260927000000. On a
+-- hosted project, run the same query: anything on the list beyond judge_org_plan is
+-- reachable with a leaked judge_reader credential.
+select assert_eq('J2e judge_reader executes its function and what PUBLIC may',
+  (select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text)
+     from pg_proc p
+    where p.pronamespace = 'public'::regnamespace
+      and has_function_privilege('judge_reader', p.oid, 'execute')
+      and p.proname not in ('assert_role', 'assert_eq', 'assert_no_execute', 'assert_no_table', 'plan_row')),
+  'judge_org_plan(uuid), organizations_propagate_tier(), plan_to_api_key_tier(text), users_derive_tier()');
 
 -- J3 anon and authenticated cannot call it, despite the hosted default privileges
 begin;
