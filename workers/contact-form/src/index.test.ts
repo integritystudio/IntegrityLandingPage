@@ -1888,6 +1888,117 @@ describe('Contact Form Worker', () => {
       expect(data.error).toContain('Service temporarily unavailable');
     });
 
+    describe('single use (F13)', () => {
+      const storeKV = () => {
+        const store: Record<string, string> = {};
+        return {
+          store,
+          get: vi.fn(async (key: string, format?: string) => {
+            const value = store[key] ?? null;
+            return value !== null && format === 'json' ? JSON.parse(value) : value;
+          }),
+          put: vi.fn(async (key: string, value: string, _opts?: { expirationTtl?: number }) => {
+            store[key] = value;
+          }),
+        };
+      };
+      const body = {
+        name: 'John Doe',
+        email: 'john@example.com',
+        message: 'This is a valid message for testing.',
+      };
+
+      it('mints a {timestamp}.{nonce}.{signature} token, distinct on every request', async () => {
+        const first = await (await worker.fetch(createRequest('GET'), mockEnv)).json() as { csrfToken: string };
+        const second = await (await worker.fetch(createRequest('GET'), mockEnv)).json() as { csrfToken: string };
+
+        expect(first.csrfToken).toMatch(/^\d+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
+        expect(first.csrfToken).not.toBe(second.csrfToken);
+      });
+
+      it('accepts a freshly minted token for a submission', async () => {
+        mockResendInstance.emails.send.mockResolvedValue({ data: { id: 'email_1' }, error: null });
+        const { csrfToken } = await (await worker.fetch(createRequest('GET'), mockEnv)).json() as { csrfToken: string };
+
+        const response = await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': csrfToken }), mockEnv);
+
+        expect(response.status).toBe(200);
+      });
+
+      it('refuses a token a successful submission already spent, and sends once', async () => {
+        mockResendInstance.emails.send.mockResolvedValue({ data: { id: 'email_1' }, error: null });
+        const kv = storeKV();
+        const env = { ...mockEnv, RATE_LIMIT_KV: kv as unknown as KVNamespace };
+        const token = await generateTestCsrfToken(mockEnv.CSRF_SECRET);
+
+        const first = await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': token, 'CF-Connecting-IP': 'replay-1' }), env);
+        const replay = await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': token, 'CF-Connecting-IP': 'replay-2' }), env);
+
+        expect(first.status).toBe(200);
+        expect(replay.status).toBe(403);
+        expect((await replay.json() as ErrorResponse).error).toBe('CSRF token already used');
+        expect(mockResendInstance.emails.send).toHaveBeenCalledTimes(1);
+      });
+
+      it('answers a retry with the same idempotency key from the cache, not a 403', async () => {
+        mockResendInstance.emails.send.mockResolvedValue({ data: { id: 'email_1' }, error: null });
+        const kv = storeKV();
+        const env = { ...mockEnv, RATE_LIMIT_KV: kv as unknown as KVNamespace };
+        const headers = { 'X-CSRF-Token': await generateTestCsrfToken(mockEnv.CSRF_SECRET), 'X-Idempotency-Key': 'idem-f13' };
+
+        const first = await worker.fetch(createRequest('POST', body, headers), env);
+        const retry = await worker.fetch(createRequest('POST', body, headers), env);
+
+        expect(first.status).toBe(200);
+        expect(retry.status).toBe(200);
+        expect(mockResendInstance.emails.send).toHaveBeenCalledTimes(1);
+      });
+
+      it('leaves the token usable when the send fails, so the client can retry', async () => {
+        const kv = storeKV();
+        const env = { ...mockEnv, RATE_LIMIT_KV: kv as unknown as KVNamespace };
+        const token = await generateTestCsrfToken(mockEnv.CSRF_SECRET);
+        mockResendInstance.emails.send.mockResolvedValueOnce({ data: null, error: { message: 'down' } });
+        mockResendInstance.emails.send.mockResolvedValueOnce({ data: { id: 'email_2' }, error: null });
+
+        const failed = await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': token }), env);
+        const retried = await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': token }), env);
+
+        expect(failed.status).toBe(500);
+        expect(retried.status).toBe(200);
+      });
+
+      it('keeps the spent mark no longer than the token could live', async () => {
+        mockResendInstance.emails.send.mockResolvedValue({ data: { id: 'email_1' }, error: null });
+        const kv = storeKV();
+        const env = { ...mockEnv, RATE_LIMIT_KV: kv as unknown as KVNamespace };
+        const issuedAt = Date.now() - CSRF_TOKEN_MAX_AGE_MS / 2;
+
+        await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': await generateTestCsrfToken(mockEnv.CSRF_SECRET, issuedAt) }), env);
+
+        const spend = kv.put.mock.calls.find(([key]) => key.startsWith('csrf-used:'));
+        expect(spend).toBeDefined();
+        const ttl = spend?.[2]?.expirationTtl ?? 0;
+        expect(ttl).toBeGreaterThanOrEqual(60);
+        expect(ttl).toBeLessThanOrEqual(CSRF_TOKEN_MAX_AGE_MS / 2 / 1000 + 1);
+      });
+
+      it('still accepts the submission when the spent check cannot read KV', async () => {
+        mockResendInstance.emails.send.mockResolvedValue({ data: { id: 'email_1' }, error: null });
+        const kv = storeKV();
+        const read = kv.get.getMockImplementation();
+        kv.get.mockImplementation(async (key: string, format?: string) => {
+          if (key.startsWith('csrf-used:')) throw new Error('KV unavailable');
+          return read?.(key, format) ?? null;
+        });
+        const env = { ...mockEnv, RATE_LIMIT_KV: kv as unknown as KVNamespace };
+
+        const response = await worker.fetch(createRequest('POST', body, { 'X-CSRF-Token': await generateTestCsrfToken(mockEnv.CSRF_SECRET) }), env);
+
+        expect(response.status).toBe(200);
+      });
+    });
+
     it('includes X-CSRF-Token in CORS allowed headers', async () => {
       const request = createRequest('OPTIONS');
       const response = await worker.fetch(request, mockEnvWithCsrf);

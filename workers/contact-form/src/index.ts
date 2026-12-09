@@ -57,6 +57,11 @@ const inMemoryRateLimit = new Map<string, RateLimitData>();
 let kvFailureCount = 0;
 let kvCircuitResetAt = 0;
 
+/** True while the KV circuit breaker is open: callers then skip KV altogether. */
+function kvCircuitOpen(now: number = Date.now()): boolean {
+  return kvFailureCount >= KV_CIRCUIT_BREAKER_THRESHOLD && now < kvCircuitResetAt;
+}
+
 /**
  * In-memory rate limiting fallback.
  * Less precise than KV (per-isolate, not global) but prevents abuse.
@@ -141,7 +146,7 @@ async function checkRateLimit(
   }
 
   // Circuit breaker: skip KV if too many recent failures — in-memory is sole mechanism
-  if (kvFailureCount >= KV_CIRCUIT_BREAKER_THRESHOLD && now < kvCircuitResetAt) {
+  if (kvCircuitOpen(now)) {
     return { ...inMemoryResult, degraded: true };
   }
 
@@ -206,43 +211,52 @@ function getClientIP(request: Request): string {
          'unknown';
 }
 
+/** KV key prefix marking a CSRF token as spent; the suffix is the token's signature. */
+const CSRF_USED_KEY_PREFIX = 'csrf-used:';
+
+type CsrfCheck = { error: string } | { error: null; id: string; issuedAt: number };
+
 /**
- * Validate CSRF token using HMAC-SHA256.
- * Token format: {timestamp}.{signature}
- * Returns null if valid, error message if invalid.
+ * Validate a CSRF token using HMAC-SHA256.
+ * Token format: `{timestamp}.{nonce}.{signature}`, signed over `{timestamp}.{nonce}`.
+ * The pre-nonce form `{timestamp}.{signature}` is still accepted until the last one
+ * minted before the change expires (CSRF_TOKEN_MAX_AGE_MS); it is single-use too.
+ * On success returns the signature as the token's id, which the caller marks spent.
  */
 async function validateCsrfToken(
   token: string | null,
   secret: string
-): Promise<string | null> {
+): Promise<CsrfCheck> {
   if (!token) {
-    return 'Missing CSRF token';
+    return { error: 'Missing CSRF token' };
   }
 
   const parts = token.split('.');
-  if (parts.length !== 2) {
-    return 'Invalid CSRF token format';
+  if (parts.length !== 2 && parts.length !== 3) {
+    return { error: 'Invalid CSRF token format' };
   }
 
-  const [timestampStr, signature] = parts;
+  const timestampStr = parts[0];
+  const signature = parts[parts.length - 1];
+  const signed = parts.slice(0, -1).join('.');
   const timestamp = parseInt(timestampStr, 10);
 
   if (isNaN(timestamp)) {
-    return 'Invalid CSRF token timestamp';
+    return { error: 'Invalid CSRF token timestamp' };
   }
 
   // Check token age
   const now = Date.now();
   if (now - timestamp > CSRF_TOKEN_MAX_AGE_MS) {
-    return 'CSRF token expired';
+    return { error: 'CSRF token expired' };
   }
 
-  const signatureBytes = await hmacSign(secret, timestampStr);
+  const signatureBytes = await hmacSign(secret, signed);
   const expectedSignature = arrayBufferToBase64Url(signatureBytes);
 
   // Constant-time comparison
   if (signature.length !== expectedSignature.length) {
-    return 'Invalid CSRF token';
+    return { error: 'Invalid CSRF token' };
   }
 
   let mismatch = 0;
@@ -251,10 +265,15 @@ async function validateCsrfToken(
   }
 
   if (mismatch !== 0) {
-    return 'Invalid CSRF token';
+    return { error: 'Invalid CSRF token' };
   }
 
-  return null;
+  return { error: null, id: signature, issuedAt: timestamp };
+}
+
+/** Seconds until a token issued at `issuedAt` expires, floored at KV's minimum TTL. */
+function csrfUsedTtlSeconds(issuedAt: number): number {
+  return Math.max(MIN_KV_TTL_SECONDS, Math.ceil((issuedAt + CSRF_TOKEN_MAX_AGE_MS - Date.now()) / 1000));
 }
 
 
@@ -297,14 +316,16 @@ function getCorsHeaders(request: Request, env: Env): Record<string, string> | nu
 
 /**
  * Generate a signed CSRF token.
- * Token format: {timestamp}.{signature}
+ * Token format: {timestamp}.{nonce}.{signature}. The nonce keeps two tokens minted in
+ * the same millisecond distinct, since each is spent on its first successful use.
  */
 async function generateCsrfToken(secret: string): Promise<string> {
   const timestamp = Date.now().toString();
-  const signatureBytes = await hmacSign(secret, timestamp);
+  const nonce = arrayBufferToBase64Url(crypto.getRandomValues(new Uint8Array(16)).buffer);
+  const signatureBytes = await hmacSign(secret, `${timestamp}.${nonce}`);
   const signature = arrayBufferToBase64Url(signatureBytes);
 
-  return `${timestamp}.${signature}`;
+  return `${timestamp}.${nonce}.${signature}`;
 }
 
 /** Reset in-memory rate limit state (for testing only). */
@@ -481,8 +502,9 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
       );
     }
     const csrfToken = request.headers.get('X-CSRF-Token');
-    const csrfError = await validateCsrfToken(csrfToken, env.CSRF_SECRET);
-    if (csrfError) {
+    const csrf = await validateCsrfToken(csrfToken, env.CSRF_SECRET);
+    if (csrf.error !== null) {
+      const csrfError = csrf.error;
       console.warn(JSON.stringify({
         level: 'warn',
         event: 'csrf_validation_failed',
@@ -518,6 +540,45 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
         }
       } catch {
         // KV error - proceed without deduplication
+      }
+    }
+
+    // A CSRF token is spent by its first successful submission (marked below). Checked
+    // after the idempotency hit, so a client retrying a sent form gets the cached answer.
+    // A 403 makes the client fetch a fresh token. KV unavailable or its circuit open:
+    // proceed, logged.
+    if (env.RATE_LIMIT_KV && kvCircuitOpen()) {
+      console.warn(JSON.stringify({
+        level: 'warn',
+        event: 'csrf_replay_check_unavailable',
+        requestId,
+        reason: 'kv_circuit_open',
+        timestamp: new Date().toISOString(),
+      }));
+    } else if (env.RATE_LIMIT_KV) {
+      let spent = false;
+      try {
+        spent = (await env.RATE_LIMIT_KV.get(`${CSRF_USED_KEY_PREFIX}${csrf.id}`)) !== null;
+      } catch {
+        console.warn(JSON.stringify({
+          level: 'warn',
+          event: 'csrf_replay_check_unavailable',
+          requestId,
+          timestamp: new Date().toISOString(),
+        }));
+      }
+      if (spent) {
+        console.warn(JSON.stringify({
+          level: 'warn',
+          event: 'csrf_token_replayed',
+          requestId,
+          ip: clientIP,
+          timestamp: new Date().toISOString(),
+        }));
+        return new Response(
+          JSON.stringify({ error: 'CSRF token already used' }),
+          { status: 403, headers: responseHeaders }
+        );
       }
     }
 
@@ -626,6 +687,19 @@ Sent from IntegrityStudio.ai contact form at ${new Date().toISOString()}
         message: "Thank you for your message! We'll respond within 24 hours.",
         submissionId,
       });
+
+      // Spend the CSRF token, so it cannot send a second message
+      if (env.RATE_LIMIT_KV && !kvCircuitOpen()) {
+        try {
+          await env.RATE_LIMIT_KV.put(
+            `${CSRF_USED_KEY_PREFIX}${csrf.id}`,
+            '1',
+            { expirationTtl: csrfUsedTtlSeconds(csrf.issuedAt) }
+          );
+        } catch {
+          // KV error - response still succeeds, the token stays reusable until it expires
+        }
+      }
 
       // Store idempotency key to prevent duplicate processing (5 min TTL)
       if (idempotencyKey && env.RATE_LIMIT_KV) {
