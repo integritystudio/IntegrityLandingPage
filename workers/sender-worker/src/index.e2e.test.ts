@@ -1,5 +1,5 @@
 /**
- * E2E tests for sender-worker — runs in the workerd runtime via @cloudflare/vitest-pool-workers.
+ * E2E tests for sender-worker — runs in the workerd runtime via @cloudflare/vitest-plugin.
  *
  * Uses SELF.fetch() to make real HTTP requests to the worker and fetchMock to
  * intercept outbound calls (Stripe; the Supabase org lookup is left unmocked and

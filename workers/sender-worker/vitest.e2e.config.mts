@@ -1,9 +1,9 @@
-import { cloudflareTest } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 /**
  * E2E config — runs the worker in the real workerd runtime via
- * @cloudflare/vitest-pool-workers, which is what provides the `cloudflare:test`
+ * @cloudflare/vitest-plugin (renamed from @cloudflare/vitest-pool-workers at 1.0.0), which is what provides the `cloudflare:test`
  * module the suite imports for `SELF` and `fetchMock`. A bare `defineConfig`
  * with no plugin cannot supply it, which is why this suite previously collected
  * zero tests.

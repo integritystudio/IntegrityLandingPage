@@ -10,8 +10,8 @@
     // this array, so dropping "node" reports them as missing modules (measured, not assumed).
     // The cost is that `process`/`Buffer` are also ambiently visible to the Worker source in
     // src/, where they do not exist at runtime without nodejs_compat — don't use them there.
-    // "@cloudflare/vitest-pool-workers/types" supplies `declare module "cloudflare:test"`.
-    "types": ["@cloudflare/workers-types", "node", "@cloudflare/vitest-pool-workers/types"],
+    // "@cloudflare/vitest-plugin/types" supplies `declare module "cloudflare:test"`.
+    "types": ["@cloudflare/workers-types", "node", "@cloudflare/vitest-plugin/types"],
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true
