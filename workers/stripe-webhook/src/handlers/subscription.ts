@@ -1,7 +1,8 @@
 import type { SubscriptionPeriod, SupabaseAdmin } from '../supabase';
 import type { HandlerResult, ApiKeyTier, StripeEvent } from '../../../lib/types';
 import { toBillingStatus } from '../../../lib/billing';
-import { SubscriptionSchema, type SubscriptionItem } from '../stripe-schemas';
+import { SubscriptionSchema, type Subscription, type SubscriptionItem } from '../stripe-schemas';
+import type { SubscriptionReader } from '../stripe-api';
 import { resolveOrgId } from './resolve-org';
 
 const MS_PER_SECOND = 1_000;
@@ -26,20 +27,14 @@ export function subscriptionPeriod(item: SubscriptionItem | undefined): Subscrip
 // validated pass-through, and `isEntitled` holds the only policy decision.
 
 /**
- * Handle customer.subscription.updated event.
- * Updates subscription status and may recompute entitlements.
+ * Write a subscription's state to its subscription row and its org: billing status, and
+ * the plan its price maps to (an unmapped price leaves `current_plan` as it is).
  */
-export async function handleSubscriptionUpdated(
-  event: StripeEvent,
+export async function writeSubscriptionState(
+  subscription: Subscription,
   db: SupabaseAdmin,
-  priceToPlan: Record<string, ApiKeyTier> = {},
+  priceToPlan: Record<string, ApiKeyTier>,
 ): Promise<HandlerResult> {
-  const parseResult = SubscriptionSchema.safeParse(event.data.object);
-  if (!parseResult.success) {
-    return { ok: false, error: `Invalid subscription payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };
-  }
-  const subscription = parseResult.data;
-
   const findResult = await resolveOrgId(subscription.customer, db, subscription.metadata?.org_id);
   if (!findResult.ok) return findResult;
 
@@ -73,6 +68,45 @@ export async function handleSubscriptionUpdated(
   }
 
   return { ok: true };
+}
+
+/**
+ * Write the subscription as Stripe holds it now, read through `readSubscription` (S3).
+ * With no reader bound (STRIPE_SECRET_KEY unset) it writes `fallback`, the event's own
+ * copy, as before — order-sensitive, and logged so the gap stays visible.
+ */
+export async function syncSubscription(
+  subscriptionId: string,
+  db: SupabaseAdmin,
+  priceToPlan: Record<string, ApiKeyTier>,
+  readSubscription: SubscriptionReader | undefined,
+  fallback?: Subscription,
+): Promise<HandlerResult> {
+  if (!readSubscription) {
+    if (!fallback) return { ok: false, error: `No Stripe reader bound to read subscription ${subscriptionId}` };
+    console.warn(`STRIPE_SECRET_KEY unbound: writing the event's copy of ${subscriptionId}, which a stale or replayed event can regress (S3)`);
+    return writeSubscriptionState(fallback, db, priceToPlan);
+  }
+  const read = await readSubscription(subscriptionId);
+  if (!read.ok) return read;
+  return writeSubscriptionState(read.subscription, db, priceToPlan);
+}
+
+/**
+ * Handle customer.subscription.created and .updated: write the subscription's current
+ * state (see syncSubscription), so a late or replayed event cannot regress it.
+ */
+export async function handleSubscriptionUpdated(
+  event: StripeEvent,
+  db: SupabaseAdmin,
+  priceToPlan: Record<string, ApiKeyTier> = {},
+  readSubscription?: SubscriptionReader,
+): Promise<HandlerResult> {
+  const parseResult = SubscriptionSchema.safeParse(event.data.object);
+  if (!parseResult.success) {
+    return { ok: false, error: `Invalid subscription payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };
+  }
+  return syncSubscription(parseResult.data.id, db, priceToPlan, readSubscription, parseResult.data);
 }
 
 /**

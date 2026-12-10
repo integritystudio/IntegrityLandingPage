@@ -5,7 +5,6 @@ import type { SupabaseAdmin } from '../supabase';
 
 function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
   return {
-    linkStripeCustomer: vi.fn().mockResolvedValue({ ok: true }),
     linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: true }),
     upsertSubscription: vi.fn().mockResolvedValue({ ok: true }),
     updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: true }),
@@ -189,5 +188,47 @@ describe('handleInvoicePaymentFailed', () => {
     const result = await handleInvoicePaymentFailed(event, db);
     expect(result.ok).toBe(true);
     expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'past_due', undefined, true);
+  });
+});
+
+// Sign-up review S3: with a reader bound an invoice event writes its subscription's current
+// state, so a late invoice.paid cannot re-entitle an org whose subscription has lapsed.
+describe('invoice events with a Stripe reader (S3)', () => {
+  const subscriptionInvoice = (type: string) => ({
+    ...makeEvent({ customer: 'cus_1', parent: { subscription_details: { subscription: 'sub_1' } } }),
+    type,
+  });
+  const current = (status: string) => vi.fn().mockResolvedValue({
+    ok: true,
+    subscription: { id: 'sub_1', customer: 'cus_1', status, items: { data: [{ price: { id: 'price_growth' } }] } },
+  });
+
+  it('a late invoice.paid writes the lapsed state Stripe holds, not active', async () => {
+    const db = makeDb();
+    const read = current('unpaid');
+    const result = await handleInvoicePaid(subscriptionInvoice('invoice.paid'), db, { price_growth: 'growth' }, read);
+    expect(result.ok).toBe(true);
+    expect(read).toHaveBeenCalledWith('sub_1');
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'unpaid', 'growth', true);
+  });
+
+  it('invoice.payment_failed writes the subscription\'s current state', async () => {
+    const db = makeDb();
+    await handleInvoicePaymentFailed(subscriptionInvoice('invoice.payment_failed'), db, { price_growth: 'growth' }, current('past_due'));
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'past_due', 'growth', true);
+  });
+
+  it('an invoice with no subscription changes no org', async () => {
+    const db = makeDb();
+    const read = current('active');
+    const result = await handleInvoicePaymentFailed(
+      { ...makeEvent({ customer: 'cus_1', subscription: null }), type: 'invoice.payment_failed' },
+      db,
+      {},
+      read,
+    );
+    expect(result.ok).toBe(true);
+    expect(read).not.toHaveBeenCalled();
+    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
   });
 });

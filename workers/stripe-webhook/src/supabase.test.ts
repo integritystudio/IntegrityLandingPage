@@ -283,59 +283,6 @@ describe('linkStripeCustomerIfUnlinked', () => {
 // linkStripeCustomer
 // ---------------------------------------------------------------------------
 
-describe('linkStripeCustomer', () => {
-  let db: ReturnType<typeof createSupabaseAdmin>;
-
-  beforeEach(() => {
-    db = makeAdmin();
-  });
-
-  it('returns { ok: true } and updates organizations table', async () => {
-    const stub = stubSupabase({
-      [`PATCH ${ORGANIZATIONS_TABLE}`]: updatedRows([{ id: 'org-1', stripe_customer_id: 'cus_123' }]),
-    });
-
-    const result = await db.linkStripeCustomer('org-1', 'cus_123');
-
-    expect(result).toEqual({ ok: true });
-    const patch = stub.find('PATCH', ORGANIZATIONS_TABLE)!;
-    expect(patch.body).toEqual({ stripe_customer_id: 'cus_123' });
-    expect(patch.url.searchParams.getAll('id')).toEqual(['eq.org-1']);
-    expect(patch.headers['prefer']).toBe(RETURN_REPRESENTATION);
-  });
-
-  it('authenticates every call with the service role key', async () => {
-    const stub = stubSupabase({ [`PATCH ${ORGANIZATIONS_TABLE}`]: updatedRows([]) });
-
-    await db.linkStripeCustomer('org-1', 'cus_123');
-
-    const patch = stub.find('PATCH', ORGANIZATIONS_TABLE)!;
-    expect(patch.headers['authorization']).toBe(`Bearer ${TEST_SERVICE_ROLE_KEY}`);
-    expect(patch.headers['apikey']).toBe(TEST_SERVICE_ROLE_KEY);
-    expect(patch.headers['content-type']).toBe('application/json');
-    expect(patch.url.origin).toBe(new URL(TEST_SUPABASE_URL).origin);
-  });
-
-  it('returns { ok: false, error } on DB failure', async () => {
-    stubSupabase({ [`PATCH ${ORGANIZATIONS_TABLE}`]: httpError(500, 'Connection timeout') });
-
-    const result = await db.linkStripeCustomer('org-1', 'cus_123');
-
-    expect(result).toEqual({ ok: false, error: 'HTTP 500: Connection timeout' });
-  });
-
-  it('returns { ok: false, error } when the DB failure carries no message body', async () => {
-    // The `?? 'Unknown error'` fallback in toVoidResult is unreachable against a
-    // real client: extractHttpError always produces an `HTTP <status>: ` prefix,
-    // so a bodyless failure still surfaces a non-empty error string.
-    stubSupabase({ [`PATCH ${ORGANIZATIONS_TABLE}`]: httpError(500, '') });
-
-    const result = await db.linkStripeCustomer('org-1', 'cus_123');
-
-    expect(result).toEqual({ ok: false, error: 'HTTP 500: ' });
-  });
-});
-
 // ---------------------------------------------------------------------------
 // upsertSubscription
 // ---------------------------------------------------------------------------

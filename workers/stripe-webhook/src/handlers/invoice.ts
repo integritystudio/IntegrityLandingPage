@@ -1,5 +1,7 @@
 import type { SupabaseAdmin } from '../supabase';
-import type { BillingStatus, HandlerResult, StripeEvent } from '../../../lib/types';
+import type { ApiKeyTier, BillingStatus, HandlerResult, StripeEvent } from '../../../lib/types';
+import type { SubscriptionReader } from '../stripe-api';
+import { syncSubscription } from './subscription';
 import { InvoiceSchema, getInvoiceOrgId, getInvoiceSubscriptionId } from '../stripe-schemas';
 import { resolveOrgId } from './resolve-org';
 
@@ -21,13 +23,42 @@ async function setBillingStatus(
 }
 
 /**
- * Handle invoice.paid event.
- * Updates subscription and org billing status to active.
+ * With a Stripe reader bound, an invoice event writes its subscription's current state:
+ * Stripe has already moved the subscription (to active on payment, to past_due or unpaid
+ * on failure, per the account's retry settings), and reading it means a late
+ * `invoice.paid` cannot re-entitle an org whose subscription has since lapsed (S3). An
+ * invoice with no subscription (a one-off charge) changes no org.
+ */
+async function syncInvoiceSubscription(
+  event: StripeEvent,
+  db: SupabaseAdmin,
+  priceToPlan: Record<string, ApiKeyTier>,
+  readSubscription: SubscriptionReader,
+): Promise<HandlerResult> {
+  const parseResult = InvoiceSchema.safeParse(event.data.object);
+  if (!parseResult.success) {
+    return { ok: false, error: `Invalid invoice payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };
+  }
+  const subscriptionId = getInvoiceSubscriptionId(parseResult.data);
+  if (!subscriptionId) {
+    console.log(`${event.type} ${event.id} has no subscription; no org state to change`);
+    return { ok: true };
+  }
+  return syncSubscription(subscriptionId, db, priceToPlan, readSubscription);
+}
+
+/**
+ * Handle invoice.paid event. With a Stripe reader, writes the subscription's current
+ * state; without one, sets the org's billing status to active, as before.
  */
 export async function handleInvoicePaid(
   event: StripeEvent,
   db: SupabaseAdmin,
+  priceToPlan: Record<string, ApiKeyTier> = {},
+  readSubscription?: SubscriptionReader,
 ): Promise<HandlerResult> {
+  if (readSubscription) return syncInvoiceSubscription(event, db, priceToPlan, readSubscription);
+
   const parseResult = InvoiceSchema.safeParse(event.data.object);
   if (!parseResult.success) {
     return { ok: false, error: `Invalid invoice payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };
@@ -45,13 +76,17 @@ export async function handleInvoicePaid(
 }
 
 /**
- * Handle invoice.payment_failed event.
- * Updates org billing status to past_due.
+ * Handle invoice.payment_failed event. With a Stripe reader, writes the subscription's
+ * current state; without one, sets the org's billing status to past_due, as before.
  */
 export async function handleInvoicePaymentFailed(
   event: StripeEvent,
   db: SupabaseAdmin,
+  priceToPlan: Record<string, ApiKeyTier> = {},
+  readSubscription?: SubscriptionReader,
 ): Promise<HandlerResult> {
+  if (readSubscription) return syncInvoiceSubscription(event, db, priceToPlan, readSubscription);
+
   const parseResult = InvoiceSchema.safeParse(event.data.object);
   if (!parseResult.success) {
     return { ok: false, error: `Invalid invoice payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };

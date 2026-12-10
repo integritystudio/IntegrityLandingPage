@@ -234,8 +234,12 @@ export async function loadBillingStatus(
        * that has never been through checkout, so it offered "Manage Billing"
        * unconditionally and every such click returned 404 from handleBillingPortal
        * (20 of 22 orgs on 2026-07-31).
+       *
+       * Checkout links the customer before the buyer pays (sign-up review S2), so an org
+       * that opened Checkout and left has a customer and is still `inactive`: it has
+       * nothing for the portal to manage and is offered checkout again.
        */
-      has_billing_account: Boolean(org.stripe_customer_id),
+      has_billing_account: Boolean(org.stripe_customer_id) && org.billing_status !== 'inactive',
     },
   };
 }
@@ -337,6 +341,76 @@ export async function handleBillingPortal(
 }
 
 /**
+ * How long a repeated checkout request for the same org, price and seats returns the same
+ * Stripe session (sign-up review S2): long enough to cover a double click and the client's
+ * retries, short enough that a buyer coming back later gets a fresh session.
+ */
+const CHECKOUT_IDEMPOTENCY_WINDOW_MS = 10 * 60 * 1000;
+
+type CustomerResult = { ok: true; id: string } | { ok: false; error: Response };
+
+/**
+ * The org's Stripe customer, created and linked if it has none (sign-up review S2).
+ *
+ * Checkout used to create a customer per session and link it on payment, so two sessions
+ * paid for one org left one subscription billing with no org reaching it. Linking first
+ * makes every session for the org use one customer. Creation carries an idempotency key
+ * per org, so concurrent requests get the same customer from Stripe, and the link only
+ * fills an empty column: a request that loses that race reads and uses the winner's.
+ */
+async function ensureStripeCustomer(
+  stripe: Stripe,
+  sb: SupabaseClient,
+  orgId: string,
+  existing: string | null,
+): Promise<CustomerResult> {
+  if (existing) return { ok: true, id: existing };
+
+  const created = await stripe.customers.create(
+    { metadata: { org_id: orgId } },
+    { idempotencyKey: `org-customer:${orgId}` },
+  );
+  const link = await sb.update<{ id: string; stripe_customer_id: string | null }>(
+    'organizations',
+    { stripe_customer_id: created.id },
+    [
+      { column: 'id', operator: 'eq', value: orgId },
+      { column: 'stripe_customer_id', operator: 'is', value: null },
+    ],
+  );
+  if (!link.ok) return { ok: false, error: serverError('Failed to link billing account') };
+  if ((link.data?.length ?? 0) > 0) return { ok: true, id: created.id };
+
+  const current = await sb.query<{ stripe_customer_id: string | null }>('organizations', {
+    select: 'stripe_customer_id',
+    filters: [{ column: 'id', operator: 'eq', value: orgId }],
+    limit: 1,
+  });
+  const winner = current.ok ? current.data[0]?.stripe_customer_id : null;
+  if (!winner) return { ok: false, error: serverError('Failed to link billing account') };
+  if (winner !== created.id) {
+    console.warn(`[checkout-session] org ${orgId} was linked to ${winner} concurrently; ${created.id} is unused`);
+  }
+  return { ok: true, id: winner };
+}
+
+/**
+ * Expire the customer's other open Checkout sessions, so a tab left open on an older
+ * session cannot also be paid (S2). Best effort: a failure is logged, and the webhook
+ * still refuses to link a second customer.
+ */
+async function expireOtherOpenSessions(stripe: Stripe, customerId: string, keepSessionId: string): Promise<void> {
+  try {
+    const open = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 10 });
+    for (const other of open.data) {
+      if (other.id !== keepSessionId) await stripe.checkout.sessions.expire(other.id);
+    }
+  } catch (e) {
+    console.error(`[checkout-session] could not expire older sessions for ${customerId}:`, e);
+  }
+}
+
+/**
  * POST /v1/orgs/:id/checkout-session
  * Starts a Stripe Checkout session so an org with no billing account can subscribe.
  * Requires a user session (owner or billing_admin), like the billing portal.
@@ -345,9 +419,10 @@ export async function handleBillingPortal(
  * the caller's email: an email resolves to the user's default org, which for a member of
  * several orgs is not necessarily the one being upgraded.
  *
- * The org id must never come from the request body. It is what `stripe-webhook` writes
- * `stripe_customer_id` from on `checkout.session.completed`, so a caller who could name
- * an arbitrary org could repoint another tenant's billing at their own Stripe customer.
+ * The org id must never come from the request body. It names the org this route links a
+ * Stripe customer to and that `stripe-webhook` grants the plan to on
+ * `checkout.session.completed`, so a caller who could name an arbitrary org could buy
+ * into, or bill, another tenant.
  */
 export async function handleCreateCheckoutSession(
   request: Request,
@@ -368,10 +443,10 @@ export async function handleCreateCheckoutSession(
   // Checked against the known tiers before it reaches a query filter (CR44).
   if (!ApiKeyTierSchema.safeParse(plan).success) return badRequest(`Unknown plan: ${plan}`);
 
-  const orgResult = await sb.query<{ id: string; stripe_customer_id: string | null }>(
+  const orgResult = await sb.query<{ id: string; stripe_customer_id: string | null; billing_status: string }>(
     'organizations',
     {
-      select: 'id, stripe_customer_id',
+      select: 'id, stripe_customer_id, billing_status',
       filters: [{ column: 'id', operator: 'eq', value: orgId }],
       limit: 1,
     },
@@ -382,12 +457,12 @@ export async function handleCreateCheckoutSession(
   }
 
   /**
-   * An org that already has a Stripe customer must go through the billing portal.
-   * Running Checkout again would mint a second customer and `linkStripeCustomer`
-   * would overwrite `stripe_customer_id`, orphaning the original subscription —
-   * it would keep billing while no longer being reachable from any org row.
+   * An org that has had a subscription goes through the billing portal. A customer on an
+   * `inactive` org is one this route linked for a checkout that was never paid, and is
+   * reused below.
    */
-  if (orgResult.data[0].stripe_customer_id) {
+  const org = orgResult.data[0];
+  if (org.stripe_customer_id && org.billing_status !== 'inactive') {
     return conflict('Organization already has a billing account; use the billing portal');
   }
 
@@ -426,8 +501,12 @@ export async function handleCreateCheckoutSession(
       ? { price: priceId, quantity: minSeats, adjustable_quantity: { enabled: true, minimum: minSeats } }
       : { price: priceId, quantity: DEFAULT_CHECKOUT_SEATS };
 
-    const session = await stripe.checkout.sessions.create({
+    const customer = await ensureStripeCustomer(stripe, sb, orgId, org.stripe_customer_id);
+    if (!customer.ok) return customer.error;
+
+    const params: Stripe.Checkout.SessionCreateParams = {
       mode: 'subscription',
+      customer: customer.id,
       line_items: [lineItem],
       success_url: `${base}/#/billing`,
       cancel_url: `${base}/#/billing`,
@@ -436,9 +515,18 @@ export async function handleCreateCheckoutSession(
       // Sessions expire within 24h while the Subscription persists for the life of the
       // billing relationship, so this copy survives to re-derive linkage later.
       subscription_data: { metadata: { org_id: orgId } },
-    });
+    };
+    // A double click or a client retry within the window gets the same session back.
+    const bucket = Math.floor(Date.now() / CHECKOUT_IDEMPOTENCY_WINDOW_MS);
+    const key = `checkout:${orgId}:${priceId}:${lineItem.quantity}:${bucket}`;
+    let session = await stripe.checkout.sessions.create(params, { idempotencyKey: key });
+    // The same key can return a session a later checkout for another plan expired.
+    if (session.status === 'expired') {
+      session = await stripe.checkout.sessions.create(params, { idempotencyKey: `${key}:${Date.now()}` });
+    }
     if (!session.url) return serverError('Stripe response missing session URL');
     sessionUrl = session.url;
+    await expireOtherOpenSessions(stripe, customer.id, session.id);
   } catch (e) {
     console.error('[checkout-session] Stripe error:', e);
     return serverError('Failed to create checkout session');

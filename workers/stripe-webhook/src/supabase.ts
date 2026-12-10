@@ -57,18 +57,6 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   const sb = createSupabaseClient(supabaseUrl, serviceRoleKey);
 
   /**
-   * Link Stripe customer to organization.
-   */
-  async function linkStripeCustomer(orgId: string, stripeCustomerId: string): Promise<VoidResult> {
-    const result = await sb.update(
-      'organizations',
-      { stripe_customer_id: stripeCustomerId },
-      [{ column: 'id', operator: 'eq', value: orgId }],
-    );
-    return toVoidResult(result);
-  }
-
-  /**
    * Link a Stripe customer to an org that has none. The `is.null` filter makes this a
    * no-op for an org that is already linked: overwriting its customer id would orphan
    * the original subscription, which keeps billing with no org row reaching it.
@@ -401,7 +389,6 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   }
 
   return {
-    linkStripeCustomer,
     linkStripeCustomerIfUnlinked,
     upsertSubscription,
     updateOrgBillingStatus,

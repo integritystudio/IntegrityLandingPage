@@ -6,7 +6,6 @@ import { STRIPE_SUBSCRIPTION_STATUSES } from '../../../lib/billing';
 
 function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
   return {
-    linkStripeCustomer: vi.fn().mockResolvedValue({ ok: true }),
     linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: true }),
     upsertSubscription: vi.fn().mockResolvedValue({ ok: true }),
     updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: true }),
@@ -315,5 +314,56 @@ describe('handleSubscriptionDeleted', () => {
     const db = makeDb();
     const result = await handleSubscriptionDeleted(event, db);
     expect(result.ok).toBe(true);
+  });
+});
+
+// Sign-up review S3: an event's own copy can be stale (out-of-order delivery, or a dead
+// letter replayed after later events). With a reader bound, what Stripe holds now is
+// written instead.
+describe('handleSubscriptionUpdated with a Stripe reader (S3)', () => {
+  const current = (status: string, price = 'price_growth') => ({
+    ok: true as const,
+    subscription: { id: 'sub_1', customer: 'cus_1', status, items: { data: [{ price: { id: price } }] } },
+  });
+
+  it('writes the current state, not a stale replayed one', async () => {
+    const db = makeDb();
+    // The replayed event says active on growth; Stripe now says canceled.
+    const read = vi.fn().mockResolvedValue(current('canceled'));
+    const result = await handleSubscriptionUpdated(
+      makeSubEvent({ ...VALID_SUBSCRIPTION, status: 'active', items: { data: [{ price: { id: 'price_growth' } }] } }),
+      db,
+      { price_growth: 'growth' },
+      read,
+    );
+    expect(result.ok).toBe(true);
+    expect(read).toHaveBeenCalledWith('sub_1');
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'canceled', 'growth', true);
+    expect(db.updateOrgBillingStatus).not.toHaveBeenCalledWith('org-1', 'active', expect.anything(), expect.anything());
+  });
+
+  it('writes the current state when an older event lands after a newer one', async () => {
+    const db = makeDb();
+    // subscription.created(incomplete) processed after the payment went through.
+    const read = vi.fn().mockResolvedValue(current('active'));
+    await handleSubscriptionUpdated(makeSubEvent({ ...VALID_SUBSCRIPTION, status: 'incomplete' }), db, { price_growth: 'growth' }, read);
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', 'growth', true);
+  });
+
+  it('fails the event when Stripe cannot be read, so it is retried', async () => {
+    const db = makeDb();
+    const read = vi.fn().mockResolvedValue({ ok: false, error: 'Stripe read of sub_1 failed: HTTP 503' });
+    const result = await handleSubscriptionUpdated(makeSubEvent(VALID_SUBSCRIPTION), db, {}, read);
+    expect(result).toEqual({ ok: false, error: 'Stripe read of sub_1 failed: HTTP 503' });
+    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+  });
+
+  it('writes the event\'s copy, and warns, while no reader is bound', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const db = makeDb();
+    const result = await handleSubscriptionUpdated(makeSubEvent(VALID_SUBSCRIPTION), db, { price_abc: 'growth' });
+    expect(result.ok).toBe(true);
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', 'growth', true);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('STRIPE_SECRET_KEY unbound'));
   });
 });

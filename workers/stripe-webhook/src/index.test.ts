@@ -20,7 +20,6 @@ const { mockDb, mockHandleCheckout, mockHandleSubscriptionUpdated } = vi.hoisted
     resolveDeadLetter: vi.fn(),
     failDeadLetter: vi.fn(),
     abandonDeadLetter: vi.fn(),
-    linkStripeCustomer: vi.fn(),
     linkStripeCustomerIfUnlinked: vi.fn(),
     upsertSubscription: vi.fn(),
     updateOrgBillingStatus: vi.fn(),
@@ -401,7 +400,20 @@ describe('handleWebhook (fetch handler)', () => {
 
     await mockCtx.flush();
     expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_created', 'customer.subscription.created');
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), { price_abc: 'growth' });
+    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), { price_abc: 'growth' }, undefined);
+  });
+
+  // S3: with STRIPE_SECRET_KEY bound, handlers get a reader for the subscription's current state.
+  it('hands the handler a Stripe reader once STRIPE_SECRET_KEY is bound', async () => {
+    const body = JSON.stringify({ id: 'evt_keyed', type: 'customer.subscription.updated', data: { object: {} } });
+    const request = await makeWebhookRequest(body);
+    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: {} });
+    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
+    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
+
+    await worker.fetch(request, { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, mockCtx.ctx);
+    await mockCtx.flush();
+    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), {}, expect.any(Function));
   });
 
   it('customer.subscription.deleted event → handleSubscriptionDeleted called, queued:true returned', async () => {
@@ -491,7 +503,7 @@ describe('price → plan map from the plans table', () => {
     await worker.fetch(await makeSubUpdatedRequest(), MOCK_ENV, mockCtx.ctx);
     await mockCtx.flush();
 
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), { price_abc: 'growth' });
+    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), { price_abc: 'growth' }, undefined);
     expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('CR38'));
   });
 
@@ -502,7 +514,7 @@ describe('price → plan map from the plans table', () => {
     await worker.fetch(await makeSubUpdatedRequest(), MOCK_ENV, mockCtx.ctx);
     await mockCtx.flush();
 
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), {});
+    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), {}, undefined);
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('CR38'));
   });
 

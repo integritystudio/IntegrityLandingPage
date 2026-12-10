@@ -4,29 +4,79 @@ import { createSupabaseAdmin } from './supabase';
 import { handleCheckoutSessionCompleted } from './handlers/checkout';
 import { handleSubscriptionUpdated, handleSubscriptionDeleted } from './handlers/subscription';
 import { handleInvoicePaid, handleInvoicePaymentFailed } from './handlers/invoice';
-import type { StripeEvent, HandlerResult } from '../../lib/types';
+import type { ApiKeyTier, StripeEvent, HandlerResult } from '../../lib/types';
+import { createSubscriptionReader, type SubscriptionReader } from './stripe-api';
 
 export interface Env {
   STRIPE_WEBHOOK_SECRET: string;
   SUPABASE_URL: string;
   SUPABASE_SERVICE_ROLE_KEY: string;
+  /**
+   * Secret. Lets subscription and invoice events read the subscription's current state
+   * from Stripe instead of trusting the event's copy (sign-up review S3). Unset: the
+   * handlers write the event's copy, as before, and log each time.
+   */
+  STRIPE_SECRET_KEY?: string;
 }
 
 type SupabaseAdmin = ReturnType<typeof createSupabaseAdmin>;
 
+/** The Stripe reader, when STRIPE_SECRET_KEY is bound. */
+function subscriptionReader(env: Env): SubscriptionReader | undefined {
+  return env.STRIPE_SECRET_KEY ? createSubscriptionReader(env.STRIPE_SECRET_KEY) : undefined;
+}
+
+/** Event types this Worker handles; anything else is logged (live) or abandoned (cron). */
+const HANDLED_EVENT_TYPES = new Set([
+  'checkout.session.completed',
+  'invoice.paid',
+  'invoice.payment_failed',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+]);
+
 /**
- * Handle a subscription created or updated event with the price → plan map read from
- * the `plans` table, the one api-gateway's checkout prices from. A failed read fails
- * the event, so it is dead-lettered and retried instead of processed without a plan.
+ * Run the handler for `event`, live or from a dead letter. Every handler that writes a
+ * subscription's state gets the price → plan map from the `plans` table, the one
+ * api-gateway's checkout prices from; a failed read fails the event, so it is
+ * dead-lettered and retried instead of processed without a plan.
  */
-async function handleSubscriptionWrite(event: StripeEvent, db: SupabaseAdmin): Promise<HandlerResult> {
-  const plans = await db.loadPriceToPlan();
-  if (!plans.ok) return { ok: false, error: `Failed to load plans: ${plans.error}` };
-  // CR38: with no priced plan, a paid upgrade would change billing_status only.
-  if (Object.keys(plans.priceToPlan).length === 0) {
-    console.warn(`CR38: plans has no stripe_price_id — current_plan will not be updated for event ${event.id}`);
+async function dispatchEvent(
+  event: StripeEvent,
+  db: SupabaseAdmin,
+  readSubscription: SubscriptionReader | undefined,
+): Promise<HandlerResult> {
+  if (event.type === 'customer.subscription.deleted') return handleSubscriptionDeleted(event, db);
+
+  // Without a reader, checkout and invoice events write no plan, so they need no map.
+  const writesPlan = readSubscription !== undefined || event.type.startsWith('customer.subscription.');
+  let priceToPlan: Record<string, ApiKeyTier> = {};
+  if (writesPlan) {
+    const plans = await db.loadPriceToPlan();
+    if (!plans.ok) return { ok: false, error: `Failed to load plans: ${plans.error}` };
+    // CR38: with no priced plan, a paid upgrade would change billing_status only.
+    if (Object.keys(plans.priceToPlan).length === 0) {
+      console.warn(`CR38: plans has no stripe_price_id — current_plan will not be updated for event ${event.id}`);
+    }
+    priceToPlan = plans.priceToPlan;
   }
-  return handleSubscriptionUpdated(event, db, plans.priceToPlan);
+
+  switch (event.type) {
+    case 'checkout.session.completed':
+      return handleCheckoutSessionCompleted(event, db, priceToPlan, readSubscription);
+    case 'invoice.paid':
+      return handleInvoicePaid(event, db, priceToPlan, readSubscription);
+    case 'invoice.payment_failed':
+      return handleInvoicePaymentFailed(event, db, priceToPlan, readSubscription);
+    // A subscription created outside Checkout sends `created` and no `updated`; both
+    // carry the full subscription, so one handler writes the row and the plan.
+    case 'customer.subscription.created':
+    case 'customer.subscription.updated':
+      return handleSubscriptionUpdated(event, db, priceToPlan, readSubscription);
+    default:
+      return { ok: true };
+  }
 }
 
 // processEvent runs inside ctx.waitUntil after the 2xx response has been sent.
@@ -34,36 +84,15 @@ async function handleSubscriptionWrite(event: StripeEvent, db: SupabaseAdmin): P
 async function processEvent(
   event: StripeEvent,
   db: SupabaseAdmin,
+  readSubscription: SubscriptionReader | undefined,
 ): Promise<void> {
   let result: HandlerResult = { ok: true };
 
   try {
-    switch (event.type) {
-      case 'checkout.session.completed':
-        result = await handleCheckoutSessionCompleted(event, db);
-        break;
-
-      case 'invoice.paid':
-        result = await handleInvoicePaid(event, db);
-        break;
-
-      case 'invoice.payment_failed':
-        result = await handleInvoicePaymentFailed(event, db);
-        break;
-
-      // A subscription created outside Checkout sends `created` and no `updated`; both
-      // carry the full subscription, so one handler writes the row and the plan.
-      case 'customer.subscription.created':
-      case 'customer.subscription.updated':
-        result = await handleSubscriptionWrite(event, db);
-        break;
-
-      case 'customer.subscription.deleted':
-        result = await handleSubscriptionDeleted(event, db);
-        break;
-
-      default:
-        console.log(`Unhandled Stripe event type: ${event.type}`);
+    if (HANDLED_EVENT_TYPES.has(event.type)) {
+      result = await dispatchEvent(event, db, readSubscription);
+    } else {
+      console.log(`Unhandled Stripe event type: ${event.type}`);
     }
   } catch (err) {
     // Handler threw unexpectedly. Convert to HandlerResult so the unclaim + dead-letter
@@ -141,7 +170,7 @@ async function handleWebhook(request: Request, env: Env, ctx: ExecutionContext):
   // Return 2xx to Stripe immediately, per Stripe's guidance to respond before complex logic.
   // The atomic claim above ensures a Stripe retry sees already_processed rather than
   // double-processing. ctx.waitUntil keeps the Worker alive until processEvent finishes.
-  ctx.waitUntil(processEvent(event, db));
+  ctx.waitUntil(processEvent(event, db, subscriptionReader(env)));
   return ok({ ok: true, queued: true });
 }
 
@@ -151,6 +180,7 @@ async function handleWebhook(request: Request, env: Env, ctx: ExecutionContext):
  */
 async function runReconciliation(env: Env): Promise<void> {
   const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  const readSubscription = subscriptionReader(env);
   const pending = await db.fetchPendingDeadLetters(50);
 
   // Sort by Stripe event creation time (payload.created, Unix seconds) so retries replay
@@ -184,28 +214,11 @@ async function runReconciliation(env: Env): Promise<void> {
 
       const event = dl.payload as StripeEvent;
 
-      let result: HandlerResult = { ok: true };
-      switch (dl.event_type) {
-        case 'checkout.session.completed':
-          result = await handleCheckoutSessionCompleted(event, db);
-          break;
-        case 'invoice.paid':
-          result = await handleInvoicePaid(event, db);
-          break;
-        case 'invoice.payment_failed':
-          result = await handleInvoicePaymentFailed(event, db);
-          break;
-        case 'customer.subscription.created':
-        case 'customer.subscription.updated':
-          result = await handleSubscriptionWrite(event, db);
-          break;
-        case 'customer.subscription.deleted':
-          result = await handleSubscriptionDeleted(event, db);
-          break;
-        default:
-          await db.abandonDeadLetter(dl.id);
-          continue;
+      if (!HANDLED_EVENT_TYPES.has(dl.event_type)) {
+        await db.abandonDeadLetter(dl.id);
+        continue;
       }
+      const result = await dispatchEvent({ ...event, type: dl.event_type }, db, readSubscription);
 
       if (result.ok) {
         const claimResult = await db.claimEvent(dl.stripe_event_id, dl.event_type);
@@ -248,7 +261,7 @@ export default {
       if (planMapSize === 0) {
         console.warn('CR38: plans has no stripe_price_id — subscription events will not update current_plan');
       }
-      return ok({ ok: true, service: 'stripe-webhook', priceToPlanEntries: planMapSize });
+      return ok({ ok: true, service: 'stripe-webhook', priceToPlanEntries: planMapSize, stripeReadsCurrentState: Boolean(env.STRIPE_SECRET_KEY) });
     }
 
     if (pathname === '/webhook' && request.method === 'POST') {

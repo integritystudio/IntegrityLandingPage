@@ -7,6 +7,7 @@ import {
   createdRows,
   httpError,
   okRows,
+  updatedRows,
   TEST_SERVICE_ROLE_KEY,
   TEST_SUPABASE_URL,
   type RouteResponder,
@@ -253,14 +254,18 @@ describe('GET /v1/orgs/:orgId/billing-status', () => {
   // The client gates its "Manage Billing" / "Choose a plan" CTA on this flag. Before it
   // existed the button was rendered unconditionally and 404'd for the 20 of 22 orgs that
   // had never been through checkout.
+  // An `inactive` org with a customer opened Checkout and left (S2 links the customer
+  // first): nothing for the portal to manage, so it is offered checkout again.
   it.each([
-    ['cus_123', true],
-    [null, false],
-  ])('reports has_billing_account for stripe_customer_id %s', async (customerId, expected) => {
+    ['cus_123', 'active', true],
+    ['cus_123', 'canceled', true],
+    ['cus_123', 'inactive', false],
+    [null, 'inactive', false],
+  ])('reports has_billing_account for stripe_customer_id %s, status %s', async (customerId, status, expected) => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     stubSupabase({
       ...membershipRoutes(),
-      'GET organizations': okRows([{ ...makeOrg(), stripe_customer_id: customerId }]),
+      'GET organizations': okRows([{ ...makeOrg(), stripe_customer_id: customerId, billing_status: status }]),
     });
 
     const req = authedRequest(`/v1/orgs/${ORG_ID}/billing-status`, token);
@@ -458,8 +463,23 @@ const makeCheckoutOpts = (stripeOverride?: Stripe) => ({
 });
 
 /** Minimal Stripe stand-in exposing only the checkout call the route uses. */
-const checkoutStripeWith = (create: Mock): Stripe =>
-  ({ checkout: { sessions: { create } } }) as unknown as Stripe;
+const NEW_CUSTOMER_ID = 'cus_new';
+
+/** A Stripe double: `create` makes sessions; the customer, list and expire calls succeed. */
+const checkoutStripeWith = (
+  create: Mock,
+  extra: { customersCreate?: Mock; list?: Mock; expire?: Mock } = {},
+): Stripe =>
+  ({
+    customers: { create: extra.customersCreate ?? vi.fn().mockResolvedValue({ id: NEW_CUSTOMER_ID }) },
+    checkout: {
+      sessions: {
+        create,
+        list: extra.list ?? vi.fn().mockResolvedValue({ data: [] }),
+        expire: extra.expire ?? vi.fn().mockResolvedValue({}),
+      },
+    },
+  }) as unknown as Stripe;
 
 const checkoutRoutes = (
   stripeCustomerId: string | null,
@@ -467,9 +487,12 @@ const checkoutRoutes = (
     { key: 'growth', stripe_price_id: 'price_growth_1' },
   ],
   memberships: OrgMembership[] = [makeMembership()],
+  billingStatus = stripeCustomerId ? 'active' : 'inactive',
 ): Record<string, RouteResponder> => ({
   ...membershipRoutes(memberships),
-  'GET organizations': okRows([{ id: ORG_ID, stripe_customer_id: stripeCustomerId }]),
+  'GET organizations': okRows([{ id: ORG_ID, stripe_customer_id: stripeCustomerId, billing_status: billingStatus }]),
+  // The is-null link of a customer created for this checkout (S2).
+  'PATCH organizations': updatedRows([{ id: ORG_ID, stripe_customer_id: NEW_CUSTOMER_ID }]),
   'GET plans': okRows(plans),
   'POST audit_log': createdRows([]),
 });
@@ -542,9 +565,8 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
     expect(body.error.message).toContain('not available for self-serve checkout');
   });
 
-  // A second Checkout run would mint a second Stripe customer, and linkStripeCustomer
-  // would overwrite stripe_customer_id — orphaning the original subscription while it
-  // kept billing.
+  // An org that has had a subscription manages it in the portal; a second checkout would
+  // start a second subscription beside the first.
   it('returns 409 when the org already has a billing account', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     const create = vi.fn();
@@ -586,6 +608,7 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
           { price: 'price_enterprise_1', quantity: 6, adjustable_quantity: { enabled: true, minimum: 6 } },
         ],
       }),
+      expect.any(Object),
     );
   });
 
@@ -613,6 +636,7 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
         metadata: { org_id: ORG_ID },
         subscription_data: { metadata: { org_id: ORG_ID } },
       }),
+      expect.any(Object),
     );
 
     const audits = stub.findAll('POST', 'audit_log');
@@ -639,6 +663,101 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
       makeCheckoutOpts(checkoutStripeWith(create)),
     );
     expect(res.status).toBe(200);
+  });
+
+  // S2: every session for an org uses one customer, linked before the buyer pays, so two
+  // paid sessions can no longer leave a subscription no org reaches.
+  it('creates the org\'s customer once, links it only if unlinked, and checks out as it', async () => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    const stub = stubSupabase(checkoutRoutes(null));
+    const customersCreate = vi.fn().mockResolvedValue({ id: NEW_CUSTOMER_ID });
+    const create = vi.fn().mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/s2' });
+
+    const res = await handleCreateCheckoutSession(
+      checkoutRequest(token),
+      ORG_ID,
+      makeCheckoutOpts(checkoutStripeWith(create, { customersCreate })),
+    );
+    expect(res.status).toBe(200);
+    expect(customersCreate).toHaveBeenCalledWith(
+      { metadata: { org_id: ORG_ID } },
+      { idempotencyKey: `org-customer:${ORG_ID}` },
+    );
+    const link = stub.find('PATCH', 'organizations');
+    expect(link?.body).toEqual({ stripe_customer_id: NEW_CUSTOMER_ID });
+    expect(link?.url.searchParams.get('stripe_customer_id')).toBe('is.null');
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({ customer: NEW_CUSTOMER_ID }),
+      { idempotencyKey: expect.stringMatching(new RegExp(`^checkout:${ORG_ID}:price_growth_1:1:\\d+$`)) },
+    );
+  });
+
+  it('uses the customer a concurrent request linked first', async () => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    let reads = 0;
+    stubSupabase({
+      ...checkoutRoutes(null),
+      'GET organizations': () => {
+        reads += 1;
+        const customer = reads === 1 ? null : 'cus_winner';
+        return Response.json([{ id: ORG_ID, stripe_customer_id: customer, billing_status: 'inactive' }]);
+      },
+      'PATCH organizations': updatedRows([]),
+    });
+    const create = vi.fn().mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/race' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const res = await handleCreateCheckoutSession(checkoutRequest(token), ORG_ID, makeCheckoutOpts(checkoutStripeWith(create)));
+    expect(res.status).toBe(200);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_winner' }), expect.any(Object));
+  });
+
+  it('reuses the customer of an org whose earlier checkout was never paid', async () => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    const stub = stubSupabase(checkoutRoutes('cus_abandoned', undefined, undefined, 'inactive'));
+    const customersCreate = vi.fn();
+    const create = vi.fn().mockResolvedValue({ id: 'cs_1', url: 'https://checkout.stripe.com/c/pay/again' });
+
+    const res = await handleCreateCheckoutSession(
+      checkoutRequest(token),
+      ORG_ID,
+      makeCheckoutOpts(checkoutStripeWith(create, { customersCreate })),
+    );
+    expect(res.status).toBe(200);
+    expect(customersCreate).not.toHaveBeenCalled();
+    expect(stub.findAll('PATCH', 'organizations')).toHaveLength(0);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_abandoned' }), expect.any(Object));
+  });
+
+  it('expires the customer\'s other open sessions, keeping the new one', async () => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    stubSupabase(checkoutRoutes('cus_abandoned', undefined, undefined, 'inactive'));
+    const create = vi.fn().mockResolvedValue({ id: 'cs_new', url: 'https://checkout.stripe.com/c/pay/new' });
+    const list = vi.fn().mockResolvedValue({ data: [{ id: 'cs_old' }, { id: 'cs_new' }] });
+    const expire = vi.fn().mockResolvedValue({});
+
+    const res = await handleCreateCheckoutSession(
+      checkoutRequest(token),
+      ORG_ID,
+      makeCheckoutOpts(checkoutStripeWith(create, { list, expire })),
+    );
+    expect(res.status).toBe(200);
+    expect(list).toHaveBeenCalledWith({ customer: 'cus_abandoned', status: 'open', limit: 10 });
+    expect(expire).toHaveBeenCalledTimes(1);
+    expect(expire).toHaveBeenCalledWith('cs_old');
+  });
+
+  it('opens a fresh session when the idempotent one was since expired', async () => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    stubSupabase(checkoutRoutes(null));
+    const create = vi.fn()
+      .mockResolvedValueOnce({ id: 'cs_old', status: 'expired', url: null })
+      .mockResolvedValueOnce({ id: 'cs_fresh', status: 'open', url: 'https://checkout.stripe.com/c/pay/fresh' });
+
+    const res = await handleCreateCheckoutSession(checkoutRequest(token), ORG_ID, makeCheckoutOpts(checkoutStripeWith(create)));
+    expect(res.status).toBe(200);
+    expect((await res.json() as { url: string }).url).toBe('https://checkout.stripe.com/c/pay/fresh');
+    expect(create.mock.calls[1][1].idempotencyKey).not.toBe(create.mock.calls[0][1].idempotencyKey);
   });
 
   it('returns 500 when Stripe throws, without writing an audit row', async () => {
