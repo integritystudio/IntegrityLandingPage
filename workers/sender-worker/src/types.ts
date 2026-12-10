@@ -106,10 +106,9 @@ export const ProvisionApiKeyRequestSchema = z.object({
   // No `tier` (CR37): the receiver used to write it as a new org's current_plan and pick the
   // membership role from it. The plan is server-side state; a request carrying `tier` (the
   // Flutter app still sends one) is accepted and the field is stripped.
-  // org_name is optional — when absent, the receiver derives the team org name from the
-  // registrable domain (emailToRegistrableDomainSchema / tldts getDomain). Passing a raw
-  // email suffix here would produce incorrect names for subdomain addresses (e.g.
-  // "mail.company.co.uk" instead of "company.co.uk"), breaking org deduplication.
+  // org_name is optional: it names a new personal org, which otherwise takes the email.
+  // The receiver creates no team orgs since sign-up review S1 option A (2026-12-09), so
+  // it is ignored when the key goes to a team org the user already belongs to.
   org_name: z.string().min(1).optional(),
 });
 
