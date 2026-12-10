@@ -25,6 +25,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { REPLAY_WINDOW_MS } from '../../constants';
+import { HANDLED_EVENT_TYPES } from './events';
 
 // This worker's tsconfig loads only @cloudflare/workers-types, but the file runs
 // under vitest's node environment where process.env is populated by Doppler.
@@ -94,21 +95,27 @@ function nowSeconds(): number {
   return Math.floor(Date.now() / MS_PER_SECOND);
 }
 
-/** A snapshot-format event whose customer intentionally matches no org, so handlers no-op. */
+/**
+ * An event of a type the Worker does not handle, so a verified request is logged as
+ * processed and answered 200 whatever Stripe or the database hold: the first run writes
+ * one `webhook_events_log` row per id, and a later run is skipped as already processed.
+ *
+ * This was a `customer.subscription.updated` for a made-up subscription until 2026-12-10.
+ * Since the handler reads the subscription from Stripe (sign-up review S3) that event
+ * always failed and was dead-lettered, so the test measured the dead-letter path, not the
+ * signature: the second run met the row the first one left and got 500.
+ */
+const PROBE_EVENT_TYPE = 'customer.updated';
+
 function buildEvent(id: string): string {
+  if (HANDLED_EVENT_TYPES.has(PROBE_EVENT_TYPE)) {
+    throw new Error(`${PROBE_EVENT_TYPE} is handled now; pick a probe type the Worker only logs`);
+  }
   return JSON.stringify({
     id,
     object: 'event',
-    type: 'customer.subscription.updated',
-    data: {
-      object: {
-        id: 'sub_live_probe',
-        object: 'subscription',
-        customer: 'cus_live_probe_unmatched',
-        status: 'active',
-        items: { data: [{ price: { id: 'price_live_probe' } }] },
-      },
-    },
+    type: PROBE_EVENT_TYPE,
+    data: { object: { id: 'cus_live_probe_unmatched', object: 'customer' } },
   });
 }
 
@@ -127,7 +134,7 @@ describe.skipIf(!WEBHOOK_SECRET)('stripe-webhook live signature verification', (
   const secret = WEBHOOK_SECRET as string;
 
   it('accepts an event signed with the endpoint secret', async () => {
-    const payload = buildEvent('evt_live_probe_valid');
+    const payload = buildEvent('evt_live_probe_unhandled_valid');
     const timestamp = nowSeconds();
     const response = await postEvent(
       payload,
@@ -138,7 +145,7 @@ describe.skipIf(!WEBHOOK_SECRET)('stripe-webhook live signature verification', (
   });
 
   it('accepts when only one of several v1 signatures is valid, as during secret rotation', async () => {
-    const payload = buildEvent('evt_live_probe_rotation');
+    const payload = buildEvent('evt_live_probe_unhandled_rotation');
     const timestamp = nowSeconds();
     const response = await postEvent(
       payload,

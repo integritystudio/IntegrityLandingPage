@@ -306,6 +306,13 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   /**
    * Write a failed event to the dead letter queue for later retry.
    * Uses next_retry_at = now + 1 min for the first attempt.
+   *
+   * An upsert on `stripe_event_id`, which is unique: a second delivery of an event that
+   * already has a dead letter (a duplicate from Stripe, or an operator's resend) re-arms
+   * that row as `pending` with a fresh retry budget. A plain insert answered 23505 there,
+   * which read as "the dead letter could not be written": 500, a misleading ALERT, and an
+   * abandoned event that no resend could ever retry. A `resolved` row cannot reach this:
+   * its event is in `webhook_events_log`, and the caller skips a processed event first.
    */
   async function addDeadLetter(
     stripeEventId: string,
@@ -314,17 +321,23 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     errorMessage: string,
   ): Promise<VoidResult> {
     const nextRetryAt = new Date(Date.now() + DEAD_LETTER_INITIAL_RETRY_DELAY_MS).toISOString();
-    const result = await sb.insert('webhook_dead_letters', {
-      stripe_event_id: stripeEventId,
-      event_type: eventType,
-      payload,
-      error_message: errorMessage,
-      retry_count: 0,
-      max_retries: DEAD_LETTER_MAX_RETRIES,
-      next_retry_at: nextRetryAt,
-      status: 'pending',
-      created_at: new Date().toISOString(),
-    });
+    const result = await sb.upsert(
+      'webhook_dead_letters',
+      {
+        stripe_event_id: stripeEventId,
+        event_type: eventType,
+        payload,
+        error_message: errorMessage,
+        retry_count: 0,
+        max_retries: DEAD_LETTER_MAX_RETRIES,
+        next_retry_at: nextRetryAt,
+        status: 'pending',
+        resolved_at: null,
+        // created_at is omitted: the column defaults to now() on insert, and merge-duplicates
+        // sets only the columns in the body, so a re-armed row keeps its first failure's time.
+      },
+      'stripe_event_id',
+    );
     return toVoidResult(result);
   }
 

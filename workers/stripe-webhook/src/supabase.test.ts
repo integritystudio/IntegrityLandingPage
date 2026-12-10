@@ -576,7 +576,7 @@ describe('addDeadLetter', () => {
     vi.useRealTimers();
   });
 
-  it('inserts with correct fields and next_retry_at 60s in future', async () => {
+  it('upserts with correct fields and next_retry_at 60s in future', async () => {
     vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
     const stub = stubSupabase({ [`POST ${DEAD_LETTERS_TABLE}`]: createdRows([{ id: 'dl-1' }]) });
 
@@ -599,9 +599,30 @@ describe('addDeadLetter', () => {
         max_retries: DEAD_LETTER_MAX_RETRIES,
         status: 'pending',
         next_retry_at: '2026-01-01T00:01:00.000Z',
-        created_at: '2026-01-01T00:00:00.000Z',
+        resolved_at: null,
       }),
     ]);
+  });
+
+  // A second delivery of an event that already has a dead letter must re-arm the row,
+  // not fail on the unique stripe_event_id (the 500 the live signature probe met on dev).
+  it('merges on stripe_event_id, so a repeated event re-arms its row instead of conflicting', async () => {
+    const stub = stubSupabase({ [`POST ${DEAD_LETTERS_TABLE}`]: createdRows([{ id: 'dl-1' }]) });
+
+    await db.addDeadLetter('evt_123', 'checkout.session.completed', {}, 'err');
+
+    const post = stub.find('POST', DEAD_LETTERS_TABLE)!;
+    expect(post.url.searchParams.get('on_conflict')).toBe('stripe_event_id');
+    expect(post.headers['prefer']).toBe(MERGE_DUPLICATES);
+  });
+
+  it('leaves created_at out, so a re-armed row keeps the time of its first failure', async () => {
+    const stub = stubSupabase({ [`POST ${DEAD_LETTERS_TABLE}`]: createdRows([{ id: 'dl-1' }]) });
+
+    await db.addDeadLetter('evt_123', 'checkout.session.completed', {}, 'err');
+
+    const [row] = rowsBody(stub.find('POST', DEAD_LETTERS_TABLE)!) as Record<string, unknown>[];
+    expect(row).not.toHaveProperty('created_at');
   });
 
   it('requests the representation via the Prefer header, not a query param', async () => {
@@ -610,9 +631,9 @@ describe('addDeadLetter', () => {
     await db.addDeadLetter('evt_123', 'checkout.session.completed', {}, 'err');
 
     const insert = stub.find('POST', DEAD_LETTERS_TABLE)!;
-    expect(insert.headers['prefer']).toBe(RETURN_REPRESENTATION);
+    expect(insert.headers['prefer']).toBe(MERGE_DUPLICATES);
     expect(insert.url.searchParams.has('returning')).toBe(false);
-    expect([...insert.url.searchParams.keys()]).toEqual([]);
+    expect([...insert.url.searchParams.keys()]).toEqual(['on_conflict']);
   });
 
   it('returns { ok: false, error } on DB failure', async () => {
