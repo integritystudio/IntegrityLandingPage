@@ -39,6 +39,9 @@ export const ERROR_CODE = {
   RECEIVER_REPLAY_DETECTED: "REPLAY_DETECTED",
   RECEIVER_INVALID_EMAIL_DOMAIN: "INVALID_EMAIL_DOMAIN",
   RECEIVER_EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",
+  RECEIVER_INVALID_TOKEN: "INVALID_TOKEN",
+  RECEIVER_EMAIL_MISMATCH: "EMAIL_MISMATCH",
+  RECEIVER_USER_NOT_FOUND: "USER_NOT_FOUND",
   RECEIVER_NOT_IMPLEMENTED: "NOT_IMPLEMENTED",
 } as const;
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
@@ -74,6 +77,12 @@ export const ERROR_DESCRIPTIONS: Partial<Record<ErrorCode, string>> = {
     "Receiver rejected the email domain. Likely causes: disposable/blocklisted domain, failed MX lookup, or domain not in the allowlist.",
   [ERROR_CODE.RECEIVER_EMAIL_NOT_VERIFIED]:
     "The account's email address is not verified at Auth0, so no key or organization is created (sign-up review S4). Follow the link in the verification email, then retry; no new sign-in is needed.",
+  [ERROR_CODE.RECEIVER_INVALID_TOKEN]:
+    "Auth0 refused the token at /userinfo (expired, revoked or issued for another tenant). Sign in again to obtain a fresh token; repeating the request cannot help.",
+  [ERROR_CODE.RECEIVER_EMAIL_MISMATCH]:
+    "The email in the request is not the email of the signed-in Auth0 account. Send the account's own address.",
+  [ERROR_CODE.RECEIVER_USER_NOT_FOUND]:
+    "No users row exists for this Auth0 account: the post-login Action has not written it. Sign out and sign in again; if it persists, check the Action's logs.",
   [ERROR_CODE.RECEIVER_NOT_IMPLEMENTED]:
     "Receiver does not implement the requested action. Verify the action field is provision_api_key.",
 } as const;
