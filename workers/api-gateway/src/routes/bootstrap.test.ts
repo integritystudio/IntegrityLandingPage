@@ -199,6 +199,7 @@ describe('POST /bootstrap', () => {
         monthly_units: 10000,
         requests_per_minute: 60,
         concurrent_jobs: 1,
+        data_retention_days: 30,
         features: { alerts: true, usage_dashboard: true },
       }]),
     });

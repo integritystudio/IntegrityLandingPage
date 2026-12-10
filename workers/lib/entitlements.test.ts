@@ -10,6 +10,7 @@ const GROWTH: PlanRow = {
   monthly_units: 500_000,
   requests_per_minute: 600,
   concurrent_jobs: 5,
+  data_retention_days: 90,
   features: { alerts: true, usage_dashboard: true, compliance_summary: true },
 };
 const ENTERPRISE: PlanRow = {
@@ -17,6 +18,7 @@ const ENTERPRISE: PlanRow = {
   monthly_units: null,
   requests_per_minute: null,
   concurrent_jobs: null,
+  data_retention_days: 365,
   features: { alerts: true, premium_support: true, usage_dashboard: true, compliance_summary: true },
 };
 
@@ -38,14 +40,18 @@ describe('projectPlanEntitlements', () => {
       monthly_units: 500_000,
       requests_per_minute: 600,
       concurrent_jobs: 5,
+      data_retention_days: 90,
     });
   });
 
-  // Enterprise stores its limits as NULL; the wire keeps that as "unlimited" rather
-  // than inventing a number.
+  // Enterprise stores its usage limits as NULL; the wire keeps that as "unlimited" rather
+  // than inventing a number. Its retention is a number like any other plan's.
   it('projects null limits as null', () => {
     const map = projectPlanEntitlements(ENTERPRISE);
-    for (const key of PLAN_LIMIT_KEYS) expect(map[key]).toBeNull();
+    for (const key of PLAN_LIMIT_KEYS) {
+      if (key === 'data_retention_days') expect(map[key]).toBe(365);
+      else expect(map[key]).toBeNull();
+    }
     expect(map.premium_support).toBe(true);
   });
 
@@ -65,6 +71,7 @@ describe('projectPlanEntitlements', () => {
       monthly_units: 500_000,
       requests_per_minute: 600,
       concurrent_jobs: 5,
+      data_retention_days: 90,
     });
   });
 });

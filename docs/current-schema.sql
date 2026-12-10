@@ -133,6 +133,9 @@ CREATE TABLE public.plans (
   -- (enterprise). Only recurring prices are eligible — a one-time price cannot back a
   -- subscription. Migration 20260731020000.
   stripe_price_id text,
+  -- Days an org on this plan keeps its data; NULL = no limit. Reported as an entitlement,
+  -- enforced by no job. Migration 20261209030000.
+  data_retention_days integer CHECK (data_retention_days > 0),
   CONSTRAINT plans_pkey PRIMARY KEY (key)
 );
 

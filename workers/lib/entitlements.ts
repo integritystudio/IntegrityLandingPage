@@ -20,7 +20,8 @@ import type { Entitlement } from './types/index';
  *
  * Wire contract (what the Flutter `BootstrapEntitlements` model reads):
  *   feature flags  → boolean            (`usage_dashboard`, `alerts`, `compliance_summary`, …)
- *   plan limits    → number | null      (`monthly_units`, `requests_per_minute`, `concurrent_jobs`;
+ *   plan limits    → number | null      (`monthly_units`, `requests_per_minute`, `concurrent_jobs`,
+ *                                        `data_retention_days`, a column since 20261209030000;
  *                                        `null` = unlimited, as the enterprise row stores it)
  */
 
@@ -30,20 +31,21 @@ export interface PlanRow extends Record<string, unknown> {
   monthly_units: number | null;
   requests_per_minute: number | null;
   concurrent_jobs: number | null;
+  data_retention_days: number | null;
   features: Record<string, unknown> | null;
 }
 
 export type EntitlementMap = Record<string, boolean | number | null>;
 
 /** Plan limit columns projected as numeric entitlements. Order is the wire order. */
-export const PLAN_LIMIT_KEYS = ['monthly_units', 'requests_per_minute', 'concurrent_jobs'] as const;
+export const PLAN_LIMIT_KEYS = ['monthly_units', 'requests_per_minute', 'concurrent_jobs', 'data_retention_days'] as const;
 
 /** PostgREST `select` for a `PlanRow`. */
-export const PLAN_SELECT = 'key, monthly_units, requests_per_minute, concurrent_jobs, features';
+export const PLAN_SELECT = 'key, monthly_units, requests_per_minute, concurrent_jobs, data_retention_days, features';
 
 /**
  * The entitlements a plan grants on its own: every boolean in `plans.features`
- * plus the three limit columns. A missing plan (unknown key, lookup failure)
+ * plus the four limit columns. A missing plan (unknown key, lookup failure)
  * projects to nothing, so callers degrade to explicit rows rather than to a
  * guessed plan. Non-boolean feature values are ignored — the column is a flag
  * bag, and a stray number there must not masquerade as a limit.

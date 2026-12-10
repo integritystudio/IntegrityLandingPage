@@ -181,6 +181,7 @@ describe('GET /v1/orgs/:orgId/dashboard', () => {
         monthly_units: 500000,
         requests_per_minute: 600,
         concurrent_jobs: 5,
+        data_retention_days: 90,
         features: { alerts: true, usage_dashboard: true, compliance_summary: true },
       }]),
     });
@@ -202,6 +203,7 @@ describe('GET /v1/orgs/:orgId/dashboard', () => {
       monthly_units: 500000,
       requests_per_minute: 600,
       concurrent_jobs: 5,
+      data_retention_days: 90,
       api_keys_max: 10,
     });
     expect(stub.find('GET', 'plans')!.url.searchParams.get('key')).toBe('eq.growth');
