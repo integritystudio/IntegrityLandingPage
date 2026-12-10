@@ -54,6 +54,12 @@ readonly MAX_PENDING_DEAD_LETTERS=10
 readonly MAX_ABANDONED_DEAD_LETTERS=0
 
 readonly WINDOW_DAYS=1
+# SIGNAL 7 looks back further than one day: GitHub can start a scheduled run most
+# of an hour late, and an ALERT line must not fall between two runs.
+readonly ALERT_WINDOW_HOURS=26
+# Events fetched per run. Workers Logs caps `count` at the limit, so the script
+# counts what comes back and says "at least" when it hits this.
+readonly MAX_ALERT_EVENTS=100
 
 if [[ -z "${CLOUDFLARE_API_TOKEN:-}" || -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]]; then
   echo "SKIPPED: CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID not set."
@@ -76,9 +82,11 @@ export CFG_MAX_EXCEPTIONS="$MAX_EXCEPTIONS"
 export CFG_MAX_PENDING="$MAX_PENDING_DEAD_LETTERS"
 export CFG_MAX_ABANDONED="$MAX_ABANDONED_DEAD_LETTERS"
 export CFG_WINDOW_DAYS="$WINDOW_DAYS"
+export CFG_ALERT_WINDOW_HOURS="$ALERT_WINDOW_HOURS"
+export CFG_MAX_ALERT_EVENTS="$MAX_ALERT_EVENTS"
 
 python3 - <<'PYEOF'
-import json, os, sys, urllib.request, urllib.error
+import json, os, sys, time, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
 
 TOKEN = os.environ["CF_TOKEN"]
@@ -90,6 +98,8 @@ MIN_SUBREQ_RATIO = float(os.environ["CFG_MIN_SUBREQ_RATIO"])
 MAX_EXCEPTIONS = int(os.environ["CFG_MAX_EXCEPTIONS"])
 MAX_PENDING = int(os.environ["CFG_MAX_PENDING"])
 MAX_ABANDONED = int(os.environ["CFG_MAX_ABANDONED"])
+ALERT_WINDOW_HOURS = int(os.environ["CFG_ALERT_WINDOW_HOURS"])
+MAX_ALERT_EVENTS = int(os.environ["CFG_MAX_ALERT_EVENTS"])
 
 # Workers this repo owns and deploys.  api-provisioning-receiver is listed
 # because sender-worker's /send path terminates there and a receiver failure is
@@ -220,8 +230,9 @@ for name in FOREIGN:
             notes.append("%s (cross-repo, observability-toolkit): %d %s" % (name, count, status))
 
 # SIGNAL 5 - dead-letter queue depth.  Optional: needs Supabase credentials.
-# CR21 made the reconciliation cron the only retry path, so a queue that is not
-# draining is the single remaining indicator that Stripe events are being lost.
+# A failed Stripe event is dead-lettered and answered 200, so the reconciliation
+# cron is its only retry path; a queue that is not draining means events are
+# waiting on a cron that is not working.
 sb_url = os.environ.get("SB_URL", "")
 sb_key = os.environ.get("SB_KEY", "")
 if sb_url and sb_key:
@@ -254,6 +265,64 @@ if sb_url and sb_key:
             )
 else:
     notes.append("dead-letter depth not checked: set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY")
+
+# SIGNAL 7 - ALERT lines in Workers Logs.  A Worker logs `ALERT <kind> <json>` for
+# a condition an operator must act on (stripe-webhook src/alert.ts: a dead letter
+# that could not be written or was abandoned, a failed or drifting daily Stripe
+# comparison).  Any such line from a Worker this repo deploys is a breach; from
+# any other Worker it is reported.
+def alert_events():
+    now_ms = int(time.time() * 1000)
+    body = {
+        "queryId": "worker-signals-alert-lines",
+        "view": "events",
+        "dry": True,
+        "limit": MAX_ALERT_EVENTS,
+        "timeframe": {"from": now_ms - ALERT_WINDOW_HOURS * 3600 * 1000, "to": now_ms},
+        "parameters": {"filters": [
+            {"key": "$metadata.message", "operation": "starts_with", "type": "string", "value": "ALERT "},
+        ]},
+    }
+    req = urllib.request.Request(
+        "https://api.cloudflare.com/client/v4/accounts/%s/workers/observability/telemetry/query" % ACCOUNT,
+        data=json.dumps(body).encode(),
+        headers={"Authorization": "Bearer " + TOKEN, "Content-Type": "application/json"},
+    )
+    try:
+        resp = json.load(urllib.request.urlopen(req, timeout=60))
+    except urllib.error.HTTPError as exc:
+        print("error: Workers Logs query returned %s: %s" % (exc.code, exc.read().decode()[:200]), file=sys.stderr)
+        sys.exit(2)
+    except Exception as exc:
+        print("error: Workers Logs query failed: %s" % exc, file=sys.stderr)
+        sys.exit(2)
+    if not resp.get("success"):
+        print("error: Workers Logs query errors: %s" % json.dumps(resp.get("errors"))[:300], file=sys.stderr)
+        sys.exit(2)
+    return ((resp.get("result") or {}).get("events") or {}).get("events") or []
+
+alerts = alert_events()
+by_service = {}
+for event in alerts:
+    meta = event.get("$metadata") or {}
+    by_service.setdefault(meta.get("service") or "unknown", []).append(meta.get("message") or "")
+at_least = "at least " if len(alerts) >= MAX_ALERT_EVENTS else ""
+print("  ALERT lines in Workers Logs, last %dh: %s%d\n" % (ALERT_WINDOW_HOURS, at_least, len(alerts)))
+for service, messages in sorted(by_service.items()):
+    kinds = {}
+    for message in messages:
+        parts = message.split(" ", 2)
+        kind = parts[1] if len(parts) > 1 else "?"
+        kinds[kind] = kinds.get(kind, 0) + 1
+    summary = ", ".join("%s x%d" % (k, n) for k, n in sorted(kinds.items()))
+    if service in OWNED:
+        breaches.append("%s: %s%d ALERT line(s) - %s" % (service, at_least, len(messages), summary))
+        for message in messages[:5]:
+            print("    %s: %s" % (service, message[:300]))
+    else:
+        notes.append("%s (not deployed from this repo): %d ALERT line(s) - %s" % (service, len(messages), summary))
+if by_service:
+    print()
 
 for note in notes:
     print("NOTE: %s" % note)

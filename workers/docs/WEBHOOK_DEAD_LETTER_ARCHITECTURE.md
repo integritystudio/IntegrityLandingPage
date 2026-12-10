@@ -10,7 +10,7 @@ The Stripe webhook system uses a two-layer retry model:
 
 **Why CR21 was reversed.** CR21 answered 2xx first, on Stripe's advice to respond quickly. But a handler cut off inside `waitUntil` (time limit, deploy) left the event claimed with no dead letter and no Stripe retry, a failed dead-letter write was only logged, and a failed un-claim made the cron resolve the dead letter unprocessed. The handlers make a few Supabase round trips and at most one Stripe read. If one is slow enough that Stripe times out, Stripe retries: the event is not yet logged, so it runs again, which is safe because every handler is idempotent.
 
-**Alerts.** Lines opening `ALERT <kind>` (`src/alert.ts`): `stripe_dead_letter_write_failed`, `stripe_dead_letter_abandoned` (its last retry failed, or no handler), `stripe_reconcile_failed`, `stripe_reconcile_drift`. They reach Workers Logs only; no alert rule is attached yet.
+**Alerts.** Lines opening `ALERT <kind>` (`src/alert.ts`): `stripe_dead_letter_write_failed`, `stripe_dead_letter_abandoned` (its last retry failed, or no handler), `stripe_reconcile_failed`, `stripe_reconcile_drift`. The daily `worker-signals` workflow fails, and so emails the repo owner, when any appears in the last 26 hours (SIGNAL 7, `docs/observability-signals.md`).
 
 ---
 

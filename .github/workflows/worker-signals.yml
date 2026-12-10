@@ -7,7 +7,9 @@
 #
 # The check script exits 0 (SKIPPED) when Cloudflare credentials are absent
 # (Doppler outage, token rotation, etc.), so credential failures never
-# false-alarm.  It exits 1 on a breach and 2 on a Cloudflare API error — both
+# false-alarm.  SIGNAL 7 reads Workers Logs for `ALERT ` lines, which needs the
+# token's Workers Observability Read scope.  It exits 1 on a breach and 2 on a
+# Cloudflare API error — both
 # fail this job and notify.  Supabase credentials are optional; without them,
 # dead-letter depth (SIGNAL 5) is skipped and the job still passes if the four
 # Cloudflare-only signals are clean.

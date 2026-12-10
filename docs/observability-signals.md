@@ -4,7 +4,7 @@ The signals worth alerting on for the Workers this repo deploys, where each one
 comes from, and what "bad" looks like. This is [`BACKLOG.md`](BACKLOG.md) **W04
 step 2**; step 3 (dashboard) and step 4 (alert channel) consume it.
 
-Evaluate SIGNALS 1–5 with:
+Evaluate SIGNALS 1–5 and 7 with:
 
 ```bash
 CLOUDFLARE_API_TOKEN=$(doppler secrets get CLOUDFLARE_API_TOKEN --project integrity-studio --config prd --plain) \
@@ -71,9 +71,10 @@ exactly 0 until secrets were bound and then rose to ~1.00 per invocation:
 The generalisable failure signature is **"succeeded while making no outbound
 calls"**, and SIGNAL 2 below is what watches for it. See BACKLOG.md CR20.
 
-This matters beyond one cron. [[CR21]] made the cron the *only* retry path for
-Stripe events — the Worker returns 2xx before processing — so nothing else will
-ever tell you an event was lost.
+This matters beyond one cron. A Stripe event whose handler fails is dead-lettered
+and answered 200 (since sign-up review S5, 2026-12-09; before that, [[CR21]]
+answered 2xx before processing at all), so the cron is that event's only retry
+path and Stripe will not tell you it was lost.
 
 ---
 
@@ -104,7 +105,9 @@ contact-form exceptions are invisible there while GraphQL counts them.
 
 A token note: an account-owned Cloudflare token verifies only at
 `/accounts/<id>/tokens/verify` and returns `Invalid API Token` from the user
-endpoint. That is not a broken token. It needs **Account Analytics Read**.
+endpoint. That is not a broken token. It needs **Account Analytics Read** for
+GraphQL and **Workers Observability Read** for SIGNAL 7's Workers Logs query; the
+`prd` token held both on 2026-12-09.
 
 ---
 
@@ -222,6 +225,37 @@ check partly watches its own host.
 
 Skipped without `GH_TOKEN` (absent → skip); a token that fails exits **2**.
 
+### SIGNAL 7 — `ALERT` lines in Workers Logs
+
+Any Workers Logs line starting `ALERT ` in the last **26 hours**, threshold **0**
+for a Worker this repo deploys. From any other Worker it is reported as a note.
+The window is longer than a day because GitHub can start the scheduled run most of
+an hour late.
+
+A Worker writes `ALERT <kind> <json>` (`workers/stripe-webhook/src/alert.ts`) for a
+condition an operator must act on. This turns those lines into the job-failure
+email. Today only `stripe-webhook` writes them:
+
+| Kind | Meaning |
+|---|---|
+| `stripe_dead_letter_write_failed` | A handler failed and its dead letter could not be written; the Worker answered 500, so Stripe is retrying it |
+| `stripe_dead_letter_abandoned` | A dead letter's last retry failed, or it has no handler. SIGNAL 5's `abandoned > 0` sees the same rows from the database |
+| `stripe_reconcile_failed` | The daily comparison with Stripe (`30 6 * * *`) could not run |
+| `stripe_reconcile_drift` | The database and Stripe disagree about a subscription (sign-up review S5) |
+
+It reads Workers Logs, which [can miss events](#data-sources-and-where-they-disagree).
+An empty result is not proof that nothing was logged. Where a fault has a durable
+record, a signal reads that instead (SIGNAL 5 for abandoned dead letters).
+`stripe-webhook` sets no `head_sampling_rate`, so its logs are not sampled. At most
+100 events are fetched per run, and a breach says "at least" when it reaches that.
+
+Verified 2026-12-09:
+- against production, where it found 0 lines (nothing that emits them was deployed);
+- in a scratch copy with the prefix swapped for `[auth0-log-poller]`, an api-gateway
+  line, where it breached with exit 1.
+
+New ALERT-writing code needs no change here: any Worker's line is found by its prefix.
+
 ### Not yet implemented
 
 Named so they are not mistaken for covered:
@@ -308,6 +342,16 @@ deployed, and the observability read separates "idle" from "dark".
 - **SIGNAL 5 — pending dead letters high.** The cron is not draining. Confirm it runs
   (SIGNAL 2); if it does, the handler fails after claiming — look for `CRITICAL`
   lines in `stripe-webhook` logs. Pending rows recover once the cron is healthy.
+- **SIGNAL 7 — `ALERT` lines.** The breach prints up to five lines; each carries its
+  JSON detail. `stripe_dead_letter_write_failed`: Stripe is retrying, so check
+  Supabase is reachable and watch for the retry to succeed. `stripe_dead_letter_abandoned`:
+  as SIGNAL 5's abandoned case below. `stripe_reconcile_failed`: usually
+  `STRIPE_SECRET_KEY` (unbound, revoked, or lacking Subscriptions read).
+  `stripe_reconcile_drift`: read `kind` in the detail. `stripe_subscription_without_org`
+  is a duplicate payment to cancel and refund. `subscription_not_live_in_stripe` is a
+  lost cancellation, so downgrade the org. A status or plan mismatch means the
+  webhook missed an event; resend it from the Stripe Dashboard. The check reports and
+  never repairs, so a drift fails every run until someone fixes it.
 - **SIGNAL 5 — abandoned dead letters above zero.** Retries are exhausted. Resend
   the event from Stripe Dashboard → Developers → Webhooks; if the Worker
   dead-letters it again, reset the `webhook_dead_letters` row to `status = 'pending'`,
