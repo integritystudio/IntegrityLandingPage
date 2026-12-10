@@ -442,7 +442,7 @@ describe('recordError', () => {
   });
 
   it('reports the thrown error itself when one is given', async () => {
-    recordError({ errors: [] }, 'entitlements', 'unexpected', 'wrapped message', new TypeError('fetch failed'));
+    recordError({ errors: [] }, 'customers', 'unexpected', 'wrapped message', new TypeError('fetch failed'));
     await delivered();
 
     expect(events[0].exception?.values?.[0]).toMatchObject({ type: 'TypeError', value: 'fetch failed' });
@@ -558,7 +558,7 @@ describe('processCustomer', () => {
     expect(result).toMatchObject({ ok: true, targets: [{ orgId: ORG_A, tier: 'starter' }] });
     expect(result.ok && result.issues).toEqual([{
       kind: 'unmapped-price',
-      error: 'Unmapped Stripe price price_unknown on subscription sub_1: entitlements rebuilt at starter, current_plan left alone',
+      error: 'Unmapped Stripe price price_unknown on subscription sub_1: current_plan left alone',
     }]);
     expect(orgPatch()).not.toHaveProperty('current_plan');
   });

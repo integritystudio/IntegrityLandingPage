@@ -335,8 +335,8 @@ async function fullReconciliation() {
             updated_at: new Date().toISOString()
           }, { onConflict: 'stripe_subscription_id' });
 
-        // 3. Rebuild entitlements from tier
-        await provisionEntitlements(customer.id, tier);
+        // No entitlement rebuild: entitlements are derived from the org's plan
+        // (workers/lib/entitlements.ts); the script stopped writing rows on 2026-12-09.
       }
     }
 

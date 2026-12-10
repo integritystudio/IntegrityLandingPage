@@ -4,16 +4,22 @@
  * "Nuclear option": rebuilds local billing state from Stripe when the database
  * is out of sync after an extended outage, data corruption, or backup restore.
  *
- * WARNING: Do NOT run concurrently with production traffic. `provisionEntitlements`
- * deletes all org entitlements then re-inserts — if the script crashes between
- * the delete and the insert, the org is left with zero entitlements. Run during
- * a maintenance window or against a quiesced environment only.
+ * WARNING: Do NOT run concurrently with production traffic: it overwrites each org's
+ * subscription row, plan and billing status with what Stripe holds at the time of the
+ * run, so a webhook event handled meanwhile can be undone. Run during a maintenance
+ * window or against a quiesced environment only.
  *
  * Stripe is the source of truth for billing state. This script:
  *   1. Pages through all Stripe customers (with expanded subscriptions)
  *   2. Matches each customer to its organization and upserts its subscriptions
- *   3. Rebuilds entitlements from the current subscription tier
- *   4. Supports --dry-run mode to preview changes before applying
+ *   3. Supports --dry-run mode to preview changes before applying
+ *
+ * It writes no `entitlements` rows. An org's entitlements are derived from its plan
+ * (workers/lib/entitlements.ts, BACKLOG UA01) and a row in that table is a per-org
+ * override, which wins over the plan. Until 2026-12-09 this script deleted every row of
+ * each org and inserted a fixed set per plan (api_requests, team_members,
+ * custom_dashboards, data_retention_days): that erased real overrides, and pinned the
+ * org to the plan it held on the day of the run.
  *
  * Usage:
  *   npx ts-node scripts/full-reconciliation.ts [--dry-run]
@@ -44,7 +50,7 @@ const PlanKeySchema = z.enum(['starter', 'growth', 'enterprise']);
 type PlanKey = z.infer<typeof PlanKeySchema>;
 /** Stripe price id → plan key, loaded from the `plans` table at startup. */
 type PriceToPlan = Readonly<Record<string, PlanKey>>;
-type ReconciliationPhase = 'customers' | 'entitlements';
+type ReconciliationPhase = 'customers';
 /** What failed; with the phase, it is the Sentry grouping key. */
 type ErrorKind =
   | 'org-lookup'
@@ -54,7 +60,6 @@ type ErrorKind =
   | 'subscription-row-lookup'
   | 'org-update'
   | 'unmapped-price'
-  | 'entitlement-rebuild'
   | 'unexpected';
 type ReconciliationError = { kind: ErrorKind; error: string };
 
@@ -66,7 +71,6 @@ interface ReconciliationSummary {
   orgsMatched: number;
   customersLinked: number;
   subscriptionsUpserted: number;
-  orgEntitlementsRebuilt: number;
   errors: string[];
 }
 
@@ -191,25 +195,6 @@ async function supabaseUpsert(
   return { ok: true };
 }
 
-async function supabaseDelete(
-  supabaseUrl: string,
-  serviceRoleKey: string,
-  table: string,
-  filter: string,
-  dryRun: boolean,
-): Promise<DbResult> {
-  if (dryRun) return { ok: true };
-
-  const resp = await fetch(`${supabaseUrl}/rest/v1/${table}?${filter}`, {
-    method: 'DELETE',
-    headers: supabaseHeaders(serviceRoleKey),
-  });
-
-  if (!resp.ok) return { ok: false, error: supabaseErrorMessage(resp, await parseJsonSafe(resp)) };
-
-  return { ok: true };
-}
-
 async function supabaseUpdate(
   supabaseUrl: string,
   serviceRoleKey: string,
@@ -284,79 +269,16 @@ async function supabaseFindOrg(
 }
 
 // ---------------------------------------------------------------------------
-// Entitlement provisioning
-// ---------------------------------------------------------------------------
-
-/** Default entitlements per plan. Extend when features are added. */
-const PLAN_ENTITLEMENTS: Record<PlanKey, Array<{ feature_key: string; enabled: boolean; hard_limit: number | null; soft_limit: number | null }>> = {
-  starter: [
-    { feature_key: 'api_requests', enabled: true, hard_limit: 10_000, soft_limit: 8_000 },
-    { feature_key: 'team_members', enabled: true, hard_limit: 3, soft_limit: null },
-    { feature_key: 'custom_dashboards', enabled: false, hard_limit: 0, soft_limit: null },
-    { feature_key: 'data_retention_days', enabled: true, hard_limit: 30, soft_limit: null },
-  ],
-  growth: [
-    { feature_key: 'api_requests', enabled: true, hard_limit: 500_000, soft_limit: 400_000 },
-    { feature_key: 'team_members', enabled: true, hard_limit: 25, soft_limit: null },
-    { feature_key: 'custom_dashboards', enabled: true, hard_limit: 10, soft_limit: null },
-    { feature_key: 'data_retention_days', enabled: true, hard_limit: 365, soft_limit: null },
-  ],
-  enterprise: [
-    { feature_key: 'api_requests', enabled: true, hard_limit: null, soft_limit: null },
-    { feature_key: 'team_members', enabled: true, hard_limit: null, soft_limit: null },
-    { feature_key: 'custom_dashboards', enabled: true, hard_limit: null, soft_limit: null },
-    { feature_key: 'data_retention_days', enabled: true, hard_limit: null, soft_limit: null },
-  ],
-};
-
-async function provisionEntitlements(
-  supabaseUrl: string,
-  serviceRoleKey: string,
-  orgId: string,
-  tier: PlanKey,
-  dryRun: boolean,
-): Promise<DbResult> {
-  if (dryRun) {
-    console.log(`  [dry-run] Would rebuild entitlements for org ${orgId} (tier=${tier})`);
-    return { ok: true };
-  }
-
-  // Non-atomic: deletes all entitlements then re-inserts from plan definition.
-  // A crash between delete and insert leaves the org with zero entitlements.
-  // See script-level WARNING — run during a maintenance window only.
-  const deleteResult = await supabaseDelete(
-    supabaseUrl, serviceRoleKey,
-    'entitlements',
-    `organization_id=eq.${encodeURIComponent(orgId)}`,
-    dryRun,
-  );
-  if (!deleteResult.ok) return deleteResult;
-
-  const entitlements = PLAN_ENTITLEMENTS[tier] ?? PLAN_ENTITLEMENTS[DEFAULT_PLAN];
-  for (const ent of entitlements) {
-    const upsertResult = await supabaseUpsert(
-      supabaseUrl, serviceRoleKey,
-      'entitlements',
-      { organization_id: orgId, ...ent },
-      'organization_id,feature_key',
-      dryRun,
-    );
-    if (!upsertResult.ok) return upsertResult;
-  }
-
-  return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
 // Per-customer processing
 // ---------------------------------------------------------------------------
 
-type EntitlementTarget = { orgId: string; tier: PlanKey };
+/** An org whose subscription row and billing state were written, and the plan its price maps to. */
+type ReconciledOrg = { orgId: string; tier: PlanKey };
 
 type CustomerProcessResult =
   | ({ ok: false } & ReconciliationError)
   /** `issues` are reported without stopping the customer: its writes still happened. */
-  | { ok: true; linked: boolean; targets: EntitlementTarget[]; issues: ReconciliationError[] };
+  | { ok: true; linked: boolean; targets: ReconciledOrg[]; issues: ReconciliationError[] };
 
 /** The one org a customer's subscriptions name in `metadata.org_id`, or why there is none. */
 export function orgIdFromSubscriptionMetadata(
@@ -489,7 +411,7 @@ export async function processCustomer(
   }
   const liveSubs = expandedSubs ?? [];
 
-  const targets: EntitlementTarget[] = [];
+  const targets: ReconciledOrg[] = [];
   const issues: ReconciliationError[] = [];
 
   // With no live subscription, the last canceled one decides: stripe-webhook downgrades
@@ -523,7 +445,7 @@ export async function processCustomer(
   if (!mappedPlan) {
     issues.push({
       kind: 'unmapped-price',
-      error: `Unmapped Stripe price ${priceId ?? '(none)'} on subscription ${sub.id}: entitlements rebuilt at ${DEFAULT_PLAN}, current_plan left alone`,
+      error: `Unmapped Stripe price ${priceId ?? '(none)'} on subscription ${sub.id}: current_plan left alone`,
     });
   }
 
@@ -658,7 +580,6 @@ async function runFullReconciliation(dryRun: boolean): Promise<ReconciliationSum
     orgsMatched: 0,
     customersLinked: 0,
     subscriptionsUpserted: 0,
-    orgEntitlementsRebuilt: 0,
     errors: [],
   };
 
@@ -669,9 +590,6 @@ async function runFullReconciliation(dryRun: boolean): Promise<ReconciliationSum
     const canceled = await stripe.subscriptions.list({ customer: customerId, status: CANCELED_STATUS, limit: 1 });
     return canceled.data[0] ?? null;
   };
-
-  // One rebuild per org: a later subscription's tier replaces an earlier one's.
-  const tierByOrg = new Map<string, PlanKey>();
 
   // Phase 1: page through all Stripe customers; match orgs and upsert subscriptions
   let hasMore = true;
@@ -701,7 +619,6 @@ async function runFullReconciliation(dryRun: boolean): Promise<ReconciliationSum
         if (result.targets.length > 0) summary.orgsMatched++;
         if (result.linked) summary.customersLinked++;
         summary.subscriptionsUpserted += result.targets.length;
-        for (const { orgId, tier } of result.targets) tierByOrg.set(orgId, tier);
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         recordError(summary, 'customers', 'unexpected', `Error processing customer ${customer.id}: ${message}`, err);
@@ -710,26 +627,6 @@ async function runFullReconciliation(dryRun: boolean): Promise<ReconciliationSum
 
     hasMore = page.has_more;
     startingAfter = page.data[page.data.length - 1]?.id;
-  }
-
-  // Phase 2: rebuild entitlements for the orgs phase 1 resolved
-  if (tierByOrg.size > 0) {
-    console.log(`[reconciliation] Phase 2: rebuilding entitlements for ${tierByOrg.size} org(s)...`);
-
-    for (const [orgId, tier] of tierByOrg) {
-      try {
-        const entResult = await provisionEntitlements(supabaseUrl, serviceRoleKey, orgId, tier, dryRun);
-        if (!entResult.ok) {
-          recordError(summary, 'entitlements', 'entitlement-rebuild', `Entitlement rebuild failed for org ${orgId}: ${entResult.error}`);
-          continue;
-        }
-
-        summary.orgEntitlementsRebuilt++;
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
-        recordError(summary, 'entitlements', 'unexpected', `Error rebuilding entitlements for org ${orgId}: ${message}`, err);
-      }
-    }
   }
 
   return summary;
@@ -751,7 +648,6 @@ async function main(): Promise<void> {
     console.log(`  Organizations matched:          ${summary.orgsMatched}`);
     console.log(`  Customers linked from metadata: ${summary.customersLinked}`);
     console.log(`  Subscriptions upserted:         ${summary.subscriptionsUpserted}`);
-    console.log(`  Orgs with entitlements rebuilt: ${summary.orgEntitlementsRebuilt}`);
     if (summary.errors.length > 0) {
       console.error(`  Errors (${summary.errors.length}):`);
       for (const err of summary.errors) {
