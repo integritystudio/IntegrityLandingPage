@@ -38,6 +38,7 @@ export const ERROR_CODE = {
   RECEIVER_RATE_LIMITED: "RATE_LIMITED",
   RECEIVER_REPLAY_DETECTED: "REPLAY_DETECTED",
   RECEIVER_INVALID_EMAIL_DOMAIN: "INVALID_EMAIL_DOMAIN",
+  RECEIVER_EMAIL_NOT_VERIFIED: "EMAIL_NOT_VERIFIED",
   RECEIVER_NOT_IMPLEMENTED: "NOT_IMPLEMENTED",
 } as const;
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
@@ -71,6 +72,8 @@ export const ERROR_DESCRIPTIONS: Partial<Record<ErrorCode, string>> = {
     "Receiver detected a replayed HMAC signature (nonce already seen within the replay window). Generate a fresh timestamp and re-sign the request.",
   [ERROR_CODE.RECEIVER_INVALID_EMAIL_DOMAIN]:
     "Receiver rejected the email domain. Likely causes: disposable/blocklisted domain, failed MX lookup, or domain not in the allowlist.",
+  [ERROR_CODE.RECEIVER_EMAIL_NOT_VERIFIED]:
+    "The account's email address is not verified at Auth0, so no key or organization is created (sign-up review S4). Follow the link in the verification email, then retry; no new sign-in is needed.",
   [ERROR_CODE.RECEIVER_NOT_IMPLEMENTED]:
     "Receiver does not implement the requested action. Verify the action field is provision_api_key.",
 } as const;
@@ -110,6 +113,10 @@ export const ProvisionApiKeyRequestSchema = z.object({
   // The receiver creates no team orgs since sign-up review S1 option A (2026-12-09), so
   // it is ignored when the key goes to a team org the user already belongs to.
   org_name: z.string().min(1).optional(),
+  // Sign-up review S8: one UUID per click, the same on every retry of that click. The
+  // receiver revokes the key an earlier attempt with the same id minted, since a retry
+  // means its token never reached the browser. Optional: an older client sends none.
+  request_id: z.string().uuid().optional(),
 });
 
 export const SendRequestSchema = z.discriminatedUnion("action", [

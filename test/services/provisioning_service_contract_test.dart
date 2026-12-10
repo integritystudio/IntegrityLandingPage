@@ -30,9 +30,12 @@ void main() {
     ProvisioningService.resetRetryDelay();
   });
 
+  /// A fixed request id, so the body assertions below are exact.
+  const contractRequestId = '3f2b8c1e-6d4a-4f7b-9a2e-1c5d8e7f0a3b';
+
   group('SendRequestSchema contract', () {
     /// Links to: workers/sender-worker/src/types.ts:82–92
-    test('sends action, name and email, with no tier or extras, when orgName is null', () async {
+    test('sends action, name, email and the request id, with no tier or extras, when orgName is null', () async {
       mockDio.mockPostResponse({'ok': true, 'token': 'sk-test123', 'received': {}});
       mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
 
@@ -44,7 +47,7 @@ void main() {
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       // Act
-      final result = await ProvisioningService.sendEvent(event, jwt: jwt);
+      final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
 
       // Assert: response is a success (received field is an object, not a string)
       expect(result, isA<ProvisioningSuccess>());
@@ -53,6 +56,8 @@ void main() {
         'action': 'provision_api_key',
         'name': 'alice',
         'email': 'alice@example.com',
+        // The idempotency key for this click (sign-up review S8).
+        'request_id': contractRequestId,
         // org_name defaults to email domain in sender-worker schema, but we don't send it
       });
     });
@@ -70,7 +75,7 @@ void main() {
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       // Act
-      final result = await ProvisioningService.sendEvent(event, jwt: jwt);
+      final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
 
       // Assert: response is a success (received field is an object, not a string)
       expect(result, isA<ProvisioningSuccess>());
@@ -80,6 +85,7 @@ void main() {
         'name': 'alice',
         'email': 'alice@example.com',
         'org_name': 'Acme Corp',
+        'request_id': contractRequestId,
       });
     });
 

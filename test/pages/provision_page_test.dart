@@ -344,6 +344,44 @@ void main() {
     });
   });
 
+  // Sign-up review S8: the receiver revokes the key an earlier attempt with the same
+  // request_id minted, so the id is repeated only while no answer has been seen.
+  group('request id', () {
+    List<dynamic> sentRequestIds() => adapter.requestLog
+        .where((r) => r.path.endsWith('/send'))
+        .map((r) => jsonDecode(r.data as String)['request_id'])
+        .toList();
+
+    testWidgets('a click after an unseen result repeats the request id',
+        (tester) async {
+      // A 200 with no token: a key was minted and its token never arrived.
+      adapter.stubJson('POST', {'ok': true}, path: '/send');
+      await pumpProvisionPage(tester);
+      await generateKey(tester);
+
+      stubProvisionSuccess(apiKey: 'isk_retry_ok');
+      stubBootstrapSuccess();
+      await generateKey(tester);
+
+      final ids = sentRequestIds();
+      expect(ids, hasLength(2));
+      expect(ids[1], equals(ids[0]));
+    });
+
+    testWidgets('a click after a settled refusal sends a new request id',
+        (tester) async {
+      adapter.stubJson('POST', {'error': 'No organization found'},
+          statusCode: 400, path: '/send');
+      await pumpProvisionPage(tester);
+      await generateKey(tester);
+      await generateKey(tester);
+
+      final ids = sentRequestIds();
+      expect(ids, hasLength(2));
+      expect(ids[1], isNot(equals(ids[0])));
+    });
+  });
+
   group('paid signup', () {
     testWidgets('continues to checkout once the key, and so the org, exists',
         (tester) async {

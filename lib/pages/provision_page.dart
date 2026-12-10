@@ -49,6 +49,11 @@ class _ProvisionPageState extends State<ProvisionPage> {
   BootstrapSuccess? _bootstrapResult;
   bool _pageViewTracked = false;
 
+  /// The idempotency key of a provision whose answer never arrived, kept so the next
+  /// click repeats it and the receiver revokes the key that attempt may have minted
+  /// (sign-up review S8). Null once any answer is seen.
+  String? _pendingRequestId;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -74,10 +79,17 @@ class _ProvisionPageState extends State<ProvisionPage> {
       orgName: widget.args.signup?.orgName,
     );
 
+    final requestId = _pendingRequestId ??= ProvisioningService.newRequestId();
     final response = await ProvisioningService.sendEvent(
       event,
       jwt: session.accessToken,
+      requestId: requestId,
     );
+    // An answered request is settled: its id must never be sent again, or the
+    // receiver would revoke the key just shown.
+    if (response is! ProvisioningError || !response.outcomeUnknown) {
+      _pendingRequestId = null;
+    }
 
     if (!mounted) return;
 

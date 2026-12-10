@@ -10,6 +10,11 @@ class AppTimings {
   static const Duration httpConnectTimeout = Duration(seconds: 10);
   static const Duration httpReceiveTimeout = Duration(seconds: 10);
 
+  /// How long a key provision may take to answer. The receiver makes about ten
+  /// upstream calls in sequence, so the general 10 s limit gave up on provisions
+  /// that then finished and minted a key nobody saw (sign-up review S8).
+  static const Duration provisionReceiveTimeout = Duration(seconds: 60);
+
   // User feedback durations
   static const Duration copyFeedback = Duration(seconds: 2);
   static const Duration toastDuration = Duration(seconds: 3);

@@ -265,6 +265,32 @@ describe('Sender Worker', () => {
       expect(forwardedPayload!['org_name']).toBeUndefined();
     });
 
+    // Sign-up review S8: the click's idempotency key must reach the receiver unchanged.
+    it('forwards request_id when provided and omits it otherwise', async () => {
+      const forwarded: Array<Record<string, unknown>> = [];
+      mockReceiverFetch.mockImplementation(async (_url, init) => {
+        forwarded.push(JSON.parse((init as RequestInit)?.body as string) as Record<string, unknown>);
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 200,
+          headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+      });
+      const requestId = '3f2b8c1e-6d4a-4f7b-9a2e-1c5d8e7f0a3b';
+
+      await worker.fetch(makeSendRequest({ ...validSendPayload, request_id: requestId }), mockEnv);
+      await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(forwarded[0]!['request_id']).toBe(requestId);
+      expect(forwarded[1]).not.toHaveProperty('request_id');
+    });
+
+    it('rejects a request_id that is not a UUID without reaching the receiver', async () => {
+      const response = await worker.fetch(makeSendRequest({ ...validSendPayload, request_id: 'retry-1' }), mockEnv);
+
+      expect(response.status).toBe(400);
+      expect(mockReceiverFetch).not.toHaveBeenCalled();
+    });
+
     it('passes through receiver error responses unchanged', async () => {
       mockReceiverResponse({ error: 'invalid signature' }, 401);
 

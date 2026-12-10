@@ -39,6 +39,12 @@ class MockProvisioningDio implements Dio {
   /// The decoded JSON body of the most recent POST call (for assertion in tests).
   Map<String, dynamic>? lastPostBody;
 
+  /// The decoded JSON body of every POST call, in order.
+  final List<Map<String, dynamic>> postBodies = [];
+
+  /// The per-request options of the most recent POST call.
+  Options? lastPostOptions;
+
   void mockPostResponse(
     Map<String, dynamic> data, {
     int statusCode = 200,
@@ -138,7 +144,9 @@ class MockProvisioningDio implements Dio {
   }) async {
     if (data is String) {
       lastPostBody = jsonDecode(data) as Map<String, dynamic>;
+      postBodies.add(lastPostBody!);
     }
+    lastPostOptions = options;
     final currentAttempt = postCallCount;
     postCallCount++;
 

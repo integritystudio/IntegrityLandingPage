@@ -151,6 +151,7 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
       name: data.name,
       email: data.email,
       org_name: data.org_name,
+      request_id: data.request_id,
     };
     return await forwardToReceiver(env, outbound, clientIp);
   } catch (err) {

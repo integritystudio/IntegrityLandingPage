@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import '../models/provisioning_models.dart';
@@ -42,7 +43,13 @@ class ProvisioningSuccess extends ProvisioningResponse {
 class ProvisioningError extends ProvisioningResponse {
   final String error;
 
-  const ProvisioningError({required this.error});
+  /// True when no answer arrived (timeout, dropped connection, a 5xx on the last
+  /// attempt), so the server may have minted a key this client never saw. The
+  /// caller must reuse the same request id on its next try, which is what lets the
+  /// receiver revoke that key (sign-up review S8).
+  final bool outcomeUnknown;
+
+  const ProvisioningError({required this.error, this.outcomeUnknown = false});
 }
 
 /// Bootstrap API response.
@@ -125,20 +132,48 @@ class ProvisioningService {
     retryDelay = Future.delayed;
   }
 
+  static final Random _random = Random.secure();
+
+  /// A random (version 4) UUID: the idempotency key for one click on "generate key".
+  ///
+  /// The receiver treats a repeated id as "the caller never saw the last answer" and
+  /// revokes the key that attempt minted before minting another. So: a new id per
+  /// click, the same id on every retry of that click, and never an id whose key was
+  /// shown to the user.
+  static String newRequestId() {
+    final bytes = List<int>.generate(16, (_) => _random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+    bytes[8] = (bytes[8] & 0x3f) | 0x80; // RFC 4122 variant
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
   /// Send a provisioning event to the Sender Worker.
   ///
-  /// Retries up to [_maxRetries] times on transient network errors
-  /// with exponential backoff (1s, 2s).
+  /// Retries up to [_maxRetries] times with exponential backoff (1s, 2s) on a 500,
+  /// a 504 and on failures to connect. Every attempt carries the same [requestId]
+  /// (one is made when the caller passes none), so a retry cannot leave two keys.
+  ///
+  /// A receive timeout is not retried (sign-up review S8): the server is probably
+  /// still working, and a second request would only race it. The result is an error
+  /// with [ProvisioningError.outcomeUnknown]; the caller's next try reuses the id.
   static Future<ProvisioningResponse> sendEvent(
     ProvisioningEvent event, {
     required String jwt,
+    String? requestId,
   }) async {
+    final body = jsonEncode({
+      ...event.toJson(),
+      'request_id': requestId ?? newRequestId(),
+    });
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
         final response = await _dio.post(
           '$_senderWorkerUrl/send',
-          data: jsonEncode(event.toJson()),
+          data: body,
           options: Options(
+            receiveTimeout: AppTimings.provisionReceiveTimeout,
             headers: {
               'Content-Type': 'application/json',
               'x-session-data': base64Encode(utf8.encode(jwt)),
@@ -160,7 +195,8 @@ class ProvisioningService {
             await retryDelay(Duration(seconds: 1 << attempt));
             continue;
           }
-          return const ProvisioningError(error: _errorServer);
+          return const ProvisioningError(
+              error: _errorServer, outcomeUnknown: true);
         }
 
         if (response.statusCode == HttpStatus.ok.code &&
@@ -171,7 +207,9 @@ class ProvisioningService {
           final apiKey = data['token'] as String?;
           // Treat missing or empty apiKey as a data integrity error
           if (apiKey == null || apiKey.isEmpty) {
-            return const ProvisioningError(error: _errorUnexpected);
+            // A 200 means a key was minted; without its token it is one nobody saw.
+            return const ProvisioningError(
+                error: _errorUnexpected, outcomeUnknown: true);
           }
           return ProvisioningSuccess(
             apiKey: apiKey,
@@ -186,9 +224,9 @@ class ProvisioningService {
           error: data['error'] as String? ?? _errorUnexpected,
         );
       } on DioException catch (e) {
+        // Not receiveTimeout: see the doc comment (S8).
         final isRetryable =
             e.type == DioExceptionType.connectionTimeout ||
-            e.type == DioExceptionType.receiveTimeout ||
             e.type == DioExceptionType.connectionError;
 
         if (isRetryable && attempt < _maxRetries) {
@@ -211,14 +249,17 @@ class ProvisioningService {
 
         if (e.type == DioExceptionType.connectionTimeout ||
             e.type == DioExceptionType.receiveTimeout) {
-          return const ProvisioningError(error: _errorTimeout);
+          return const ProvisioningError(
+              error: _errorTimeout, outcomeUnknown: true);
         }
-        return const ProvisioningError(error: _errorNetwork);
+        return const ProvisioningError(
+            error: _errorNetwork, outcomeUnknown: true);
       } catch (e, stackTrace) {
         // Non-retryable unexpected errors
         await ErrorTrackingService.captureException(e,
             stackTrace: stackTrace);
-        return const ProvisioningError(error: _errorUnexpected);
+        return const ProvisioningError(
+            error: _errorUnexpected, outcomeUnknown: true);
       }
     }
 

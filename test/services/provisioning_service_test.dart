@@ -175,7 +175,10 @@ void main() {
       expect(mockDio.postCallCount, 2);
     });
 
-    test('retries on receiveTimeout', () async {
+    // Sign-up review S8: the server is probably still working after a receive
+    // timeout, so a second request would only race it and mint a second key.
+    test('does not retry on receiveTimeout and reports the outcome as unknown',
+        () async {
       mockDio.mockPostError(DioExceptionType.receiveTimeout, attemptNumber: 0);
       mockDio.mockPostResponse({
         'ok': true,
@@ -191,8 +194,95 @@ void main() {
 
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
-      expect(result, isA<ProvisioningSuccess>());
-      expect(mockDio.postCallCount, 2);
+      expect(result, isA<ProvisioningError>());
+      expect((result as ProvisioningError).outcomeUnknown, isTrue);
+      expect(mockDio.postCallCount, 1);
+    });
+
+    test('sends the same request_id on every retry of one call', () async {
+      mockDio.setRetryableResponses([
+        {'error': 'Server error'},
+        {'error': 'Server error'},
+        {
+          'ok': true,
+          'token': 'sk-key',
+          'received': <String, dynamic>{},
+        },
+      ], statusCode: 500, successStatusCode: 200);
+
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      final ids = mockDio.postBodies.map((b) => b['request_id']).toList();
+      expect(ids, hasLength(3));
+      expect(ids.toSet(), hasLength(1));
+      expect(
+        ids.first,
+        matches(RegExp(
+            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')),
+      );
+    });
+
+    test('sends the caller\'s request_id, and a new one per call otherwise',
+        () async {
+      mockDio.mockPostResponse({
+        'ok': true,
+        'token': 'sk-key',
+        'received': <String, dynamic>{},
+      });
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+      const given = '3f2b8c1e-6d4a-4f7b-9a2e-1c5d8e7f0a3b';
+
+      await ProvisioningService.sendEvent(event, jwt: 'test-jwt', requestId: given);
+      await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+      await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      final ids = mockDio.postBodies.map((b) => b['request_id']).toList();
+      expect(ids[0], given);
+      expect(ids[1], isNot(ids[2]));
+    });
+
+    test('waits longer for a provision than the general receive timeout',
+        () async {
+      mockDio.mockPostResponse({
+        'ok': true,
+        'token': 'sk-key',
+        'received': <String, dynamic>{},
+      });
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      expect(mockDio.lastPostOptions?.receiveTimeout,
+          const Duration(seconds: 60));
+    });
+
+    test('a settled answer is not marked outcome-unknown', () async {
+      mockDio.mockPostResponse({'error': 'verify your email address, then try again'},
+          statusCode: 403);
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      expect((result as ProvisioningError).outcomeUnknown, isFalse);
+      expect(result.error, 'verify your email address, then try again');
     });
 
     test('retries on connectionError', () async {
