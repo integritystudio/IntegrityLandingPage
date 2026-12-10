@@ -167,7 +167,7 @@ Status for every open item — or one waiting on a deploy — lives only in [doc
 - Changes propagate over seconds, so sample more than once. workers.dev serves `Python-urllib` a blanket 403 — probe with curl.
 
 **Monitoring (CR20)**
-- `stripe-webhook`'s cron is the only retry path, because the Worker returns 2xx before processing (`ctx.waitUntil`, CR21). Do not remove or disable it.
+- `stripe-webhook` handles each event before it answers (sign-up review S5, 2026-12-09, reversing CR21's `ctx.waitUntil`). A failed handler is dead-lettered, then 200; its 15-minute cron is the retry path for those, so do not remove or disable it. A dead letter that cannot be written answers 500 and Stripe retries. A second, daily cron (`30 6 * * *`) compares Stripe with `organizations` and logs `ALERT stripe_reconcile_drift`; it needs `STRIPE_SECRET_KEY`.
 - A `SKIPPED` exit 0 looks like a pass in the run list; confirm a run evaluated live signals.
 - GitHub `schedule` runs can fire most of an hour late, so a cron-liveness check needs a window of hours.
 

@@ -38,6 +38,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { STRIPE_RECONCILE_CRON } from '../stripe-webhook/src/index';
 
 /** Keys wrangler does NOT inherit into a named environment. */
 const NON_INHERITABLE = ['durable_objects', 'services', 'vars', 'kv_namespaces', 'r2_buckets', 'd1_databases', 'queues'] as const;
@@ -329,6 +330,14 @@ describe('worker deploy environments (CR02)', () => {
 
     expect((config.triggers as Record<string, unknown>).crons).toBeTruthy();
     expect((config.env!.dev.triggers as Record<string, unknown>).crons).toBe('[]');
+  });
+
+  it('stripe-webhook production runs both its schedules', () => {
+    // `scheduled` dispatches on the cron string: the daily one compares Stripe with
+    // `organizations` (sign-up review S5), any other drains dead letters.
+    const crons = String((loadConfig('stripe-webhook').triggers as Record<string, unknown>).crons);
+    expect(crons).toContain('"*/15 * * * *"');
+    expect(crons).toContain(`"${STRIPE_RECONCILE_CRON}"`);
   });
 
   it('api-gateway dev does not run the Auth0 log poller cron', () => {

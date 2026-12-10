@@ -13,12 +13,13 @@ function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
     loadPriceToPlan: vi.fn().mockResolvedValue({ ok: true, priceToPlan: {} }),
     isEventProcessed: vi.fn().mockResolvedValue({ ok: true, processed: false }),
     claimEvent: vi.fn().mockResolvedValue({ ok: true, claimed: true }),
-    unclaimEvent: vi.fn().mockResolvedValue({ ok: true }),
     addDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
     fetchPendingDeadLetters: vi.fn().mockResolvedValue([]),
     resolveDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
     failDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
     abandonDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
+    listLiveSubscriptionRows: vi.fn().mockResolvedValue({ ok: true, rows: [] }),
+    findOrgBillingBy: vi.fn().mockResolvedValue({ ok: true, orgs: [] }),
     ...overrides,
   };
 }

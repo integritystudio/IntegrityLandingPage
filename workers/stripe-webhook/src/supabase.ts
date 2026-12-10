@@ -45,6 +45,24 @@ export interface DeadLetter extends Record<string, unknown> {
   max_retries: number;
 }
 
+/** A `subscriptions` row as the daily Stripe comparison reads it. */
+export interface LiveSubscriptionRow extends Record<string, unknown> {
+  organization_id: string;
+  stripe_subscription_id: string;
+  status: string;
+}
+
+/** An org's billing columns as the daily Stripe comparison reads them. */
+export interface OrgBillingRow extends Record<string, unknown> {
+  id: string;
+  stripe_customer_id: string | null;
+  billing_status: string | null;
+  current_plan: string | null;
+}
+
+/** Values per PostgREST `in` list: 100 Stripe or UUID ids keep a URL under 4 KiB. */
+const ORG_IN_LIST_CHUNK = 100;
+
 type OkVoid = { ok: true };
 type Err = { ok: false; error: string };
 type VoidResult = OkVoid | Err;
@@ -254,7 +272,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   }
 
   /**
-   * Atomically claim a Stripe event for processing via INSERT … ON CONFLICT DO NOTHING.
+   * Record a processed Stripe event via INSERT … ON CONFLICT DO NOTHING.
    *
    * Returns `{ ok: true; claimed: true }` when the row was newly inserted (this
    * request owns the event), or `{ ok: true; claimed: false }` when another
@@ -265,8 +283,8 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
    * race window in which two concurrent deliveries could both see "not processed"
    * and both execute the handler.
    *
-   * If processing fails after a successful claim, call `unclaimEvent` to remove
-   * the log entry so the dead-letter queue can retry the event.
+   * Called only after the event's handler succeeded (sign-up review S5), so a row here
+   * means the event was processed, not merely received.
    */
   async function claimEvent(
     stripeEventId: string,
@@ -283,17 +301,6 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     );
     if (!result.ok) return result;
     return { ok: true, claimed: result.data.length > 0 };
-  }
-
-  /**
-   * Remove a previously claimed event from the log so dead-letter retry can
-   * reprocess it.  Called when the handler fails after a successful `claimEvent`.
-   */
-  async function unclaimEvent(stripeEventId: string): Promise<VoidResult> {
-    const result = await sb.deleteRows('webhook_events_log', [
-      { column: 'stripe_event_id', operator: 'eq', value: stripeEventId },
-    ]);
-    return toVoidResult(result);
   }
 
   /**
@@ -388,6 +395,42 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     return toVoidResult(result);
   }
 
+  /**
+   * Subscription rows that are not terminal (`canceled`, `incomplete_expired`): those the
+   * database still treats as live, for the daily comparison with Stripe (S5).
+   */
+  async function listLiveSubscriptionRows(): Promise<{ ok: true; rows: LiveSubscriptionRow[] } | Err> {
+    const result = await sb.query<LiveSubscriptionRow>('subscriptions', {
+      select: 'organization_id, stripe_subscription_id, status',
+      filters: [
+        { column: 'status', operator: 'neq', value: 'canceled' },
+        { column: 'status', operator: 'neq', value: 'incomplete_expired' },
+      ],
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    return { ok: true, rows: result.data };
+  }
+
+  /**
+   * The billing state of every org whose `column` is in `values`, read in chunks so the
+   * `in` list stays inside a URL.
+   */
+  async function findOrgBillingBy(
+    column: 'id' | 'stripe_customer_id',
+    values: readonly string[],
+  ): Promise<{ ok: true; orgs: OrgBillingRow[] } | Err> {
+    const orgs: OrgBillingRow[] = [];
+    for (let i = 0; i < values.length; i += ORG_IN_LIST_CHUNK) {
+      const result = await sb.query<OrgBillingRow>('organizations', {
+        select: 'id, stripe_customer_id, billing_status, current_plan',
+        filters: [{ column, operator: 'in', value: values.slice(i, i + ORG_IN_LIST_CHUNK) }],
+      });
+      if (!result.ok) return { ok: false, error: result.error };
+      orgs.push(...result.data);
+    }
+    return { ok: true, orgs };
+  }
+
   return {
     linkStripeCustomerIfUnlinked,
     upsertSubscription,
@@ -396,12 +439,13 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     loadPriceToPlan,
     isEventProcessed,
     claimEvent,
-    unclaimEvent,
     addDeadLetter,
     fetchPendingDeadLetters,
     resolveDeadLetter,
     failDeadLetter,
     abandonDeadLetter,
+    listLiveSubscriptionRows,
+    findOrgBillingBy,
   };
 }
 

@@ -5,7 +5,12 @@ import { handleCheckoutSessionCompleted } from './handlers/checkout';
 import { handleSubscriptionUpdated, handleSubscriptionDeleted } from './handlers/subscription';
 import { handleInvoicePaid, handleInvoicePaymentFailed } from './handlers/invoice';
 import type { ApiKeyTier, StripeEvent, HandlerResult } from '../../lib/types';
-import { createSubscriptionReader, type SubscriptionReader } from './stripe-api';
+import { createSubscriptionLister, createSubscriptionReader, type SubscriptionReader } from './stripe-api';
+import { alert } from './alert';
+import { reconcileWithStripe } from './stripe-reconcile';
+
+/** The daily schedule in wrangler.toml that compares Stripe with `organizations` (S5). */
+export const STRIPE_RECONCILE_CRON = '30 6 * * *';
 
 export interface Env {
   STRIPE_WEBHOOK_SECRET: string;
@@ -79,55 +84,47 @@ async function dispatchEvent(
   }
 }
 
-// processEvent runs inside ctx.waitUntil after the 2xx response has been sent.
-// Stripe does not see any errors thrown here; log and dead-letter as needed.
+/**
+ * Run the handler for a live event. A thrown handler becomes a failed result, so the
+ * caller's failure path runs instead of the request erroring out.
+ */
 async function processEvent(
   event: StripeEvent,
   db: SupabaseAdmin,
   readSubscription: SubscriptionReader | undefined,
-): Promise<void> {
-  let result: HandlerResult = { ok: true };
-
-  try {
-    if (HANDLED_EVENT_TYPES.has(event.type)) {
-      result = await dispatchEvent(event, db, readSubscription);
-    } else {
-      console.log(`Unhandled Stripe event type: ${event.type}`);
-    }
-  } catch (err) {
-    // Handler threw unexpectedly. Convert to HandlerResult so the unclaim + dead-letter
-    // path below runs — otherwise the event stays claimed but unprocessed with no retry.
-    const errMessage = err instanceof Error ? err.message : String(err);
-    console.error(`CRITICAL: Unhandled exception in handler for event ${event.id} (${event.type}):`, err);
-    result = { ok: false, error: errMessage };
+): Promise<HandlerResult> {
+  if (!HANDLED_EVENT_TYPES.has(event.type)) {
+    console.log(`Unhandled Stripe event type: ${event.type}`);
+    return { ok: true };
   }
-
-  if (!result.ok) {
-    // Remove the claim so the dead-letter queue can retry processing this event.
-    // Best-effort — if unclaim fails, the dead-letter reconciliation will see
-    // isEventProcessed=true and resolve (not retry) the dead-letter row.
-    const unclaimResult = await db.unclaimEvent(event.id);
-    if (!unclaimResult.ok) {
-      console.error(`Failed to unclaim event ${event.id} after handler failure:`, unclaimResult.error);
-    }
-
-    // Write to dead letter queue for retry via reconciliation cron.
-    // We already returned 2xx so Stripe will not retry; the cron owns the retry schedule.
-    console.error(`Failed to handle Stripe event ${event.type}:`, result.error);
-    const deadLetterResult = await db.addDeadLetter(event.id, event.type, event, result.error);
-    if (!deadLetterResult.ok) {
-      // Dead-letter insert failed and the response is already sent — Stripe cannot be
-      // signalled to retry. Log a critical error; recovery requires a manual replay.
-      console.error(
-        `CRITICAL: Failed to dead-letter event ${event.id} (${event.type}). Manual replay required. Payload:`,
-        JSON.stringify(event),
-        deadLetterResult.error,
-      );
-    }
+  try {
+    return await dispatchEvent(event, db, readSubscription);
+  } catch (err) {
+    console.error(`CRITICAL: Unhandled exception in handler for event ${event.id} (${event.type}):`, err);
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
   }
 }
 
-async function handleWebhook(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+/**
+ * Sign-up review S5: an event is answered only once its outcome is durable.
+ *
+ * Until 2026-12-09 the event was claimed in `webhook_events_log` and answered 200 before
+ * its handler ran in `waitUntil`. Stripe then never retried, so a handler cut off by the
+ * time limit or a deploy left a claimed, unprocessed event with no dead letter; a failed
+ * dead-letter insert was only logged; and a failed un-claim made the cron resolve the
+ * dead letter unprocessed. Now, synchronously:
+ *
+ * - success → the event is logged as processed, then 200. A failed log write answers 500:
+ *   Stripe retries and the handler runs again, which is safe because every handler is
+ *   idempotent (each writes a state, and with STRIPE_SECRET_KEY bound, Stripe's current one).
+ * - failure → a dead letter, then 200; the cron owns the retry, in Stripe's event order.
+ *   A failed dead-letter write answers 500, so Stripe keeps the event instead.
+ *
+ * The log row is written only after success, so "processed" means processed, and the
+ * cron's idempotency guard can trust it. Two concurrent deliveries of one event may both
+ * run the handler; that is the same idempotent repeat.
+ */
+async function handleWebhook(request: Request, env: Env): Promise<Response> {
   const rawBody = await request.text();
 
   const signatureHeader = request.headers.get('stripe-signature');
@@ -154,29 +151,43 @@ async function handleWebhook(request: Request, env: Env, ctx: ExecutionContext):
 
   const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
 
-  // Atomically claim the event via INSERT … ON CONFLICT DO NOTHING.
-  // This collapses the previous check-then-act (isEventProcessed + logProcessedEvent)
-  // into a single DB round-trip, eliminating the race window in which two concurrent
-  // Stripe deliveries could both pass the check and both execute the handler.
-  const claimResult = await db.claimEvent(event.id, event.type);
-  if (!claimResult.ok) {
+  const processed = await db.isEventProcessed(event.id);
+  if (!processed.ok) {
     return serverError('Failed to check idempotency');
   }
-  if (!claimResult.claimed) {
-    // Another request already claimed this event — skip without processing.
-    return ok({ ok: true, queued: false, skipped: true, reason: 'already_processed' });
+  if (processed.processed) {
+    return ok({ ok: true, processed: false, skipped: true, reason: 'already_processed' });
   }
 
-  // Return 2xx to Stripe immediately, per Stripe's guidance to respond before complex logic.
-  // The atomic claim above ensures a Stripe retry sees already_processed rather than
-  // double-processing. ctx.waitUntil keeps the Worker alive until processEvent finishes.
-  ctx.waitUntil(processEvent(event, db, subscriptionReader(env)));
-  return ok({ ok: true, queued: true });
+  const result = await processEvent(event, db, subscriptionReader(env));
+
+  if (result.ok) {
+    const claimResult = await db.claimEvent(event.id, event.type);
+    if (!claimResult.ok) {
+      console.error(`Failed to log processed event ${event.id} (${event.type}); answering 500 so Stripe retries:`, claimResult.error);
+      return serverError('Failed to record event');
+    }
+    return ok({ ok: true, processed: true });
+  }
+
+  console.error(`Failed to handle Stripe event ${event.type}:`, result.error);
+  const deadLetterResult = await db.addDeadLetter(event.id, event.type, event, result.error);
+  if (!deadLetterResult.ok) {
+    alert('stripe_dead_letter_write_failed', {
+      eventId: event.id,
+      eventType: event.type,
+      handlerError: result.error,
+      error: deadLetterResult.error,
+    });
+    return serverError('Failed to process event');
+  }
+  return ok({ ok: true, processed: false, deadLettered: true });
 }
 
 /**
- * Reconciliation cron: runs every 15 min (configured in wrangler.toml).
- * Retries pending dead letters with exponential backoff.
+ * Dead-letter cron: runs every 15 min (DEAD_LETTER_CRON in wrangler.toml).
+ * Retries pending dead letters with exponential backoff. It replays only what was
+ * dead-lettered; an event Stripe never delivered is found by runStripeReconciliation.
  */
 async function runReconciliation(env: Env): Promise<void> {
   const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
@@ -216,6 +227,7 @@ async function runReconciliation(env: Env): Promise<void> {
 
       if (!HANDLED_EVENT_TYPES.has(dl.event_type)) {
         await db.abandonDeadLetter(dl.id);
+        alert('stripe_dead_letter_abandoned', { deadLetterId: dl.id, eventId: dl.stripe_event_id, eventType: dl.event_type, error: 'no handler' });
         continue;
       }
       const result = await dispatchEvent({ ...event, type: dl.event_type }, db, readSubscription);
@@ -240,6 +252,14 @@ async function runReconciliation(env: Env): Promise<void> {
         const failResult = await db.failDeadLetter(dl.id, dl.retry_count, dl.max_retries, result.error);
         if (!failResult.ok) {
           console.error(`Failed to increment retry count for dead letter ${dl.id}:`, failResult.error);
+        } else if (dl.retry_count + 1 >= dl.max_retries) {
+          // The last retry failed: nothing will process this event again (S5).
+          alert('stripe_dead_letter_abandoned', {
+            deadLetterId: dl.id,
+            eventId: dl.stripe_event_id,
+            eventType: dl.event_type,
+            error: result.error,
+          });
         }
       }
     } catch (err) {
@@ -248,8 +268,27 @@ async function runReconciliation(env: Env): Promise<void> {
   }
 }
 
+/**
+ * Daily: compare Stripe's live subscriptions with `organizations` and alert on every
+ * difference (S5). It reports and writes nothing; see stripe-reconcile.ts.
+ */
+async function runStripeReconciliation(env: Env): Promise<void> {
+  if (!env.STRIPE_SECRET_KEY) {
+    console.warn('STRIPE_SECRET_KEY unbound: skipping the daily Stripe reconciliation (S5)');
+    return;
+  }
+  const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  const report = await reconcileWithStripe(createSubscriptionLister(env.STRIPE_SECRET_KEY), db);
+  if (!report.ok) {
+    alert('stripe_reconcile_failed', { error: report.error });
+    return;
+  }
+  for (const drift of report.drifts) alert('stripe_reconcile_drift', { ...drift });
+  console.log(`Stripe reconciliation: ${report.checkedSubscriptions} subscriptions, ${report.checkedOrgs} orgs, ${report.drifts.length} drifts`);
+}
+
 export default {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     if (pathname === '/health' && request.method === 'GET') {
@@ -265,13 +304,17 @@ export default {
     }
 
     if (pathname === '/webhook' && request.method === 'POST') {
-      return handleWebhook(request, env, ctx);
+      return handleWebhook(request, env);
     }
 
     return notFound();
   },
 
-  async scheduled(_event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
+    if (event.cron === STRIPE_RECONCILE_CRON) {
+      await runStripeReconciliation(env);
+      return;
+    }
     await runReconciliation(env);
   },
 };

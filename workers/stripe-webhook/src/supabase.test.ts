@@ -835,43 +835,49 @@ describe('claimEvent', () => {
 });
 
 // ---------------------------------------------------------------------------
-// unclaimEvent
+// listLiveSubscriptionRows / findOrgBillingBy (daily Stripe comparison, S5)
 // ---------------------------------------------------------------------------
 
-describe('unclaimEvent', () => {
-  let db: ReturnType<typeof createSupabaseAdmin>;
+describe('listLiveSubscriptionRows', () => {
+  it('reads every subscription row that is neither canceled nor incomplete_expired', async () => {
+    const rows = [{ organization_id: 'org_1', stripe_subscription_id: 'sub_1', status: 'active' }];
+    const stub = stubSupabase({ [`GET ${SUBSCRIPTIONS_TABLE}`]: okRows(rows) });
 
-  beforeEach(() => {
-    db = makeAdmin();
-  });
+    const result = await makeAdmin().listLiveSubscriptionRows();
 
-  it('deletes by stripe_event_id and returns { ok: true }', async () => {
-    const stub = stubSupabase({ [`DELETE ${EVENTS_LOG_TABLE}`]: noContent() });
-
-    const result = await db.unclaimEvent('evt_123');
-
-    expect(result).toEqual({ ok: true });
-    const del = stub.find('DELETE', EVENTS_LOG_TABLE)!;
-    // An unfiltered DELETE would wipe the whole idempotency log.
-    expect([...del.url.searchParams.keys()]).toEqual(['stripe_event_id']);
-    expect(del.url.searchParams.getAll('stripe_event_id')).toEqual(['eq.evt_123']);
-    expect(del.headers['prefer']).toBe(RETURN_MINIMAL);
-    expect(del.body).toBeUndefined();
-  });
-
-  it('treats a 200 delete response as success', async () => {
-    stubSupabase({ [`DELETE ${EVENTS_LOG_TABLE}`]: okRows([{ id: 'row_1' }]) });
-
-    const result = await db.unclaimEvent('evt_123');
-
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, rows });
+    const get = stub.find('GET', SUBSCRIPTIONS_TABLE)!;
+    expect(get.url.searchParams.getAll('status')).toEqual(['neq.canceled', 'neq.incomplete_expired']);
   });
 
   it('returns { ok: false, error } on DB failure', async () => {
-    stubSupabase({ [`DELETE ${EVENTS_LOG_TABLE}`]: httpError(500, 'Delete failed') });
+    stubSupabase({ [`GET ${SUBSCRIPTIONS_TABLE}`]: httpError(500, 'down') });
+    expect(await makeAdmin().listLiveSubscriptionRows()).toEqual({ ok: false, error: 'HTTP 500: down' });
+  });
+});
 
-    const result = await db.unclaimEvent('evt_123');
+describe('findOrgBillingBy', () => {
+  it('reads orgs by an in-list on the given column, in chunks of 100', async () => {
+    const stub = stubSupabase({ [`GET ${ORGANIZATIONS_TABLE}`]: okRows([{ id: 'org_1', stripe_customer_id: 'cus_1', billing_status: 'active', current_plan: 'growth' }]) });
+    const ids = Array.from({ length: 150 }, (_, i) => `cus_${i}`);
 
-    expect(result).toEqual({ ok: false, error: 'HTTP 500: Delete failed' });
+    const result = await makeAdmin().findOrgBillingBy('stripe_customer_id', ids);
+
+    expect(result.ok && result.orgs).toHaveLength(2);
+    const gets = stub.requests.filter((r) => r.method === 'GET');
+    expect(gets).toHaveLength(2);
+    expect(gets[0].url.searchParams.get('stripe_customer_id')).toMatch(/^in\.\("cus_0",.*"cus_99"\)$/);
+    expect(gets[1].url.searchParams.get('stripe_customer_id')).toMatch(/^in\.\("cus_100",.*"cus_149"\)$/);
+  });
+
+  it('makes no request for an empty list', async () => {
+    const stub = stubSupabase({});
+    expect(await makeAdmin().findOrgBillingBy('id', [])).toEqual({ ok: true, orgs: [] });
+    expect(stub.requests).toHaveLength(0);
+  });
+
+  it('returns { ok: false, error } on DB failure', async () => {
+    stubSupabase({ [`GET ${ORGANIZATIONS_TABLE}`]: httpError(500, 'down') });
+    expect(await makeAdmin().findOrgBillingBy('id', ['org_1'])).toEqual({ ok: false, error: 'HTTP 500: down' });
   });
 });

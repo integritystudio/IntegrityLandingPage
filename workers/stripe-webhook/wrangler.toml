@@ -36,10 +36,15 @@ preview_urls = false
 # The STRIPE_PRICE_TO_PLAN_JSON secret this replaced was unbound from stripe-webhook and
 # stripe-webhook-dev on 2026-11-21; do not re-bind it.
 
-# Reconciliation cron: retries dead letters and detects missed events every 15 minutes
+# Two schedules (`scheduled` in src/index.ts dispatches on the cron string):
+# - every 15 minutes: retry dead letters. It replays only what was dead-lettered; it
+#   cannot see an event Stripe never delivered (sign-up review S5).
+# - daily 06:30 UTC (STRIPE_RECONCILE_CRON): compare Stripe's live subscriptions with
+#   `organizations` and log `ALERT stripe_reconcile_drift` per difference. Report only;
+#   it needs STRIPE_SECRET_KEY and skips with a warning without it.
 # Note: Cloudflare API format requires: cron = "schedule"
 [triggers]
-crons = ["*/15 * * * *"]
+crons = ["*/15 * * * *", "30 6 * * *"]
 
 # Observability. The parent `enabled` is required, not decorative: without it a
 # Worker deploys with observability OFF even when the child tables are both true

@@ -4,8 +4,13 @@
 
 The Stripe webhook system uses a two-layer retry model:
 
-1. **Stripe layer (suppressed):** Stripe retries anything that is not a 2xx. The handler verifies the signature, **atomically claims** the event (`claimEvent`: `INSERT … ON CONFLICT DO NOTHING` into `webhook_events_log`), and returns `200 {ok: true, queued: true}` *before* running any business logic; the handler itself runs afterwards inside `ctx.waitUntil` (BACKLOG.md CR21). A duplicate delivery loses the claim and gets `200 {ok: true, queued: false, skipped: true, reason: 'already_processed'}`. The only non-2xx paths are a bad signature and a claim that fails at the database (`500 Failed to check idempotency`) — those are the only cases where Stripe's own retry takes over.
-2. **Dead letter queue:** When the deferred handler fails, the claim is removed (`unclaimEvent`) and the event is written to `webhook_dead_letters`. A reconciliation cron (every 15 min) retries pending dead letters with exponential backoff (`2^retry_count × 1 min`, up to `DEAD_LETTER_MAX_RETRIES = 5`).
+1. **Stripe layer:** Stripe retries anything that is not a 2xx. Since 2026-12-09 (observability-toolkit sign-up review S5, reversing CR21) the Worker handles each event **before** it answers; nothing runs in `ctx.waitUntil`. It verifies the signature, skips an event `webhook_events_log` already holds (`200 {ok: true, processed: false, skipped: true, reason: 'already_processed'}`), runs the handler, and only then records the event (`claimEvent`: `INSERT … ON CONFLICT DO NOTHING`). Stripe's retry takes over on a bad signature, a failed idempotency read, a failed processed-log write after success, and a dead letter that cannot be written.
+2. **Dead letter queue:** When the handler fails, the event is written to `webhook_dead_letters` before the response (`200 {ok: true, processed: false, deadLettered: true}`). A reconciliation cron (every 15 min) retries pending dead letters with exponential backoff (`2^retry_count × 1 min`, up to `DEAD_LETTER_MAX_RETRIES = 5`).
+3. **Daily comparison with Stripe** (`30 6 * * *`, `src/stripe-reconcile.ts`): lists Stripe's subscriptions and logs `ALERT stripe_reconcile_drift` for each difference from `organizations` and `subscriptions`, so an event Stripe never delivered is still found. Report only; it needs `STRIPE_SECRET_KEY`.
+
+**Why CR21 was reversed.** CR21 answered 2xx first, on Stripe's advice to respond quickly. But a handler cut off inside `waitUntil` (time limit, deploy) left the event claimed with no dead letter and no Stripe retry, a failed dead-letter write was only logged, and a failed un-claim made the cron resolve the dead letter unprocessed. The handlers make a few Supabase round trips and at most one Stripe read. If one is slow enough that Stripe times out, Stripe retries: the event is not yet logged, so it runs again, which is safe because every handler is idempotent.
+
+**Alerts.** Lines opening `ALERT <kind>` (`src/alert.ts`): `stripe_dead_letter_write_failed`, `stripe_dead_letter_abandoned` (its last retry failed, or no handler), `stripe_reconcile_failed`, `stripe_reconcile_drift`. They reach Workers Logs only; no alert rule is attached yet.
 
 ---
 
@@ -17,9 +22,9 @@ There are two distinct failure paths once an event has been claimed:
 
 **What happens:** The business logic handler (`handleCheckoutSessionCompleted`, etc.) returns `ok: false`, or throws — `processEvent` converts a throw into `ok: false` so it takes the same path.
 
-**In the deferred handler (`processEvent`):** Stripe has already received the 2xx. `unclaimEvent(eventId)` deletes the `webhook_events_log` row (best effort), then `addDeadLetter(eventId, eventType, payload, error)` writes the row with `retry_count = 0`, `max_retries = 5`, `next_retry_at = now + 1 min`. If the dead-letter insert itself fails there is no retry path left — a `CRITICAL` log line carries the full payload and recovery is a manual replay.
+**In `handleWebhook`:** the event is not logged as processed. `addDeadLetter(eventId, eventType, payload, error)` writes the row with `retry_count = 0`, `max_retries = 5`, `next_retry_at = now + 1 min`, then the Worker answers 200. If the dead-letter insert fails, it logs `ALERT stripe_dead_letter_write_failed` and answers 500, so Stripe keeps the event and retries it.
 
-**In reconciliation cron:** the handler runs again; on `ok: false`, `failDeadLetter(id, retry_count, max_retries, error)` increments `retry_count` and sets the next backoff. When `retry_count >= max_retries` the dead letter is abandoned.
+**In reconciliation cron:** the handler runs again; on `ok: false`, `failDeadLetter(id, retry_count, max_retries, error)` increments `retry_count` and sets the next backoff. When `retry_count >= max_retries` the dead letter is abandoned and `ALERT stripe_dead_letter_abandoned` is logged.
 
 **Operator signal:** Dead letter row accumulates a rising `retry_count` with the handler error in `error_message`.
 
@@ -31,7 +36,7 @@ There are two distinct failure paths once an event has been claimed:
 
 **Operator signal:** Dead letter row stays pending with `retry_count` unchanged. Without inspecting the cron logs it is indistinguishable from a dead letter awaiting its first retry.
 
-Note that the original webhook path has no Path B: the claim happens *before* the handler, so "handler succeeded but logging failed" cannot occur there. The inverse hazard exists instead — if `unclaimEvent` fails after a handler failure, the event stays logged as processed, the cron's guard sees it as processed and **resolves the dead letter without retrying**. That is logged as an error; it is not self-healing.
+The webhook path has a Path B too: when the handler succeeds and the processed-log write fails, it answers 500 and Stripe retries; the handler runs again, idempotently. The hazard of the CR21 design, an `unclaimEvent` failure that made the cron resolve a dead letter without retrying, is gone with `unclaimEvent`: a row in `webhook_events_log` is written only after success.
 
 ---
 
@@ -73,21 +78,21 @@ Stripe POST /webhook
 verifyStripeSignature()
   ├─ invalid → 4xx (Stripe retries)
   ↓
-claimEvent(eventId, eventType)        ← atomic idempotency claim
-  ├─ DB error      → 500 "Failed to check idempotency"   ← Stripe retry NOT suppressed
-  ├─ claimed=false → 200 {ok:true, queued:false, skipped:true, reason:'already_processed'}
-  └─ claimed=true  → 200 {ok:true, queued:true}          ← response sent HERE
-        ↓ (ctx.waitUntil)
-      processEvent(event, db, priceToPlan)
-        ├─ unknown event.type → log, done (claim stays)
-        ├─ ok: true           → done
-        └─ ok: false / threw  → unclaimEvent(eventId)          [Path A]
-                                  └─ fails → logged; cron will RESOLVE, not retry
-                                addDeadLetter(next_retry_at = now + 1 min)
-                                  └─ fails → CRITICAL log with payload; manual replay
+isEventProcessed(eventId)
+  ├─ DB error  → 500 "Failed to check idempotency"         ← Stripe retries
+  ├─ processed → 200 {ok:true, processed:false, skipped:true, reason:'already_processed'}
+  ↓ not processed
+processEvent(event, db, reader)        ← runs BEFORE the response
+  ├─ unknown event.type → ok
+  ├─ ok: true  → claimEvent(eventId, eventType)
+  │               ├─ DB error → 500 "Failed to record event" ← Stripe retries (idempotent)  [Path B]
+  │               └─ ok       → 200 {ok:true, processed:true}
+  └─ ok: false / threw → addDeadLetter(next_retry_at = now + 1 min)                     [Path A]
+                          ├─ fails → ALERT stripe_dead_letter_write_failed, 500 ← Stripe retries
+                          └─ ok    → 200 {ok:true, processed:false, deadLettered:true}
 ```
 
-**Note on Stripe retry suppression:** Every claimed event returns 200 before its handler runs, so Stripe never retries a handler failure — the cron owns that schedule. Only a signature failure or a claim that errors at the database yields a non-2xx.
+**Two concurrent deliveries** of one event may both run the handler; both write the same state, and `claimEvent`'s `ON CONFLICT DO NOTHING` keeps one log row.
 
 ### Reconciliation cron (every 15 min, `runReconciliation`)
 
@@ -98,10 +103,11 @@ for each dead letter:
   ↓
   isEventProcessed(stripe_event_id)
     ├─ DB error  → skip (fail-closed, no double-process)
-    ├─ processed → resolveDeadLetter()   ← orphan cleanup (prior resolve failed, or unclaim failed)
+    ├─ processed → resolveDeadLetter()   ← orphan cleanup (a prior resolve failed, or a duplicate delivery succeeded)
     └─ not processed → handler(event, db)
-          ├─ unknown event_type → abandonDeadLetter() ← removed from retry queue immediately
+          ├─ unknown event_type → abandonDeadLetter() + ALERT ← removed from retry queue immediately
           ├─ ok: false → failDeadLetter() (retry_count++, backoff 2^n × 1 min)  [Path A retry]
+          │               └─ last retry → ALERT stripe_dead_letter_abandoned
           └─ ok: true  → claimEvent()
                 ├─ DB error      → continue (retry_count unchanged)             [Path B]
                 └─ claimed (either value) → resolveDeadLetter()
@@ -124,9 +130,11 @@ This backoff window gives transient infrastructure issues time to resolve before
 
 | File | Role |
 |------|------|
-| `workers/stripe-webhook/src/index.ts` | `handleWebhook` (verify → claim → 2xx → `waitUntil(processEvent)`) + `runReconciliation` cron |
+| `workers/stripe-webhook/src/index.ts` | `handleWebhook` (verify → processed? → handle → log or dead-letter → respond), `runReconciliation` (15-min cron), `runStripeReconciliation` (daily cron) |
+| `workers/stripe-webhook/src/stripe-reconcile.ts` | The daily comparison with Stripe; report only |
+| `workers/stripe-webhook/src/alert.ts` | `ALERT <kind>` log lines |
 | `workers/stripe-webhook/src/handlers/` | Business logic handlers (must be idempotent) |
-| `workers/stripe-webhook/src/supabase.ts` | DB client: `claimEvent`, `unclaimEvent`, `isEventProcessed`, `addDeadLetter`, `fetchPendingDeadLetters`, `failDeadLetter`, `resolveDeadLetter`, `abandonDeadLetter` |
+| `workers/stripe-webhook/src/supabase.ts` | DB client: `claimEvent`, `isEventProcessed`, `listLiveSubscriptionRows`, `findOrgBillingBy`, `addDeadLetter`, `fetchPendingDeadLetters`, `failDeadLetter`, `resolveDeadLetter`, `abandonDeadLetter` |
 | `workers/constants.ts` | `DEAD_LETTER_MAX_RETRIES`, `DEAD_LETTER_INITIAL_RETRY_DELAY_MS` |
 
 ---
@@ -138,4 +146,4 @@ cd workers/stripe-webhook
 npx vitest run
 ```
 
-Tests cover the claim-before-ack flow, duplicate suppression, dead letter creation on handler failure, and reconciliation retry logic.
+Tests cover handling before the response, logging only after success, duplicate suppression, dead letter creation on handler failure, and reconciliation retry logic.
