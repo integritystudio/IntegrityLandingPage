@@ -23,7 +23,8 @@
   },
   "dependencies": {
     "email-providers": "^2.29.0",
-    "stripe": "^20.4.1"
+    "stripe": "^20.4.1",
+    "tldts": "^7.6.6"
   },
   "allowScripts": {
     "esbuild": true,

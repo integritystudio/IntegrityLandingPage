@@ -116,8 +116,41 @@ describe('post-login Action — profile write (UA02)', () => {
       email_verified: true,
       login_count: LOGINS_COUNT,
       last_login: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/),
+      email: EMAIL,
     });
     expect(accessClaims[`${CLAIM}app_user_id`]).toBe(APP_USER_ID);
+  });
+
+  // Sign-up review S13: users.email follows a verified change of address at Auth0.
+  it('never writes an unverified address onto the row', async () => {
+    const calls = stubFetch({ 'PATCH users?auth0_id': rows([{ id: APP_USER_ID, email: EMAIL }]), ...noRoles });
+
+    await onExecutePostLogin(makeEvent({ user: { email: 'victim@corp.com', email_verified: false } }), makeApi().api);
+
+    expect(calls.find((c) => c.method === 'PATCH')?.body).not.toHaveProperty('email');
+  });
+
+  it('writes the profile without the email when another row already holds the address', async () => {
+    let writes = 0;
+    const calls = stubFetch({
+      'PATCH users?auth0_id': () => {
+        writes += 1;
+        return writes === 1
+          ? Response.json(EMAIL_KEY_CONFLICT, { status: 409 })
+          : Response.json([{ id: APP_USER_ID, email: 'old@example.com' }]);
+      },
+      ...noRoles,
+    });
+    const { api, accessClaims, denials } = makeApi();
+
+    await onExecutePostLogin(makeEvent(), api);
+
+    const patches = calls.filter((c) => c.method === 'PATCH');
+    expect(patches).toHaveLength(2);
+    expect(patches[1].body).not.toHaveProperty('email');
+    expect(patches[1].body).toMatchObject({ name: 'User One', login_count: LOGINS_COUNT });
+    expect(accessClaims[`${CLAIM}app_user_id`]).toBe(APP_USER_ID);
+    expect(denials).toEqual([]);
   });
 
   // CR60: a silent sign-in (an /authorize that reuses the Auth0 session) runs post-login too,
@@ -201,7 +234,7 @@ describe('post-login Action — profile write (UA02)', () => {
 
     await onExecutePostLogin(makeEvent(), api);
 
-    expect(calls.filter((c) => c.url.pathname.endsWith('/users')).map((c) => c.method)).toEqual(['PATCH', 'GET']);
+    expect(calls.filter((c) => c.url.pathname.endsWith('/users')).map((c) => c.method)).toEqual(['PATCH', 'PATCH', 'GET']);
     expect(accessClaims[`${CLAIM}app_user_id`]).toBe(APP_USER_ID);
   });
 
@@ -259,6 +292,8 @@ describe('post-login Action — profile write (UA02)', () => {
       'PATCH users?auth0_id': rows([]),
       'GET users?email': rows([{ id: APP_USER_ID, email: EMAIL }]),
       'POST users': rows(EMAIL_KEY_CONFLICT, 409),
+      // The insert's failure is followed by a re-read for a concurrent login's row (S14).
+      'GET users?auth0_id': rows([]),
       ...noRoles,
     });
     const { api, accessClaims, idClaims } = makeApi();
@@ -332,6 +367,8 @@ describe('post-login Action — profile write (UA02)', () => {
           'GET users?email': rows([{ id: APP_USER_ID, email: EMAIL, auth0_id: heldBy }]),
           // No 'PATCH users?id' route — the row must not be patched.
           'POST users': rows(EMAIL_KEY_CONFLICT, 409),
+          // The insert's failure is followed by a re-read for a concurrent login's row (S14).
+          'GET users?auth0_id': rows([]),
           ...noRoles,
         });
         const { api, accessClaims, idClaims, denials } = makeApi();
@@ -354,6 +391,8 @@ describe('post-login Action — profile write (UA02)', () => {
         // The compare-and-set matched nothing: the row's auth0_id changed after the read.
         'PATCH users?id': rows([]),
         'POST users': rows(EMAIL_KEY_CONFLICT, 409),
+        // The insert's failure is followed by a re-read for a concurrent login's row (S14).
+        'GET users?auth0_id': rows([]),
         ...noRoles,
       });
       const { api, accessClaims, denials } = makeApi();
@@ -376,6 +415,8 @@ describe('post-login Action — profile write (UA02)', () => {
         'GET users?email': ({ url }) => Response.json(matches(url) ? [row] : []),
         'PATCH users?id': ({ url, body }) => Response.json(matches(url) ? [Object.assign(row, body)] : []),
         'POST users': rows(EMAIL_KEY_CONFLICT, 409),
+        // The insert's failure is followed by a re-read for a concurrent login's row (S14).
+        'GET users?auth0_id': rows([]),
         ...noRoles,
       });
       const loginAs = async (userId: string) => {
@@ -431,11 +472,30 @@ describe('post-login Action — claims (unchanged from v8)', () => {
     expect(accessClaims[`${CLAIM}permissions`]).toEqual(['read', 'write']);
   });
 
+  // Sign-up review S14: two first logins at once both insert; the loser reads the winner's row.
+  it('resolves the row a concurrent first login created when its own insert hits users_auth0_id_key', async () => {
+    const calls = stubFetch({
+      'PATCH users?auth0_id': rows([]),
+      'GET users?email': rows([]),
+      'POST users': rows({ code: '23505', message: 'duplicate key value violates unique constraint "users_auth0_id_key"' }, 409),
+      'GET users?auth0_id': rows([{ id: APP_USER_ID, email: EMAIL }]),
+      ...noRoles,
+    });
+    const { api, accessClaims, denials } = makeApi();
+
+    await onExecutePostLogin(makeEvent(), api);
+
+    expect(accessClaims[`${CLAIM}app_user_id`]).toBe(APP_USER_ID);
+    expect(denials).toEqual([]);
+    expect(calls.at(-2)?.url.searchParams.get('auth0_id')).toBe(`eq.${AUTH0_ID}`);
+  });
+
   it('denies login when Supabase cannot provision a user row (CR69)', async () => {
     stubFetch({
       'PATCH users?auth0_id': rows([]),
       'GET users?email': rows([]),
       'POST users': rows({ message: 'insert failed' }, 409),
+      'GET users?auth0_id': rows([]),
     });
     const { api, accessClaims, denials } = makeApi();
 
@@ -450,6 +510,7 @@ describe('post-login Action — claims (unchanged from v8)', () => {
       'PATCH users?auth0_id': rows([]),
       'GET users?email': rows([]),
       'POST users': rows({ code: '23502', message: 'null value in column "email" violates not-null constraint' }, 400),
+      'GET users?auth0_id': rows([]),
     });
     const { api, accessClaims, denials } = makeApi();
 
@@ -508,6 +569,8 @@ describe('post-login Action — Supabase third-party auth role claim (CR62)', ()
       'PATCH users?auth0_id': rows([]),
       'GET users?email': rows([]),
       'POST users': rows({ message: 'insert failed' }, 409),
+      // The insert's failure is followed by a re-read for a concurrent login's row (S14).
+      'GET users?auth0_id': rows([]),
     });
     const { api, idClaims } = makeApi();
 

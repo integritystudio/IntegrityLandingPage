@@ -62,6 +62,12 @@ describe('emailDomain', () => {
     ['dev@acme.com', 'acme.com'],
     ['Dev@ACME.com', 'acme.com'],
     ['"a@b"@acme.com', 'acme.com'],
+    // S13: the registrable domain, as the receiver stores it in organizations.domain.
+    ['bob@eu.acme.com', 'acme.com'],
+    ['bob@mail.eu.acme.co.uk', 'acme.co.uk'],
+    ['bob@acme.co.uk', 'acme.co.uk'],
+    ['bob@localhost', null],
+    ['bob@co.uk', null],
     ['no-at-sign', null],
     ['trailing@', null],
   ])('%s → %s', (email, expected) => {
@@ -93,6 +99,21 @@ describe('GET /v1/me/team', () => {
     expect(org.url.searchParams.get('type')).toBe('eq.team');
     expect(org.url.searchParams.get('domain')).toBe('eq.acme.com');
     expect(s.unexpected).toHaveLength(0);
+  });
+
+  // S13: organizations.domain is a registrable domain, so a subdomain address must reduce to it.
+  it('finds the team for an address on a subdomain of the team domain', async () => {
+    const token = await jwt.sign({ sub: SUB });
+    const s = stub({
+      'GET users': okRows([{ id: USER_ID, email: 'bob@eu.acme.com' }]),
+      'GET organizations': teamRow,
+      'GET organization_memberships': okRows([]),
+    });
+
+    const res = await handleGetTeam(makeRequest('GET', token), opts);
+
+    expect(await res.json()).toMatchObject({ domain: 'acme.com', team: { id: TEAM_ID } });
+    expect(s.find('GET', 'organizations')!.url.searchParams.get('domain')).toBe('eq.acme.com');
   });
 
   it('reports member: true only for an active membership', async () => {
@@ -252,6 +273,22 @@ describe('POST /v1/me/team', () => {
 
     await handleJoinTeam(makeRequest('POST', token), opts);
 
+    expect(s.find('GET', 'organizations')!.url.searchParams.get('domain')).toBe('eq.acme.com');
+  });
+
+  it('joins the team for a verified address on a subdomain of the team domain (S13)', async () => {
+    const token = await jwt.sign({ sub: SUB });
+    const s = stub({
+      'GET users': userRow,
+      [USERINFO_ROUTE]: userinfo({ sub: SUB, email: 'bob@eu.acme.com', email_verified: true }),
+      'GET organizations': teamRow,
+      'POST organization_memberships': createdRows([{ id: 'm-1' }]),
+      'POST audit_log': createdRows([]),
+    });
+
+    const res = await handleJoinTeam(makeRequest('POST', token), opts);
+
+    expect(res.status).toBe(200);
     expect(s.find('GET', 'organizations')!.url.searchParams.get('domain')).toBe('eq.acme.com');
   });
 

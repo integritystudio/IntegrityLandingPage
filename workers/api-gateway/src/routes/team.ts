@@ -1,5 +1,6 @@
 import { conflict, forbidden, getBearerToken, notFound, ok, serverError, serviceUnavailable, unauthorized } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
+import { getDomain } from 'tldts';
 import { isFreeEmailDomain } from '../lib/free-email-domains';
 import { issuerHost, resolveJwtRateLimited, resolveUserId, writeAuditLog, type UserTokenOptions } from '../lib/helpers';
 
@@ -42,11 +43,33 @@ const AUTH0_USERINFO_PATH = '/userinfo';
 /** Auth0 statuses on /userinfo that mean the token, not Auth0, is the problem. */
 const USERINFO_TOKEN_REJECTED = new Set([401, 403]);
 
-/** The part after the last `@`, lower-cased; `null` when there is none. */
+/**
+ * The registrable domain of an address (`bob@eu.acme.com` → `acme.com`), lower-cased;
+ * `null` when there is no `@` or the part after it is not under a public suffix.
+ *
+ * `organizations.domain` holds a registrable domain: the provisioning receiver
+ * (observability-toolkit `emailToRegistrableDomainSchema`) derives it with the same
+ * `tldts.getDomain` and the same default options. This returned the raw part after `@`
+ * until 2026-12-10, so an address on a subdomain never found its team (sign-up review S13).
+ * Change one side and the other must follow.
+ */
 export function emailDomain(email: string): string | null {
   const at = email.lastIndexOf('@');
   if (at < 0 || at === email.length - 1) return null;
-  return email.slice(at + 1).toLowerCase();
+  return getDomain(email.slice(at + 1).trim());
+}
+
+/** The part after the last `@` as written, lower-cased, for the open-provider check. */
+function mailboxHost(email: string): string {
+  return email.slice(email.lastIndexOf('@') + 1).trim().toLowerCase();
+}
+
+/**
+ * True when the address is on an open mailbox provider, by its host or its registrable
+ * domain: reducing `a@mail.provider.com` to `provider.com` must not lose a listed host.
+ */
+function isOpenProviderAddress(email: string, domain: string): boolean {
+  return isFreeEmailDomain(domain) || isFreeEmailDomain(mailboxHost(email));
 }
 
 type TeamLookup = { ok: true; team: TeamOrgRow | null } | { ok: false; error: Response };
@@ -130,7 +153,7 @@ export async function handleGetTeam(request: Request, opts: TeamHandlerOptions):
 
   const domain = emailDomain(user.email);
   if (!domain) return ok({ domain: null, team: null, member: false });
-  if (isFreeEmailDomain(domain)) return ok({ domain, team: null, member: false });
+  if (isOpenProviderAddress(user.email, domain)) return ok({ domain, team: null, member: false });
 
   const lookup = await findTeamOrg(sb, domain);
   if (!lookup.ok) return lookup.error;
@@ -169,7 +192,7 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
   // A team org on such a domain would pool strangers' telemetry under its owner. None
   // exists (audited 2026-12-09) and the receiver no longer creates any; this keeps an
   // operator's mistake from opening one to joiners (review S1).
-  if (isFreeEmailDomain(domain)) return forbidden('Your email provider is not a team domain');
+  if (isOpenProviderAddress(verified.email, domain)) return forbidden('Your email provider is not a team domain');
 
   const lookup = await findTeamOrg(sb, domain);
   if (!lookup.ok) return lookup.error;

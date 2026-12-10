@@ -101,7 +101,21 @@ exports.onExecutePostLogin = async (event, api) => {
   // 1. Write the profile onto the row with this auth0_id; the returned row supplies the id,
   //    so lookup and update are one request. A failed write falls back to a plain read, so
   //    the claims below never depend on the profile columns.
-  let userRes = await fetch(byAuth0Id, { method: 'PATCH', headers, body: JSON.stringify(profile) });
+  //
+  //    A verified address is written too (sign-up review S13): users.email was set once at
+  //    insert, so after an email change at Auth0 the api-gateway's GET /v1/me/team looked up
+  //    the old domain. An unverified address is never written: anyone can set one, and
+  //    holding it here would make `users_email_key` deny its real owner's first login. If
+  //    another row already holds the address the write is rejected, so it is repeated
+  //    without the email and the row keeps its old one.
+  const verifiedEmail = event.user.email_verified === true && typeof email === 'string' && email !== ''
+    ? { email }
+    : null;
+  let userRes = await fetch(byAuth0Id, { method: 'PATCH', headers, body: JSON.stringify({ ...profile, ...verifiedEmail }) });
+  if (!userRes.ok && verifiedEmail) {
+    console.log(`profile write with email failed (${userRes.status}); writing the profile without it`);
+    userRes = await fetch(byAuth0Id, { method: 'PATCH', headers, body: JSON.stringify(profile) });
+  }
   if (!userRes.ok) {
     console.log(`profile write failed (${userRes.status}); reading the user instead`);
     userRes = await fetch(`${byAuth0Id}&limit=1`, { headers });
@@ -173,8 +187,19 @@ exports.onExecutePostLogin = async (event, api) => {
       headers,
       body: JSON.stringify({ auth0_id: auth0Id, email, ...profile }),
     });
-    const inserted = await insertRes.json();
-    users = Array.isArray(inserted) ? inserted : [inserted];
+    if (insertRes.ok) {
+      const inserted = await insertRes.json();
+      users = Array.isArray(inserted) ? inserted : [inserted];
+    } else {
+      // Two first logins at once (two tabs, or a login and a silent sign-in) both reach
+      // this insert; the second hits `users_auth0_id_key` and was denied (sign-up review
+      // S14). The row it lost to is this identity's own, so read it. An insert rejected
+      // for any other reason, such as `users_email_key`, finds no row here and the login
+      // is denied below as before (CR51, CR65, CR69).
+      console.log(`user insert failed (${insertRes.status}); reading the row for ${auth0Id} in case a concurrent login created it`);
+      const rereadRes = await fetch(`${byAuth0Id}&limit=1`, { headers });
+      users = rereadRes.ok ? await rereadRes.json() : [];
+    }
   }
 
   const appUserId = users[0]?.id;

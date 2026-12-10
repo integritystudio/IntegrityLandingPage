@@ -33,6 +33,12 @@ only, secrets untouched); 13 holds CR69 (deny login when Supabase cannot provisi
 rewording, which 14 carries); 12 holds CR62 (`role` gate, `SUPABASE_TPA_CLIENT_IDS` = dashboard SPA
 `CNfd6xPPr2aLmvNyiearhmaLknAYvtnq`), 11 holds the same code with the gate closed, 10 predates it.
 
+**Not yet deployed (2026-12-10, sign-up review S13 and S14):** the profile write also sets
+`users.email` when Auth0 reports the address verified (repeated without it if another row holds
+the address), and a rejected insert is followed by a re-read by `auth0_id`, so the loser of two
+concurrent first logins resolves the winner's row instead of being denied. Deploy by patching
+`code` only.
+
 `.cjs` because Actions use CommonJS (`exports.onExecutePostLogin`) and this repo's root package is ESM.
 Every production login runs the post-login Action, so a broken version stops logins: run
 `npm run test:auth0-actions` before deploying, and keep the previous version number for a rollback
