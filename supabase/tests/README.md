@@ -261,6 +261,28 @@ the hosted default table and function privileges. `run.sh` adds two two-session 
 
 Dropping the revokes fails T2a; skipping the claim check in the create fails T4b.
 
+### `api-key-click-attempts/`
+
+Covers `migrations/20261210000000_api_key_click_attempts.sql`: the `api_key_click_attempts`
+table and `supersede_api_key_attempts`, which under a per-click advisory lock abandons every
+earlier attempt of a click and records the new one (observability-toolkit sign-up review
+S8). The fixture is the `api-key-quota` one plus the quota migration, so creates run as
+production's do. `run.sh` adds two two-session checks after `verify.sql`. Port 55443.
+
+| | assertion |
+|---|---|
+| C1 | RLS on, no policies; `anon` and `authenticated` hold no EXECUTE and no table privilege; `service_role` executes |
+| C2 | a click's first attempt returns no key and is recorded |
+| C3 | a retry returns the key the first attempt minted and marks that attempt abandoned |
+| C4 | a retry of an attempt that never reached create returns no key, and that attempt's later create raises `api_key_request_abandoned` |
+| C5 | a third attempt returns the first attempt's key again |
+| C6 | another owner with the same request id gets no key |
+| C7 | a new click of the same owner does not abandon an earlier click's attempt |
+| C8 | repeating an attempt id returns no key and leaves its own request live |
+| C9 | a retry issued while the earlier attempt's create transaction is open waits, then returns that create's key |
+| C10 | the second of two overlapping retries waits on the click's lock, then abandons the first |
+| C11 | attempt rows older than a day are dropped by the next call |
+
 ### `edge-functions/`
 
 Behavioural tests for the Edge Functions, not the migrations — a Node/vitest package, not
