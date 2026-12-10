@@ -1,13 +1,17 @@
 import { conflict, forbidden, getBearerToken, notFound, ok, serverError, serviceUnavailable, unauthorized } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
+import { isFreeEmailDomain } from '../lib/free-email-domains';
 import { issuerHost, resolveJwtRateLimited, resolveUserId, writeAuditLog, type UserTokenOptions } from '../lib/helpers';
 
 /**
- * "Join your team" (CR54). A corporate signup is unverified at its first provision, so the
- * receiver gives it a personal org (CR47), and nothing provisions it again once the address
- * is verified. These routes let that user join the team org for their email domain on request:
- * GET says whether there is one to join, POST joins it as a member once Auth0 says the address
- * is verified. Only an existing team org can be joined — creating one stays with the receiver.
+ * "Join your team" (CR54). The receiver gives every signup a personal org and never creates
+ * a team org (sign-up review S1, option A): an operator creates one per customer domain.
+ * These routes let a user join the team org for their email domain on request: GET says
+ * whether there is one to join, POST joins it as a member once Auth0 says the address is
+ * verified. Only an existing team org can be joined. Later provisions put the member's keys
+ * in it. A domain of an open mailbox provider is never a team, even if an org for it exists
+ * (review S1). Self-serve team creation is observability-toolkit
+ * `docs/roadmap/team-org-domain-verification.md`.
  */
 interface TeamHandlerOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -31,7 +35,7 @@ interface UserinfoBody {
 
 const TEAM_ORG_TYPE = 'team';
 const ACTIVE_MEMBERSHIP = 'active';
-/** Joiners are members, never owners — the same rule the receiver applies to later joiners (CR47). */
+/** Joiners are members, never owners: an owner is set by the operator who creates the team org. */
 const JOINED_ROLE = 'member';
 const MEMBERSHIP_CONFLICT_COLUMNS = 'organization_id,user_id';
 const AUTH0_USERINFO_PATH = '/userinfo';
@@ -85,8 +89,7 @@ type VerifiedEmail = { ok: true; email: string } | { ok: false; error: Response 
 
 /**
  * The verified address, from Auth0 itself. An access token carries no `email_verified` claim,
- * and `users.email` says nothing about verification, so /userinfo is the authority — the same
- * check the receiver makes before it groups anyone by domain.
+ * and `users.email` says nothing about verification, so /userinfo is the authority.
  *
  * `auth0Host` is the host the token was issued through, not the tenant domain: Auth0 serves
  * /userinfo for a token only on the hostname in its `iss`, so a token obtained via the custom
@@ -127,6 +130,7 @@ export async function handleGetTeam(request: Request, opts: TeamHandlerOptions):
 
   const domain = emailDomain(user.email);
   if (!domain) return ok({ domain: null, team: null, member: false });
+  if (isFreeEmailDomain(domain)) return ok({ domain, team: null, member: false });
 
   const lookup = await findTeamOrg(sb, domain);
   if (!lookup.ok) return lookup.error;
@@ -162,6 +166,10 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
 
   const domain = emailDomain(verified.email);
   if (!domain) return forbidden('Your email address has no domain');
+  // A team org on such a domain would pool strangers' telemetry under its owner. None
+  // exists (audited 2026-12-09) and the receiver no longer creates any; this keeps an
+  // operator's mistake from opening one to joiners (review S1).
+  if (isFreeEmailDomain(domain)) return forbidden('Your email provider is not a team domain');
 
   const lookup = await findTeamOrg(sb, domain);
   if (!lookup.ok) return lookup.error;

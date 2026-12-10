@@ -119,6 +119,16 @@ describe('GET /v1/me/team', () => {
     expect(s.find('GET', 'organization_memberships')).toBeUndefined();
   });
 
+  it.each(['gmail.com', 'duck.com', 'pm.me'])('returns team: null for a %s address without looking for an org', async domain => {
+    const token = await jwt.sign({ sub: SUB });
+    const s = stub({ 'GET users': okRows([{ id: USER_ID, email: `dev@${domain}` }]), 'GET organizations': teamRow });
+
+    const res = await handleGetTeam(makeRequest('GET', token), opts);
+
+    expect(await res.json()).toEqual({ domain, team: null, member: false });
+    expect(s.find('GET', 'organizations')).toBeUndefined();
+  });
+
   it('returns 500 when the team lookup fails', async () => {
     const token = await jwt.sign({ sub: SUB });
     stub({ 'GET users': userRow, 'GET organizations': httpError(500) });
@@ -260,6 +270,23 @@ describe('POST /v1/me/team', () => {
     stub({ 'GET users': userRow, [USERINFO_ROUTE]: httpError(502) });
     const res = await handleJoinTeam(makeRequest('POST', token), opts);
     expect(res.status).toBe(503);
+  });
+
+  // Review S1: a team org for an open provider may exist from before the receiver refused them.
+  it.each(['duck.com', 'googlemail.com', 'fastmail.com'])('returns 403 for a verified %s address even when an org exists for it', async domain => {
+    const token = await jwt.sign({ sub: SUB });
+    const s = stub({
+      'GET users': userRow,
+      [USERINFO_ROUTE]: userinfo({ sub: SUB, email: `dev@${domain}`, email_verified: true }),
+      'GET organizations': teamRow,
+      'POST organization_memberships': createdRows([{ id: 'm-1' }]),
+    });
+
+    const res = await handleJoinTeam(makeRequest('POST', token), opts);
+
+    expect(res.status).toBe(403);
+    expect(s.find('GET', 'organizations')).toBeUndefined();
+    expect(s.find('POST', 'organization_memberships')).toBeUndefined();
   });
 
   it('returns 404 and creates nothing when no team org exists for the domain', async () => {
