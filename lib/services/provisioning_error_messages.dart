@@ -68,6 +68,7 @@ abstract final class ProvisioningErrorReason {
   static const String accountLookupFailed = 'account_lookup_failed';
   static const String organizationSetupFailed = 'organization_setup_failed';
   static const String keyServiceFailed = 'key_service_failed';
+  static const String keyCleanupFailed = 'key_cleanup_failed';
   static const String receiverUnreachable = 'receiver_unreachable';
   static const String sendFailed = 'send_failed';
   static const String receiverMisconfigured = 'receiver_misconfigured';
@@ -106,7 +107,9 @@ String? _messageForReason(String? reason, ProvisioningErrorDetails details) {
     case ProvisioningErrorReason.organizationSetupFailed:
       return 'We could not set up your organization, so no key was created. Try again.';
     case ProvisioningErrorReason.keyServiceFailed:
-      return 'The key could not be created. Try again.';
+      return 'The key could not be created. If this keeps happening, contact support.';
+    case ProvisioningErrorReason.keyCleanupFailed:
+      return 'Something went wrong while creating your key. Try again to finish.';
     case ProvisioningErrorReason.receiverUnreachable:
     case ProvisioningErrorReason.sendFailed:
       return _messageUnreachable;

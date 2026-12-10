@@ -19,7 +19,7 @@ import {
 import * as Sentry from "@sentry/cloudflare";
 import { json } from "../../lib/http/responses.js";
 import { buildCors } from "../../lib/http/cors.js";
-import { errorResponse, resolveOutboundSigningKey, getClientIp } from "./utils.js";
+import { errorResponse, resolveOutboundSigningKey, getClientIp, type ErrorExtras } from "./utils.js";
 import { signMessage } from "./crypto.js";
 import { VERSION } from "./version.js";
 
@@ -55,6 +55,35 @@ function senderCors(origin: string | null, env: Env) {
 // This sender never signs with a key the operator did not choose, and never signs keylessly:
 // any ACTIVE_KEY_ID/SIGNING_KEYS configuration that does not resolve fails with a 500 instead of
 // downgrading to SHARED_SECRET. See resolveOutboundSigningKey and BACKLOG.md CR29.
+/**
+ * Reports one of the sender's own failures to Sentry and returns its response: one event
+ * per failure type, named `sender.<reason or code>`. Only the code, reason, status and
+ * field names go with it; never the body, the JWT or the email (see sentryOptions).
+ *
+ * The receiver's answers are not reported here: it raises its own event for each. A 404
+ * is not reported either, since anyone can produce those without limit.
+ */
+function reported(response: Response, code: string, extras: ErrorExtras = {}): Response {
+  const kind = extras.reason ?? code.toLowerCase();
+  const fields = extras.details?.fields;
+  try {
+    Sentry.captureMessage(`sender.${kind}`, {
+      level: response.status >= HTTP_STATUS.INTERNAL_SERVER_ERROR ? "error" : "warning",
+      fingerprint: ["sender-failure", kind],
+      tags: { failure: kind, code, status: String(response.status) },
+      ...(Array.isArray(fields) && { extra: { fields } }),
+    });
+  } catch {
+    // Telemetry must never change the answer.
+  }
+  return response;
+}
+
+/** `errorResponse`, reported to Sentry. */
+function failure(error: string, code: string, status: number, extras: ErrorExtras = {}): Response {
+  return reported(errorResponse(error, code, status, extras), code, extras);
+}
+
 async function forwardToReceiver(
   env: Env,
   payload: Record<string, unknown>,
@@ -64,7 +93,7 @@ async function forwardToReceiver(
   if (key.secret === null) {
     // The miss reason is logged by the resolver, not returned: a caller learns only that the
     // worker is misconfigured, never which key id the operator meant to use.
-    return errorResponse(
+    return failure(
       "Signing key unavailable",
       ERROR_CODE.SIGNING_KEY_UNRESOLVED,
       HTTP_STATUS.INTERNAL_SERVER_ERROR,
@@ -129,7 +158,7 @@ function enrichReceiverErrorBody(status: number, body: string, contentType: stri
 
 async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: string): Promise<Response> {
   if (!env.RECEIVER) {
-    return errorResponse("RECEIVER service binding not configured", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR, { reason: SENDER_REASON.RECEIVER_BINDING_MISSING });
+    return failure("RECEIVER service binding not configured", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR, { reason: SENDER_REASON.RECEIVER_BINDING_MISSING });
   }
   // No signing-credential pre-flight here on purpose. It used to check
   // `!env.SHARED_SECRET && !env.ACTIVE_KEY_ID`, which after CR29 step 2 is the wrong question
@@ -144,13 +173,13 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
     const fields = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")).filter((path) => path !== ""))].sort();
     const extras = { reason: SENDER_REASON.REQUEST_FIELDS_INVALID, ...(fields.length > 0 && { details: { fields } }) };
     if (field === "action") {
-      return errorResponse("unknown action", ERROR_CODE.UNKNOWN_ACTION, HTTP_STATUS.BAD_REQUEST);
+      return failure("unknown action", ERROR_CODE.UNKNOWN_ACTION, HTTP_STATUS.BAD_REQUEST);
     }
     if (field === "jwt") {
-      return errorResponse("invalid or expired jwt", ERROR_CODE.INVALID_AUTH, HTTP_STATUS.UNAUTHORIZED);
+      return failure("invalid or expired jwt", ERROR_CODE.INVALID_AUTH, HTTP_STATUS.UNAUTHORIZED);
     }
     const code = field === "email" ? ERROR_CODE.INVALID_EMAIL : ERROR_CODE.MISSING_FIELDS;
-    return errorResponse(`invalid ${String(field)}`, code, HTTP_STATUS.BAD_REQUEST, extras);
+    return failure(`invalid ${String(field)}`, code, HTTP_STATUS.BAD_REQUEST, extras);
   }
 
   const data = parsed.data;
@@ -166,10 +195,10 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
     return await forwardToReceiver(env, outbound, clientIp);
   } catch (err) {
     if (err instanceof TypeError) {
-      return errorResponse("receiver-worker unreachable", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.BAD_GATEWAY, { reason: SENDER_REASON.RECEIVER_UNREACHABLE });
+      return failure("receiver-worker unreachable", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.BAD_GATEWAY, { reason: SENDER_REASON.RECEIVER_UNREACHABLE });
     }
     console.error("[send]", err instanceof Error ? err.message : err);
-    return errorResponse("send failed", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR, { reason: SENDER_REASON.SEND_FAILED });
+    return failure("send failed", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR, { reason: SENDER_REASON.SEND_FAILED });
   }
 }
 
@@ -189,7 +218,7 @@ async function parseJsonBody(request: Request): Promise<Record<string, unknown> 
   try {
     return await request.json() as Record<string, unknown>;
   } catch {
-    return errorResponse("invalid json", ERROR_CODE.JSON_PARSE_ERROR, HTTP_STATUS.BAD_REQUEST);
+    return failure("invalid json", ERROR_CODE.JSON_PARSE_ERROR, HTTP_STATUS.BAD_REQUEST);
   }
 }
 
@@ -245,7 +274,7 @@ export default Sentry.withSentry(sentryOptions, {
     }
 
     if (origin !== null && !cors.allowed) {
-      return withSecurityHeaders(errorResponse("forbidden", ERROR_CODE.FORBIDDEN, HTTP_STATUS.FORBIDDEN));
+      return withSecurityHeaders(failure("forbidden", ERROR_CODE.FORBIDDEN, HTTP_STATUS.FORBIDDEN));
     }
 
     const res = await routeRequest(request, env);

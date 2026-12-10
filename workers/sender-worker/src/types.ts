@@ -140,7 +140,9 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
   organization_setup_failed:
     "The receiver could not create or read the organization, its membership, its plan or the dashboard role. No key was made; an organization may exist and is reused on retry.",
   key_service_failed:
-    "The api-keys-create function refused the request for a reason other than the key limit. No key was made.",
+    "The api-keys-create function refused the request, before inserting anything, for a reason other than the key limit. No key was made, and repeating the same request will be refused again.",
+  key_cleanup_failed:
+    "The key service's outcome was unknown and the cleanup failed, so a key nobody saw may be live. Retry with the same request_id, which revokes it and mints a new one; the receiver has also raised provision.orphan_key_possible for an operator.",
   key_outcome_unknown:
     "The key service timed out or answered unreadably. The attempt was abandoned and any key it made was revoked, so retrying mints exactly one key.",
   receiver_misconfigured:

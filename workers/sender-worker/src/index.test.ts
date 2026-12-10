@@ -32,7 +32,14 @@ interface Env {
   ALLOWED_ORIGINS_JSON?: string;
 }
 
+import * as Sentry from '@sentry/cloudflare';
 import worker from './index';
+
+// An ESM namespace cannot be spied on, so captureMessage is replaced at the module.
+vi.mock('@sentry/cloudflare', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@sentry/cloudflare')>(),
+  captureMessage: vi.fn(() => 'event-id'),
+}));
 
 // Mock receiver service binding
 const mockReceiverFetch = vi.fn<(...args: unknown[]) => Promise<Response>>();
@@ -989,6 +996,25 @@ describe('Sender Worker', () => {
       expect((data['details'] as { fields: string[] }).fields).toEqual(expect.arrayContaining(['email']));
       expect(text).not.toContain('not-an-email');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
+    });
+
+    // Each of the sender's own failures reaches Sentry once, by type, with nothing from the body.
+    it('reports its own failures to Sentry by type, and not the receiver\'s', async () => {
+      const captured = vi.mocked(Sentry.captureMessage);
+      captured.mockClear();
+
+      await worker.fetch(makeSendRequest({ ...validSendPayload, email: 'not-an-email' }), mockEnv);
+      mockReceiverFetch.mockRejectedValueOnce(new TypeError('fetch failed'));
+      await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+      mockReceiverFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'x', code: 'QUOTA_EXCEEDED' }), { status: 429, headers: { 'content-type': 'application/json' } }),
+      );
+      await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(captured.mock.calls.map(([message]) => message)).toEqual(['sender.request_fields_invalid', 'sender.receiver_unreachable']);
+      expect(captured.mock.calls[0][1]).toMatchObject({ level: 'warning', tags: { code: 'INVALID_EMAIL', status: '400' }, extra: { fields: ['email'] } });
+      expect(captured.mock.calls[1][1]).toMatchObject({ level: 'error', tags: { code: 'INTERNAL_ERROR', status: '502' } });
+      expect(JSON.stringify(captured.mock.calls)).not.toContain('not-an-email');
     });
 
     it('marks an unreachable receiver with its own reason', async () => {

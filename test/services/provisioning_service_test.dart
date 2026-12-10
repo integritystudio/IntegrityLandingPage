@@ -186,6 +186,36 @@ void main() {
       expect(mockDio.postCallCount, 1);
     });
 
+    test('reports an error answer to Sentry once, by reason, without the server text', () async {
+      final reports = <(String, Map<String, dynamic>)>[];
+      final original = ProvisioningService.reportServerError;
+      ProvisioningService.reportServerError =
+          (message, extra) async => reports.add((message, extra));
+      addTearDown(() => ProvisioningService.reportServerError = original);
+      mockDio.mockPostResponse(
+        {
+          'error': 'server text that must not be reported',
+          'code': 'PROVISION_ERROR',
+          'reason': 'auth0_unavailable',
+        },
+        statusCode: 500,
+      );
+
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+      await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      expect(reports, hasLength(1)); // once, after the last retry
+      expect(reports.single.$1, 'provisioning.server_error.auth0_unavailable');
+      expect(reports.single.$2, containsPair('status', 500));
+      expect(reports.single.$2, containsPair('code', 'PROVISION_ERROR'));
+      expect(reports.single.$2.toString(), isNot(contains('server text')));
+      expect(reports.single.$2.toString(), isNot(contains('user@example.com')));
+    });
+
     test('retries on 504 gateway timeout', () async {
       mockDio.setRetryableResponses([
         {'error': 'Gateway timeout'},

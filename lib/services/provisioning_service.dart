@@ -147,6 +147,36 @@ class ProvisioningService {
   static const String _errorUnexpected =
       'An unexpected error occurred.';
 
+  /// Reports an error answer from the server to Sentry. Replaceable in tests.
+  @visibleForTesting
+  static Future<void> Function(String message, Map<String, dynamic> extra)
+      reportServerError = _reportServerError;
+
+  static Future<void> _reportServerError(
+          String message, Map<String, dynamic> extra) =>
+      ErrorTrackingService.captureMessage(message,
+          severity: ErrorSeverity.warning, extra: extra);
+
+  /// One Sentry message per kind of error answer, named by its reason, else its
+  /// code, else its status. Only those and the rejected field names go with it:
+  /// never the request, the token or the server's text.
+  static Future<ProvisioningError> _reported(
+      ProvisioningError error, int? statusCode) async {
+    final kind = error.reason ?? error.code ?? 'http_$statusCode';
+    try {
+      await reportServerError('provisioning.server_error.$kind', {
+        'status': statusCode,
+        'code': error.code,
+        'reason': error.reason,
+        'outcomeUnknown': error.outcomeUnknown,
+        if (error.details.fields.isNotEmpty) 'fields': error.details.fields,
+      });
+    } catch (_) {
+      // Telemetry must never change what the user sees.
+    }
+    return error;
+  }
+
   /// Max retry attempts (2 retries = 3 total attempts: initial + 2 retries)
   static const int _maxRetries = 2;
 
@@ -245,10 +275,12 @@ class ProvisioningService {
           }
           // The last answer still says which stage failed; show that, not a
           // bare "server error".
-          return ProvisioningError.fromBody(data,
-              fallback: _errorServer,
-              outcomeUnknown: true,
-              showServerMessage: false);
+          return await _reported(
+              ProvisioningError.fromBody(data,
+                  fallback: _errorServer,
+                  outcomeUnknown: true,
+                  showServerMessage: false),
+              response.statusCode);
         }
 
         if (response.statusCode == HttpStatus.ok.code &&
@@ -272,7 +304,9 @@ class ProvisioningService {
         }
 
         // Non-retryable: client error or unexpected status
-        return ProvisioningError.fromBody(data, fallback: _errorUnexpected);
+        return await _reported(
+            ProvisioningError.fromBody(data, fallback: _errorUnexpected),
+            response.statusCode);
       } on DioException catch (e) {
         // Not receiveTimeout: see the doc comment (S8).
         final isRetryable =
