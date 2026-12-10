@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { handleInvoicePaid, handleInvoicePaymentFailed } from './invoice';
+import { handleInvoicePaid, handleInvoicePaymentActionRequired, handleInvoicePaymentFailed } from './invoice';
 import type { StripeEvent } from '../../../lib/types';
 import type { SupabaseAdmin } from '../supabase';
 
@@ -217,6 +217,21 @@ describe('invoice events with a Stripe reader (S3)', () => {
     const db = makeDb();
     await handleInvoicePaymentFailed(subscriptionInvoice('invoice.payment_failed'), db, { price_growth: 'growth' }, current('past_due'));
     expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'past_due', 'growth', true);
+  });
+
+  it('invoice.payment_action_required writes the subscription\'s current state (S6)', async () => {
+    const db = makeDb();
+    await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), db, { price_growth: 'growth' }, current('incomplete'));
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'incomplete', 'growth', true);
+  });
+
+  it('invoice.payment_action_required without a reader writes nothing: the payment may still succeed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const db = makeDb();
+    const result = await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), db);
+    expect(result.ok).toBe(true);
+    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   it('an invoice with no subscription changes no org', async () => {

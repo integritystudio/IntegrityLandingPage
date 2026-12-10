@@ -220,8 +220,10 @@ describe('handleWebhook (fetch handler)', () => {
     const body = JSON.stringify({ id: 'evt_ok', type: 'checkout.session.completed' });
     const request = await makeWebhookRequest(body);
     mockHandleCheckout.mockResolvedValue({ ok: true });
-    const waitUntil = vi.spyOn(mockCtx.ctx, 'waitUntil');
 
+    // Nothing registered with waitUntil is flushed here, so the assertions below see
+    // only work done before the response. (Sentry's wrapper uses waitUntil for its own
+    // flush, so "waitUntil was never called" no longer holds.)
     const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
 
     expect(response.status).toBe(200);
@@ -230,7 +232,6 @@ describe('handleWebhook (fetch handler)', () => {
     expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_ok', 'checkout.session.completed');
     expect(mockHandleCheckout.mock.invocationCallOrder[0]).toBeLessThan(mockDb.claimEvent.mock.invocationCallOrder[0]);
     expect(mockDb.addDeadLetter).not.toHaveBeenCalled();
-    expect(waitUntil).not.toHaveBeenCalled();
   });
 
   it('isEventProcessed fails → 500 so Stripe retries, handler not run', async () => {
@@ -548,7 +549,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockHandleCheckout).toHaveBeenCalledOnce();
@@ -565,7 +566,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockHandleCheckout).not.toHaveBeenCalled();
@@ -582,7 +583,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockDb.failDeadLetter).toHaveBeenCalledWith('dl_1', 0, 5, 'DB write failed');
@@ -595,7 +596,7 @@ describe('runReconciliation', () => {
     mockHandleCheckout.mockResolvedValue({ ok: false, error: 'still failing' });
     mockDb.failDeadLetter.mockResolvedValue({ ok: true });
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, {} as ExecutionContext);
+    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
 
     expect(consoleSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dead_letter_abandoned .*evt_123.*still failing/));
   });
@@ -606,7 +607,7 @@ describe('runReconciliation', () => {
     mockHandleCheckout.mockResolvedValue({ ok: false, error: 'still failing' });
     mockDb.failDeadLetter.mockResolvedValue({ ok: true });
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, {} as ExecutionContext);
+    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
 
     expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('ALERT'));
   });
@@ -620,7 +621,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockDb.abandonDeadLetter).toHaveBeenCalledWith('dl_1');
@@ -640,7 +641,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     // dl_1 skipped — no mutations
@@ -661,7 +662,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -684,7 +685,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -702,7 +703,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -725,7 +726,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -756,7 +757,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_inv', 'invoice.paid');
@@ -781,7 +782,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_invfail', 'invoice.payment_failed');
@@ -805,7 +806,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockHandleSubscriptionUpdated).toHaveBeenCalled();
@@ -831,7 +832,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_subdel', 'customer.subscription.deleted');
@@ -846,7 +847,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(consoleSpy).toHaveBeenCalledWith(
@@ -889,7 +890,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     // dlA (created=100) must be processed before dlB (created=200)
@@ -936,7 +937,7 @@ describe('runReconciliation', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
       MOCK_ENV,
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(expected).toHaveBeenCalledOnce();
@@ -1001,6 +1002,28 @@ describe('handleWebhook edge cases', () => {
     expect(response.status).toBe(500);
   });
 
+  // S6: paused and resumed carry the full subscription, so they take the updated path.
+  it.each(['customer.subscription.paused', 'customer.subscription.resumed'])('%s is handled by handleSubscriptionUpdated', async (type) => {
+    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
+    const body = JSON.stringify({ id: 'evt_pause', type, created: 0, data: { object: {} } });
+    const response = await worker.fetch(await makeWebhookRequest(body), MOCK_ENV, mockCtx.ctx);
+    expect(response.status).toBe(200);
+    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.objectContaining({ type }), mockDb, {}, undefined);
+  });
+
+  // S6: a full refund alerts, reads no plan map and writes no org state.
+  it('charge.refunded → ALERT, no plan read, no org write', async () => {
+    mockDb.findOrgByStripeCustomerId.mockResolvedValue({ ok: true, orgId: 'org-1' });
+    const charge = { id: 'ch_1', customer: 'cus_1', amount: 100, amount_refunded: 100, refunded: true };
+    const body = JSON.stringify({ id: 'evt_refund', type: 'charge.refunded', created: 0, data: { object: charge } });
+    const response = await worker.fetch(await makeWebhookRequest(body), { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, mockCtx.ctx);
+    expect(response.status).toBe(200);
+    expect(consoleSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded /));
+    expect(mockDb.loadPriceToPlan).not.toHaveBeenCalled();
+    expect(mockDb.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_refund', 'charge.refunded');
+  });
+
   it('unhandled event type → logged as processed, 200 processed:true', async () => {
     const body = JSON.stringify({ id: 'evt_unhandled', type: 'payment_intent.created' });
     const request = await makeWebhookRequest(body);
@@ -1023,7 +1046,7 @@ describe('scheduled: daily Stripe reconciliation (S5)', () => {
   it('the daily cron skips with a warning and touches no dead letter when STRIPE_SECRET_KEY is unbound', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: STRIPE_RECONCILE_CRON } as ScheduledEvent, MOCK_ENV, {} as ExecutionContext);
+    await worker.scheduled({ scheduledTime: Date.now(), cron: STRIPE_RECONCILE_CRON } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
 
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipping the daily Stripe reconciliation'));
     expect(mockDb.fetchPendingDeadLetters).not.toHaveBeenCalled();
@@ -1037,7 +1060,7 @@ describe('scheduled: daily Stripe reconciliation (S5)', () => {
     await worker.scheduled(
       { scheduledTime: Date.now(), cron: STRIPE_RECONCILE_CRON } as ScheduledEvent,
       { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' },
-      {} as ExecutionContext,
+      makeMockCtx().ctx,
     );
 
     expect(error).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_reconcile_failed .*HTTP 401/));
@@ -1049,7 +1072,7 @@ describe('scheduled: daily Stripe reconciliation (S5)', () => {
   it('the 15-minute cron still drains dead letters', async () => {
     mockDb.fetchPendingDeadLetters.mockResolvedValue([]);
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, {} as ExecutionContext);
+    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
 
     expect(mockDb.fetchPendingDeadLetters).toHaveBeenCalled();
   });

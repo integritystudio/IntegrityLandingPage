@@ -76,6 +76,24 @@ export async function handleInvoicePaid(
 }
 
 /**
+ * Handle invoice.payment_action_required (3-D Secure and the like, sign-up review S6).
+ * Stripe holds the subscription `incomplete` or `past_due` until the customer acts, so
+ * with a Stripe reader this writes that state. Without one it writes nothing: unlike
+ * `payment_failed`, the payment may still succeed, and `invoice.paid` or
+ * `customer.subscription.updated` follows either way.
+ */
+export async function handleInvoicePaymentActionRequired(
+  event: StripeEvent,
+  db: SupabaseAdmin,
+  priceToPlan: Record<string, ApiKeyTier> = {},
+  readSubscription?: SubscriptionReader,
+): Promise<HandlerResult> {
+  if (readSubscription) return syncInvoiceSubscription(event, db, priceToPlan, readSubscription);
+  console.warn(`STRIPE_SECRET_KEY unbound: ${event.type} ${event.id} writes nothing; the subscription events carry the change`);
+  return { ok: true };
+}
+
+/**
  * Handle invoice.payment_failed event. With a Stripe reader, writes the subscription's
  * current state; without one, sets the org's billing status to past_due, as before.
  */

@@ -1,13 +1,16 @@
+import * as Sentry from '@sentry/cloudflare';
 import { notFound, ok, serverError } from '../../lib/http';
 import { verifyStripeSignature } from './verify';
 import { createSupabaseAdmin } from './supabase';
 import { handleCheckoutSessionCompleted } from './handlers/checkout';
 import { handleSubscriptionUpdated, handleSubscriptionDeleted } from './handlers/subscription';
-import { handleInvoicePaid, handleInvoicePaymentFailed } from './handlers/invoice';
+import { handleInvoicePaid, handleInvoicePaymentActionRequired, handleInvoicePaymentFailed } from './handlers/invoice';
+import { handleChargeDispute, handleChargeRefunded, handleCheckoutSessionUnpaid, handleCustomerDeleted } from './handlers/lifecycle';
 import type { ApiKeyTier, StripeEvent, HandlerResult } from '../../lib/types';
 import { createSubscriptionLister, createSubscriptionReader, type SubscriptionReader } from './stripe-api';
 import { alert } from './alert';
 import { reconcileWithStripe } from './stripe-reconcile';
+import { HANDLED_EVENT_TYPES } from './events';
 
 /** The daily schedule in wrangler.toml that compares Stripe with `organizations` (S5). */
 export const STRIPE_RECONCILE_CRON = '30 6 * * *';
@@ -22,7 +25,25 @@ export interface Env {
    * handlers write the event's copy, as before, and log each time.
    */
   STRIPE_SECRET_KEY?: string;
+  /** Secret. Unset disables Sentry reporting; nothing else changes. */
+  SENTRY_DSN?: string;
+  /** Read by the Sentry SDK itself; set per environment in wrangler.toml. */
+  SENTRY_ENVIRONMENT?: string;
 }
+
+/** Attaches the request, body included: a webhook body is a customer's billing record. */
+const REQUEST_DATA_INTEGRATION = 'RequestData';
+
+/**
+ * What the code captures and unhandled exceptions, with nothing from the request.
+ * Breadcrumbs are off too: the console lines they would record name customers and orgs
+ * beyond the ids a capture chooses to send.
+ */
+const sentryOptions = (env: Env): Sentry.CloudflareOptions => ({
+  dsn: env.SENTRY_DSN,
+  maxBreadcrumbs: 0,
+  integrations: (defaults) => defaults.filter((integration) => integration.name !== REQUEST_DATA_INTEGRATION),
+});
 
 type SupabaseAdmin = ReturnType<typeof createSupabaseAdmin>;
 
@@ -31,14 +52,12 @@ function subscriptionReader(env: Env): SubscriptionReader | undefined {
   return env.STRIPE_SECRET_KEY ? createSubscriptionReader(env.STRIPE_SECRET_KEY) : undefined;
 }
 
-/** Event types this Worker handles; anything else is logged (live) or abandoned (cron). */
-const HANDLED_EVENT_TYPES = new Set([
-  'checkout.session.completed',
-  'invoice.paid',
-  'invoice.payment_failed',
-  'customer.subscription.created',
-  'customer.subscription.updated',
-  'customer.subscription.deleted',
+/** Handlers that only raise an ALERT for an operator and write no subscription state (S6). */
+const ALERT_ONLY_EVENT_TYPES: ReadonlySet<string> = new Set([
+  'charge.refunded',
+  'charge.dispute.created',
+  'charge.dispute.closed',
+  'customer.deleted',
 ]);
 
 /**
@@ -53,6 +72,7 @@ async function dispatchEvent(
   readSubscription: SubscriptionReader | undefined,
 ): Promise<HandlerResult> {
   if (event.type === 'customer.subscription.deleted') return handleSubscriptionDeleted(event, db);
+  if (ALERT_ONLY_EVENT_TYPES.has(event.type)) return dispatchAlertOnly(event, db);
 
   // Without a reader, checkout and invoice events write no plan, so they need no map.
   const writesPlan = readSubscription !== undefined || event.type.startsWith('customer.subscription.');
@@ -60,9 +80,10 @@ async function dispatchEvent(
   if (writesPlan) {
     const plans = await db.loadPriceToPlan();
     if (!plans.ok) return { ok: false, error: `Failed to load plans: ${plans.error}` };
-    // CR38: with no priced plan, a paid upgrade would change billing_status only.
+    // CR38: with no priced plan every price is unmapped, so an entitled subscription is
+    // written as UNPAID_PLAN and its event fails (S7).
     if (Object.keys(plans.priceToPlan).length === 0) {
-      console.warn(`CR38: plans has no stripe_price_id — current_plan will not be updated for event ${event.id}`);
+      console.warn(`CR38: plans has no stripe_price_id — every price is unmapped for event ${event.id}`);
     }
     priceToPlan = plans.priceToPlan;
   }
@@ -74,13 +95,33 @@ async function dispatchEvent(
       return handleInvoicePaid(event, db, priceToPlan, readSubscription);
     case 'invoice.payment_failed':
       return handleInvoicePaymentFailed(event, db, priceToPlan, readSubscription);
+    case 'invoice.payment_action_required':
+      return handleInvoicePaymentActionRequired(event, db, priceToPlan, readSubscription);
+    case 'checkout.session.expired':
+    case 'checkout.session.async_payment_failed':
+      return handleCheckoutSessionUnpaid(event, db, priceToPlan, readSubscription);
     // A subscription created outside Checkout sends `created` and no `updated`; both
-    // carry the full subscription, so one handler writes the row and the plan.
+    // carry the full subscription, so one handler writes the row and the plan. Paused and
+    // resumed carry it too, with the new status (`paused` is unentitled).
     case 'customer.subscription.created':
     case 'customer.subscription.updated':
+    case 'customer.subscription.paused':
+    case 'customer.subscription.resumed':
       return handleSubscriptionUpdated(event, db, priceToPlan, readSubscription);
     default:
       return { ok: true };
+  }
+}
+
+/** Refunds, disputes and customer deletion: alert, write nothing (handlers/lifecycle.ts). */
+function dispatchAlertOnly(event: StripeEvent, db: SupabaseAdmin): Promise<HandlerResult> {
+  switch (event.type) {
+    case 'charge.refunded':
+      return handleChargeRefunded(event, db);
+    case 'customer.deleted':
+      return handleCustomerDeleted(event, db);
+    default:
+      return handleChargeDispute(event);
   }
 }
 
@@ -287,7 +328,7 @@ async function runStripeReconciliation(env: Env): Promise<void> {
   console.log(`Stripe reconciliation: ${report.checkedSubscriptions} subscriptions, ${report.checkedOrgs} orgs, ${report.drifts.length} drifts`);
 }
 
-export default {
+export default Sentry.withSentry(sentryOptions, {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
 
@@ -310,11 +351,11 @@ export default {
     return notFound();
   },
 
-  async scheduled(event: ScheduledEvent, env: Env, _ctx: ExecutionContext): Promise<void> {
+  async scheduled(event: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     if (event.cron === STRIPE_RECONCILE_CRON) {
       await runStripeReconciliation(env);
       return;
     }
     await runReconciliation(env);
   },
-};
+} satisfies ExportedHandler<Env>);

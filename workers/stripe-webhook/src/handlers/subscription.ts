@@ -1,6 +1,8 @@
+import * as Sentry from '@sentry/cloudflare';
 import type { SubscriptionPeriod, SupabaseAdmin } from '../supabase';
 import type { HandlerResult, ApiKeyTier, StripeEvent } from '../../../lib/types';
-import { toBillingStatus } from '../../../lib/billing';
+import { UNPAID_PLAN, isEntitled, toBillingStatus } from '../../../lib/billing';
+import { alert } from '../alert';
 import { SubscriptionSchema, type Subscription, type SubscriptionItem } from '../stripe-schemas';
 import type { SubscriptionReader } from '../stripe-api';
 import { resolveOrgId } from './resolve-org';
@@ -28,7 +30,17 @@ export function subscriptionPeriod(item: SubscriptionItem | undefined): Subscrip
 
 /**
  * Write a subscription's state to its subscription row and its org: billing status, and
- * the plan its price maps to (an unmapped price leaves `current_plan` as it is).
+ * the plan its price maps to.
+ *
+ * A price in no `plans` row (sign-up review S7) never keeps the previous plan: until
+ * 2026-12-10 it did, so an enterprise org that moved to a legacy or cheaper price the
+ * table lacked stayed enterprise while paying less. Now the org gets `UNPAID_PLAN`, and
+ * if the subscription is entitled the event fails after the write: it is dead-lettered,
+ * an `ALERT stripe_unmapped_price` names the price, and a retry after an operator adds
+ * the price to `plans` writes the right plan. A paying customer is under-served until
+ * then, never over-served. Every unmapped write, entitled or not, is also reported to
+ * Sentry as an error. A subscription with no item (a Checkout stub) has no price to
+ * judge and leaves the plan as it is.
  */
 export async function writeSubscriptionState(
   subscription: Subscription,
@@ -53,18 +65,42 @@ export async function writeSubscriptionState(
     }
   }
 
-  const planKey = firstItem ? priceToPlan[firstItem.price.id] : undefined;
+  const priceId = firstItem?.price.id;
+  const mappedPlan = priceId ? priceToPlan[priceId] : undefined;
+  const unmapped = priceId !== undefined && mappedPlan === undefined;
   const billingStatus = toBillingStatus(subscription.status);
 
   const updateResult = await db.updateOrgBillingStatus(
     findResult.orgId,
     billingStatus,
-    planKey,
+    unmapped ? UNPAID_PLAN : mappedPlan,
     true, // bump quota version to notify clients
   );
 
   if (!updateResult.ok) {
     return { ok: false, error: `Failed to update org: ${updateResult.error}` };
+  }
+
+  if (unmapped) {
+    // Every unmapped write, entitled or not: the org's plan was just replaced with
+    // UNPAID_PLAN. One Sentry issue per price; a no-op while SENTRY_DSN is unbound.
+    Sentry.captureMessage(`Stripe price ${priceId} maps to no plan; org set to ${UNPAID_PLAN}`, {
+      level: 'error',
+      fingerprint: ['stripe_unmapped_price', priceId],
+      tags: { alert: 'stripe_unmapped_price', billing_status: billingStatus },
+      extra: { orgId: findResult.orgId, subscriptionId: subscription.id, priceId, wrotePlan: UNPAID_PLAN },
+    });
+  }
+
+  if (unmapped && isEntitled(billingStatus)) {
+    alert('stripe_unmapped_price', {
+      orgId: findResult.orgId,
+      subscriptionId: subscription.id,
+      priceId,
+      wrotePlan: UNPAID_PLAN,
+      action: 'Add the price to plans (or remove it from the Customer Portal); the dead letter retries and writes the right plan',
+    });
+    return { ok: false, error: `Price ${priceId} of subscription ${subscription.id} maps to no plan; org ${findResult.orgId} set to ${UNPAID_PLAN}` };
   }
 
   return { ok: true };

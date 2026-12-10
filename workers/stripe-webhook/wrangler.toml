@@ -1,6 +1,8 @@
 name = "stripe-webhook"
 main = "src/index.ts"
 compatibility_date = "2026-03-19"
+# @sentry/cloudflare needs AsyncLocalStorage. Inherited by [env.dev].
+compatibility_flags = ["nodejs_compat"]
 
 # Retained versions are otherwise published at per-version workers.dev URLs
 # serving the bindings THAT VERSION was uploaded with — a version is an immutable
@@ -30,8 +32,9 @@ preview_urls = false
 
 # Price → plan map: read from the Supabase `plans` table (key, stripe_price_id) on each
 # subscription created/updated event, the table api-gateway's checkout prices from.
-# With no priced plan the map is {} and handlers/subscription.ts never writes
-# `current_plan`, so a paid upgrade changes `billing_status` only (BACKLOG.md CR38);
+# A price the map lacks is never "keep the plan" (sign-up review S7): the org gets
+# UNPAID_PLAN and an entitled subscription's event fails with ALERT stripe_unmapped_price,
+# so with no priced plan at all (the map is {}, BACKLOG.md CR38) every paid event fails;
 # `/health` reports `priceToPlanEntries` from the same read.
 # The STRIPE_PRICE_TO_PLAN_JSON secret this replaced was unbound from stripe-webhook and
 # stripe-webhook-dev on 2026-11-21; do not re-bind it.
@@ -45,6 +48,18 @@ preview_urls = false
 # Note: Cloudflare API format requires: cron = "schedule"
 [triggers]
 crons = ["*/15 * * * *", "30 6 * * *"]
+
+# Sentry: an unmapped Stripe price (sign-up review S7) and any unhandled exception are
+# reported once the SENTRY_DSN secret is bound; unset, nothing is sent and nothing else
+# changes. Bind the `integritystudio-ai` project sender-worker reports to, Doppler's
+# SENTRY_OBTOOL_DASHBOARD_DSN, NOT Doppler's SENTRY_DSN (the unrelated
+# `tcad-scraper-backend` project):
+#   doppler run --project integrity-studio --config prd -- sh -c \
+#     'printf %s "$SENTRY_OBTOOL_DASHBOARD_DSN" | npx wrangler secret put SENTRY_DSN'
+# The SDK reads SENTRY_ENVIRONMENT itself. A named environment replaces [vars], so
+# [env.dev.vars] sets its own below.
+[vars]
+SENTRY_ENVIRONMENT = "production"
 
 # Observability. The parent `enabled` is required, not decorative: without it a
 # Worker deploys with observability OFF even when the child tables are both true
@@ -79,6 +94,9 @@ name = "stripe-webhook-dev"
 
 [env.dev.triggers]
 crons = []
+
+[env.dev.vars]
+SENTRY_ENVIRONMENT = "development"
 
 [env.dev.observability]
 enabled = true

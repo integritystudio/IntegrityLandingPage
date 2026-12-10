@@ -26,5 +26,8 @@
     "esbuild": true,
     "fsevents": true,
     "workerd": true
+  },
+  "dependencies": {
+    "@sentry/cloudflare": "11.11.0"
   }
 }

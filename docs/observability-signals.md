@@ -242,6 +242,11 @@ email. Today only `stripe-webhook` writes them:
 | `stripe_dead_letter_abandoned` | A dead letter's last retry failed, or it has no handler. SIGNAL 5's `abandoned > 0` sees the same rows from the database |
 | `stripe_reconcile_failed` | The daily comparison with Stripe (`30 6 * * *`) could not run |
 | `stripe_reconcile_drift` | The database and Stripe disagree about a subscription (sign-up review S5) |
+| `stripe_unmapped_price` | An entitled subscription's price is in no `plans` row; the org was set to `starter` and the event dead-lettered, so it retries once the price is added (S7). Every unmapped write, entitled or not, is also a Sentry error once `SENTRY_DSN` is bound on `stripe-webhook` |
+| `stripe_charge_refunded` | A charge was fully refunded; the subscription is still billed and the org keeps its plan until someone cancels it in Stripe (S6) |
+| `stripe_dispute_opened` | A charge is disputed; respond in Stripe before the deadline (S6) |
+| `stripe_dispute_lost` | A dispute was lost; the subscription is still billed and the org keeps its plan until someone cancels it in Stripe (S6) |
+| `stripe_customer_deleted` | A Stripe customer linked to an org was deleted; clear the org's `stripe_customer_id` (S6) |
 
 It reads Workers Logs, which [can miss events](#data-sources-and-where-they-disagree).
 An empty result is not proof that nothing was logged. Where a fault has a durable

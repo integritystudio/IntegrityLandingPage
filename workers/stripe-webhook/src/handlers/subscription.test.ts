@@ -1,8 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleSubscriptionUpdated, handleSubscriptionDeleted, subscriptionPeriod } from './subscription';
 import type { StripeEvent } from '../../../lib/types';
 import type { SupabaseAdmin } from '../supabase';
 import { STRIPE_SUBSCRIPTION_STATUSES } from '../../../lib/billing';
+
+const { captureMessage } = vi.hoisted(() => ({ captureMessage: vi.fn() }));
+vi.mock('@sentry/cloudflare', () => ({ captureMessage }));
 
 function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
   return {
@@ -27,6 +30,9 @@ function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
 function makeSubEvent(object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type: 'customer.subscription.updated', created: 0, data: { object } };
 }
+
+/** A price map holding VALID_SUBSCRIPTION's price, for tests not about mapping. */
+const MAPPED = { price_abc: 'growth' } as const;
 
 const VALID_SUBSCRIPTION = {
   id: 'sub_1',
@@ -169,11 +175,51 @@ describe('handleSubscriptionUpdated', () => {
     expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', 'growth', true);
   });
 
-  it('passes undefined planKey when price is not in priceToPlan', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const db = makeDb();
-    await handleSubscriptionUpdated(event, db, {});
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', undefined, true);
+  // S7: an unmapped price used to keep the previous plan, so an enterprise org moved to
+  // a price `plans` lacks stayed enterprise while paying less.
+  describe('an unmapped price (S7)', () => {
+    let error: ReturnType<typeof vi.spyOn>;
+    beforeEach(() => { captureMessage.mockClear(); error = vi.spyOn(console, 'error').mockImplementation(() => {}); });
+    afterEach(() => { error.mockRestore(); });
+
+    it.each(['active', 'trialing'])('writes UNPAID_PLAN, alerts and fails a %s subscription so it is dead-lettered', async (status) => {
+      const event = makeSubEvent({ ...VALID_SUBSCRIPTION, status });
+      const db = makeDb();
+      const result = await handleSubscriptionUpdated(event, db, { price_other: 'enterprise' });
+      expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', status, 'starter', true);
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toContain('price_abc');
+      expect(error).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_unmapped_price .*"priceId":"price_abc"/));
+      expect(captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining('price_abc'),
+        expect.objectContaining({ level: 'error', fingerprint: ['stripe_unmapped_price', 'price_abc'], extra: expect.objectContaining({ orgId: 'org-1' }) }),
+      );
+    });
+
+    it.each(['past_due', 'unpaid', 'paused', 'canceled', 'incomplete'])('writes UNPAID_PLAN without failing an unentitled (%s) subscription', async (status) => {
+      const event = makeSubEvent({ ...VALID_SUBSCRIPTION, status });
+      const db = makeDb();
+      const result = await handleSubscriptionUpdated(event, db, {});
+      expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', status, 'starter', true);
+      expect(result.ok).toBe(true);
+      expect(error).not.toHaveBeenCalled();
+      // No ALERT, but Sentry still hears that the plan was replaced.
+      expect(captureMessage).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ level: 'error' }));
+    });
+
+    it('leaves the plan as it is for a subscription with no item (a Checkout stub)', async () => {
+      const event = makeSubEvent({ ...VALID_SUBSCRIPTION, items: { data: [] } });
+      const db = makeDb();
+      const result = await handleSubscriptionUpdated(event, db, {});
+      expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', undefined, true);
+      expect(result.ok).toBe(true);
+      expect(captureMessage).not.toHaveBeenCalled();
+    });
+
+    it('reports nothing to Sentry for a mapped price', async () => {
+      await handleSubscriptionUpdated(makeSubEvent(VALID_SUBSCRIPTION), makeDb(), MAPPED);
+      expect(captureMessage).not.toHaveBeenCalled();
+    });
   });
 
   // billing_status now mirrors Stripe's vocabulary, so every status is stored verbatim.
@@ -186,17 +232,17 @@ describe('handleSubscriptionUpdated', () => {
   it.each(STRIPE_SUBSCRIPTION_STATUSES)('stores Stripe status %s verbatim', async (status) => {
     const event = makeSubEvent({ ...VALID_SUBSCRIPTION, status });
     const db = makeDb();
-    await handleSubscriptionUpdated(event, db, {});
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', status, undefined, true);
+    await handleSubscriptionUpdated(event, db, MAPPED);
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', status, 'growth', true);
   });
 
   it('falls back to inactive and warns on a status Stripe has not defined yet', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const event = makeSubEvent({ ...VALID_SUBSCRIPTION, status: 'some_future_status' });
     const db = makeDb();
-    await handleSubscriptionUpdated(event, db, {});
+    await handleSubscriptionUpdated(event, db, MAPPED);
     // Safe by default — an unknown state must not grant entitlement...
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'inactive', undefined, true);
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'inactive', 'growth', true);
     // ...but visible, which the old silent fallthrough was not.
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('some_future_status'));
     warn.mockRestore();
@@ -207,9 +253,9 @@ describe('handleSubscriptionUpdated', () => {
   it('writes the same status to the subscriptions row and the org', async () => {
     const event = makeSubEvent({ ...VALID_SUBSCRIPTION, status: 'trialing' });
     const db = makeDb();
-    await handleSubscriptionUpdated(event, db, {});
+    await handleSubscriptionUpdated(event, db, MAPPED);
     expect(db.upsertSubscription).toHaveBeenCalledWith('org-1', 'sub_1', 'price_abc', 'trialing', undefined);
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'trialing', undefined, true);
+    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'trialing', 'growth', true);
   });
 
   it('returns { ok: false } when updateOrgBillingStatus fails', async () => {
