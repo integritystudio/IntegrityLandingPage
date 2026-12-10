@@ -2,6 +2,8 @@
 
 > **Research record — implemented.** Shipped in `workers/stripe-webhook/src/handlers/subscription.ts` (`customer.subscription.updated`/`deleted`). Condensed from the original proposal; see [changelog 1.3](../changelog/1.3/CHANGELOG.md) "Superseded Design-Doc Reconciliation".
 
+> **Corrected 2026-12-09: the two RPCs were never the write path.** The proposal had the handler call `update_org_billing` and `replace_entitlements`. The shipped handler calls neither: it updates `organizations` and upserts `subscriptions` directly with the service-role key (`workers/stripe-webhook/src/supabase.ts`), and it writes no `entitlements` rows. The two functions exist on production only, outside any migration, until `supabase/migrations/20261209020000_revoke_public_function_execute.sql` records them and limits them to `service_role`. Sections below are marked where the proposal and the code differ.
+
 **Original date:** 2026-07-12 (pre-implementation) · **Domain:** Billing webhook architecture
 
 ---
@@ -54,9 +56,9 @@ CREATE TABLE stripe_events (
 -- Cleanup: delete events older than 30 days (Stripe retry window is 3 days)
 ```
 
-**Atomic RPCs:**
-- `update_org_billing(org_id, billing_status, plan_key?, bump_quota_version?)` — updates `organizations.billing_status`/`current_plan`, conditionally increments `quota_version`, in a single statement.
-- `replace_entitlements(org_id, entitlements_jsonb)` — deletes all existing entitlement rows for the org and inserts the new set atomically (no partial-state window).
+**Atomic RPCs (proposed, not used):** no code calls either function. Do not build on them: both are `SECURITY DEFINER` with no `search_path`, and since `20261209020000` only `service_role` may execute them.
+- `update_org_billing(org_id, billing_status, plan_key?, bump_quota_version?)` — would update `organizations.billing_status`/`current_plan` and increment `quota_version` by one. The handler instead sends one `PATCH` on `organizations` and sets `quota_version` to `Date.now()`, so the function's `+ 1` would not even agree with the values the handler writes.
+- `replace_entitlements(org_id, entitlements_jsonb)` — would delete an org's entitlement rows and insert a new set in one statement. The handler does not recompute entitlements at all (steps 7 and 6 of the flows below describe the proposal).
 
 **Existing tables used (no schema changes required):**
 - `organizations`: `stripe_customer_id`, `current_plan` (free|growth|enterprise), `billing_status` (active|past_due|cancelled|inactive), `quota_version`
@@ -93,7 +95,7 @@ CREATE TABLE stripe_events (
 - **Signature verification** is mandatory before any processing; unsigned/invalid requests get 401.
 - **Replay protection** rejects events with a `created` timestamp outside a 5-minute window, independent of the idempotency table.
 - **Idempotency is non-fatal** — if the `stripe_events` table is unavailable, events still process rather than blocking (graceful degradation over strict correctness).
-- **RPC with direct-update fallback**: the Worker calls the `update_org_billing`/`replace_entitlements` RPCs first; if unavailable (e.g. migration not yet deployed) it falls back to a direct table update. This decouples Worker deploys from migration deploys — no chicken-and-egg dependency in CI/CD.
+- **Direct table updates, no RPC** (the proposal was RPC first with a direct-update fallback; only the direct update was built): the Worker writes `organizations` and `subscriptions` through PostgREST with the service-role key. There is no RPC call and so no fallback path, and the Worker has no dependency on a function migration.
 - **Entitlement recompute failure does not fail the webhook** — billing status is the critical path; entitlements can be repaired independently, so a partial failure still leaves billing state correct.
 - **Plan-change detection via `previous_attributes`** avoids unnecessary entitlement rewrites on pure status-change events (e.g. `active` → `past_due`).
 - **Plan definitions live in code** (`PLAN_ENTITLEMENTS` in `plans.ts`), not the DB, so they deploy atomically with the Worker rather than needing a separate runtime data migration.
@@ -103,7 +105,7 @@ CREATE TABLE stripe_events (
 
 | Decision | Rationale | Alternative |
 |----------|-----------|--------------|
-| RPC + direct-update fallback | Worker deploys before migration runs | Wait for migration first (more complex CI/CD) |
+| Direct table updates with the service-role key (proposed: RPC + direct-update fallback) | No function migration to deploy before the Worker; one write path to test | RPCs `update_org_billing`/`replace_entitlements` (never called; closed to all but `service_role` by `20261209020000`) |
 | Idempotency is non-fatal | Events still process if table missing | Fail the webhook if table missing |
 | Entitlement failure doesn't fail webhook | Billing status is critical; entitlements are repairable | Fail webhook if entitlements fail |
 | `trialing` → `active` | Trialing users get full plan access | Limited access during trial |
