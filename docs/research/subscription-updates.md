@@ -2,7 +2,7 @@
 
 > **Research record — implemented.** Shipped in `workers/stripe-webhook/src/handlers/subscription.ts` (`customer.subscription.updated`/`deleted`). Condensed from the original proposal; see [changelog 1.3](../changelog/1.3/CHANGELOG.md) "Superseded Design-Doc Reconciliation".
 
-> **Corrected 2026-12-09: the two RPCs were never the write path.** The proposal had the handler call `update_org_billing` and `replace_entitlements`. The shipped handler calls neither: it updates `organizations` and upserts `subscriptions` directly with the service-role key (`workers/stripe-webhook/src/supabase.ts`), and it writes no `entitlements` rows. The two functions exist on production only, outside any migration, until `supabase/migrations/20261209020000_revoke_public_function_execute.sql` records them and limits them to `service_role`. Sections below are marked where the proposal and the code differ.
+> **Corrected 2026-12-09: the two RPCs were never the write path.** The proposal had the handler call `update_org_billing` and `replace_entitlements`. The shipped handler calls neither: it updates `organizations` and upserts `subscriptions` directly with the service-role key (`workers/stripe-webhook/src/supabase.ts`), and it writes no `entitlements` rows. The two functions existed on production only, outside any migration, until `supabase/migrations/20261209020000_revoke_public_function_execute.sql` recorded them and limited them to `service_role`; `20261210010000_drop_unused_billing_rpcs.sql` then dropped both. Sections below are marked where the proposal and the code differ.
 
 **Original date:** 2026-07-12 (pre-implementation) · **Domain:** Billing webhook architecture
 
@@ -105,7 +105,7 @@ CREATE TABLE stripe_events (
 
 | Decision | Rationale | Alternative |
 |----------|-----------|--------------|
-| Direct table updates with the service-role key (proposed: RPC + direct-update fallback) | No function migration to deploy before the Worker; one write path to test | RPCs `update_org_billing`/`replace_entitlements` (never called; closed to all but `service_role` by `20261209020000`) |
+| Direct table updates with the service-role key (proposed: RPC + direct-update fallback) | No function migration to deploy before the Worker; one write path to test | RPCs `update_org_billing`/`replace_entitlements` (never called; closed to all but `service_role` by `20261209020000`, dropped by `20261210010000`) |
 | Idempotency is non-fatal | Events still process if table missing | Fail the webhook if table missing |
 | Entitlement failure doesn't fail webhook | Billing status is critical; entitlements are repairable | Fail webhook if entitlements fail |
 | `trialing` → `active` | Trialing users get full plan access | Limited access during trial |
