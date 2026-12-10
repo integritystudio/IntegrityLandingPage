@@ -133,6 +133,59 @@ void main() {
       expect(mockDio.postCallCount, 3); // Initial + 2 retries
     });
 
+    test('a 500 that names its stage shows that stage, and carries code and reason', () async {
+      mockDio.mockPostResponse(
+        {
+          'error': 'the sign-in service did not answer; try again',
+          'code': 'PROVISION_ERROR',
+          'reason': 'auth0_unavailable',
+        },
+        statusCode: 500,
+      );
+
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      expect(result, isA<ProvisioningError>());
+      final error = result as ProvisioningError;
+      expect(error.error, 'We could not reach the sign-in service. Try again in a moment.');
+      expect(error.code, 'PROVISION_ERROR');
+      expect(error.reason, 'auth0_unavailable');
+      expect(error.outcomeUnknown, isTrue);
+    });
+
+    test('a refusal carries its details and the copy built from them', () async {
+      mockDio.mockPostResponse(
+        {
+          'error': 'API key limit reached: 3 of 3 in use; revoke a key or upgrade the plan',
+          'code': 'QUOTA_EXCEEDED',
+          'reason': 'key_limit_reached',
+          'details': {'limit': 3, 'currentCount': 3},
+        },
+        statusCode: 429,
+      );
+
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      final error = result as ProvisioningError;
+      expect(error.error,
+          'Your plan allows 3 API keys and all are in use. Revoke a key or upgrade your plan.');
+      expect(error.details.limit, 3);
+      expect(error.outcomeUnknown, isFalse);
+      expect(mockDio.postCallCount, 1);
+    });
+
     test('retries on 504 gateway timeout', () async {
       mockDio.setRetryableResponses([
         {'error': 'Gateway timeout'},

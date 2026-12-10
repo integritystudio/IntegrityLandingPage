@@ -42,6 +42,9 @@ export const ERROR_CODE = {
   RECEIVER_INVALID_TOKEN: "INVALID_TOKEN",
   RECEIVER_EMAIL_MISMATCH: "EMAIL_MISMATCH",
   RECEIVER_USER_NOT_FOUND: "USER_NOT_FOUND",
+  RECEIVER_EMAIL_UNAVAILABLE: "EMAIL_UNAVAILABLE",
+  RECEIVER_PROVISION_ERROR: "PROVISION_ERROR",
+  RECEIVER_PROVISION_RETRYABLE: "PROVISION_RETRYABLE",
   RECEIVER_NOT_IMPLEMENTED: "NOT_IMPLEMENTED",
 } as const;
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
@@ -83,9 +86,76 @@ export const ERROR_DESCRIPTIONS: Partial<Record<ErrorCode, string>> = {
     "The email in the request is not the email of the signed-in Auth0 account. Send the account's own address.",
   [ERROR_CODE.RECEIVER_USER_NOT_FOUND]:
     "No users row exists for this Auth0 account: the post-login Action has not written it. Sign out and sign in again; if it persists, check the Action's logs.",
+  [ERROR_CODE.RECEIVER_EMAIL_UNAVAILABLE]:
+    "Auth0 accepted the token but its profile has no usable email address (no email scope, or a connection that supplies none). Signing in again returns the same profile; use an account that has an email.",
+  [ERROR_CODE.RECEIVER_PROVISION_ERROR]:
+    "The receiver failed while provisioning. The reason field, when present, names the stage; the underlying error is in the receiver's Sentry event provision.failure. Safe to retry with the same request_id.",
+  [ERROR_CODE.RECEIVER_PROVISION_RETRYABLE]:
+    "The key service did not confirm the key. The attempt was abandoned and any key it made was revoked, so retrying mints exactly one key.",
   [ERROR_CODE.RECEIVER_NOT_IMPLEMENTED]:
     "Receiver does not implement the requested action. Verify the action field is provision_api_key.",
 } as const;
+
+/**
+ * The sender's own reasons, in the receiver's `reason` field (observability-toolkit
+ * `ERROR_REASON`): what narrows a code to one cause, so the client can tell a sender
+ * fault from a receiver one without parsing the message.
+ */
+export const SENDER_REASON = {
+  RECEIVER_BINDING_MISSING: "receiver_binding_missing",
+  RECEIVER_UNREACHABLE: "receiver_unreachable",
+  SEND_FAILED: "send_failed",
+  SIGNING_KEY_UNRESOLVED: "signing_key_unresolved",
+  REQUEST_FIELDS_INVALID: "request_fields_invalid",
+} as const;
+export type SenderReason = (typeof SENDER_REASON)[keyof typeof SENDER_REASON];
+
+/**
+ * A longer explanation for a `reason`, preferred over the code's when both exist: the
+ * reason is the narrower of the two. Reasons absent here fall back to the code.
+ */
+export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
+  rate_limit_ip:
+    "This network sent too many requests of any kind to the receiver. Wait for the time in details.retryAfterSeconds (also the Retry-After header).",
+  rate_limit_ip_provision:
+    "This network asked for too many API keys. The limit is per network, not per account, so others behind the same address count too. Wait for details.retryAfterSeconds.",
+  rate_limit_user:
+    "This account asked for too many API keys this hour. Wait for details.retryAfterSeconds; switching network does not help.",
+  email_domain_malformed:
+    "The part of the email after @ is not a registrable domain (no public suffix, or not a domain at all).",
+  email_domain_no_mx:
+    "The email's domain publishes no MX record, so it cannot receive mail. Check the address for a typo.",
+  payload_fields_invalid:
+    "The receiver rejected the payload's shape. details.fields lists the paths that were missing or malformed.",
+  key_limit_reached:
+    "The organization holds as many API keys as its plan allows (details.currentCount of details.limit). Revoke one or upgrade the plan; waiting does not free a slot.",
+  auth0_unavailable:
+    "Auth0's /userinfo did not answer, or answered with its own rate limit or a server error. Nothing was created. Retry with the same request_id.",
+  retry_cleanup_failed:
+    "A key from an earlier attempt of this click could not be revoked or looked up, so no new key was made. Retry with the same request_id, which repeats the cleanup.",
+  rate_limit_store_failed:
+    "The receiver could not read or write its rate-limit counter. Nothing was created. Retry with the same request_id.",
+  account_lookup_failed:
+    "The receiver could not read the users table. Nothing was created. Retry with the same request_id.",
+  organization_setup_failed:
+    "The receiver could not create or read the organization, its membership, its plan or the dashboard role. No key was made; an organization may exist and is reused on retry.",
+  key_service_failed:
+    "The api-keys-create function refused the request for a reason other than the key limit. No key was made.",
+  key_outcome_unknown:
+    "The key service timed out or answered unreadably. The attempt was abandoned and any key it made was revoked, so retrying mints exactly one key.",
+  receiver_misconfigured:
+    "The receiver is missing a binding it cannot run without and is refusing every request. An operator must fix its configuration.",
+  receiver_binding_missing:
+    "The sender Worker has no RECEIVER service binding, so nothing was sent. An operator must fix its wrangler configuration.",
+  receiver_unreachable:
+    "The sender could not reach the receiver Worker over its service binding. Nothing was provisioned. Retry with the same request_id.",
+  send_failed:
+    "The sender failed before or while forwarding the request. Whether the receiver saw it is unknown; retry with the same request_id.",
+  signing_key_unresolved:
+    "The sender has no usable signing key, so the request was not signed and not sent. An operator must fix ACTIVE_KEY_ID or SIGNING_KEYS.",
+  request_fields_invalid:
+    "The sender rejected the request's shape before signing it. details.fields lists the fields that were missing or malformed.",
+};
 
 export const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
 export const CORS_ALLOW_HEADERS = "content-type, authorization, x-session-data";

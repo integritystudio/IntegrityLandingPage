@@ -6,6 +6,7 @@ import '../models/provisioning_models.dart';
 import '../theme/timings.dart';
 import 'analytics.dart';
 import 'http_status.dart';
+import 'provisioning_error_messages.dart';
 
 export '../models/provisioning_models.dart';
 
@@ -49,7 +50,54 @@ class ProvisioningError extends ProvisioningResponse {
   /// receiver revoke that key (sign-up review S8).
   final bool outcomeUnknown;
 
-  const ProvisioningError({required this.error, this.outcomeUnknown = false});
+  /// The server's error `code` (`RATE_LIMITED`, `PROVISION_ERROR`, …), when it
+  /// answered with one. [error] is already the copy chosen for it.
+  final String? code;
+
+  /// What narrows [code] to one cause (`rate_limit_user`, `auth0_unavailable`, …).
+  final String? reason;
+
+  /// The facts that came with the reason: wait time, key limit, rejected fields.
+  final ProvisioningErrorDetails details;
+
+  const ProvisioningError({
+    required this.error,
+    this.outcomeUnknown = false,
+    this.code,
+    this.reason,
+    this.details = ProvisioningErrorDetails.none,
+  });
+
+  /// An error the server answered with a JSON body. The message is chosen by
+  /// reason, then code, then the body's own `error`, then [fallback].
+  ///
+  /// [showServerMessage] false skips the body's `error`: a 5xx may come from
+  /// something in front of our Workers, whose text is not ours to show.
+  factory ProvisioningError.fromBody(
+    Map<String, dynamic> body, {
+    required String fallback,
+    bool outcomeUnknown = false,
+    bool showServerMessage = true,
+  }) {
+    final code = body['code'] is String ? body['code'] as String : null;
+    final reason = body['reason'] is String ? body['reason'] as String : null;
+    final details = ProvisioningErrorDetails.fromJson(body['details']);
+    return ProvisioningError(
+      error: provisioningErrorMessage(
+        fallback: fallback,
+        code: code,
+        reason: reason,
+        serverMessage: showServerMessage && body['error'] is String
+            ? body['error'] as String
+            : null,
+        details: details,
+      ),
+      outcomeUnknown: outcomeUnknown,
+      code: code,
+      reason: reason,
+      details: details,
+    );
+  }
 }
 
 /// Bootstrap API response.
@@ -195,8 +243,12 @@ class ProvisioningService {
             await retryDelay(Duration(seconds: 1 << attempt));
             continue;
           }
-          return const ProvisioningError(
-              error: _errorServer, outcomeUnknown: true);
+          // The last answer still says which stage failed; show that, not a
+          // bare "server error".
+          return ProvisioningError.fromBody(data,
+              fallback: _errorServer,
+              outcomeUnknown: true,
+              showServerMessage: false);
         }
 
         if (response.statusCode == HttpStatus.ok.code &&
@@ -220,9 +272,7 @@ class ProvisioningService {
         }
 
         // Non-retryable: client error or unexpected status
-        return ProvisioningError(
-          error: data['error'] as String? ?? _errorUnexpected,
-        );
+        return ProvisioningError.fromBody(data, fallback: _errorUnexpected);
       } on DioException catch (e) {
         // Not receiveTimeout: see the doc comment (S8).
         final isRetryable =

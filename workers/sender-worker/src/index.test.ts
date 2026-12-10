@@ -949,6 +949,57 @@ describe('Sender Worker', () => {
       expect((data['description'] as string).length).toBeGreaterThan(0);
     });
 
+    it('prefers the description of the reason over the code\'s, and relays reason and details', async () => {
+      const receiverBody = {
+        error: 'too many API key requests for this account; try again in about 12 minutes',
+        code: 'RATE_LIMITED',
+        reason: 'rate_limit_user',
+        details: { retryAfterSeconds: 700 },
+      };
+      mockReceiverFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify(receiverBody), { status: 429, headers: { 'content-type': 'application/json' } }),
+      );
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+      const data = await response.json() as Record<string, unknown>;
+
+      expect(data).toMatchObject(receiverBody);
+      expect(data['description']).toContain('This account asked for too many API keys');
+    });
+
+    it('falls back to the code\'s description for a reason it does not know', async () => {
+      mockReceiverFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'x', code: 'QUOTA_EXCEEDED', reason: 'some_future_reason' }), {
+          status: 429, headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+      const data = await (await worker.fetch(makeSendRequest(validSendPayload), mockEnv)).json() as Record<string, unknown>;
+
+      expect(data['description']).toContain('Tier quota reached');
+    });
+
+    it('names every field its own validation rejects, without their values', async () => {
+      const response = await worker.fetch(makeSendRequest({ ...validSendPayload, email: 'not-an-email', name: '' }), mockEnv);
+      const text = await response.clone().text();
+      const data = await response.json() as Record<string, unknown>;
+
+      expect(response.status).toBe(400);
+      expect(data['reason']).toBe('request_fields_invalid');
+      expect((data['details'] as { fields: string[] }).fields).toEqual(expect.arrayContaining(['email']));
+      expect(text).not.toContain('not-an-email');
+      expect(mockReceiverFetch).not.toHaveBeenCalled();
+    });
+
+    it('marks an unreachable receiver with its own reason', async () => {
+      mockReceiverFetch.mockRejectedValueOnce(new TypeError('fetch failed'));
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ code: 'INTERNAL_ERROR', reason: 'receiver_unreachable' });
+    });
+
     it('leaves the body unchanged when a description is already present', async () => {
       const receiverBody = { error: 'bad input', code: 'MISSING_FIELDS', description: 'already set' };
       mockReceiverFetch.mockResolvedValueOnce(

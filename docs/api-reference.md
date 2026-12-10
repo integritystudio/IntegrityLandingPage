@@ -239,6 +239,8 @@ Errors are `{ error, code }`:
 | 500 / 502 | `INTERNAL_ERROR` | binding missing / receiver unreachable |
 | receiver's | `QUOTA_EXCEEDED`, `RATE_LIMITED`, `REPLAY_DETECTED`, `INVALID_EMAIL_DOMAIN`, `NOT_IMPLEMENTED`, `RECEIVER_ERROR` | passed through with the receiver's status; the sender adds a `description` for known codes |
 
+An error body may also carry `reason`, which narrows the code to one cause, and `details` (`fields`, `limit`, `currentCount`, `retryAfterSeconds`). The receiver's are listed in observability-toolkit `docs/api-provisioning.md` § Error responses; the sender's own are `receiver_binding_missing`, `receiver_unreachable`, `send_failed`, `signing_key_unresolved` and `request_fields_invalid` (`SENDER_REASON`). When a reason has an entry in `REASON_DESCRIPTIONS` the `description` is that entry, otherwise the code's. The app chooses what a person reads from `reason` and `code` in `lib/services/provisioning_error_messages.dart`, and shows the server's `error` text only for an answer it does not know.
+
 `QUOTA_EXCEEDED` is the per-tier key limit: starter 3, growth 10, enterprise unlimited.
 
 ### Signed request

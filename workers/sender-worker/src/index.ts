@@ -4,6 +4,8 @@ import {
   HTTP_STATUS,
   ERROR_CODE,
   ERROR_DESCRIPTIONS,
+  REASON_DESCRIPTIONS,
+  SENDER_REASON,
   HEADER_NAMES,
   CONTENT_TYPES,
   CORS_ALLOW_METHODS,
@@ -66,6 +68,7 @@ async function forwardToReceiver(
       "Signing key unavailable",
       ERROR_CODE.SIGNING_KEY_UNRESOLVED,
       HTTP_STATUS.INTERNAL_SERVER_ERROR,
+      { reason: SENDER_REASON.SIGNING_KEY_UNRESOLVED },
     );
   }
   const { secret, keyId } = key;
@@ -114,7 +117,11 @@ function enrichReceiverErrorBody(status: number, body: string, contentType: stri
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return body;
   const obj = parsed as Record<string, unknown>;
   if (typeof obj.code !== "string" || obj.description !== undefined) return body;
-  const description = ERROR_DESCRIPTIONS[obj.code as ErrorCode];
+  // The reason is the narrower of the two, so its description wins when it has one.
+  const byReason = typeof obj.reason === "string" && Object.hasOwn(REASON_DESCRIPTIONS, obj.reason)
+    ? REASON_DESCRIPTIONS[obj.reason]
+    : undefined;
+  const description = byReason ?? ERROR_DESCRIPTIONS[obj.code as ErrorCode];
   if (!description) return body;
   obj.description = description;
   return JSON.stringify(obj);
@@ -122,7 +129,7 @@ function enrichReceiverErrorBody(status: number, body: string, contentType: stri
 
 async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: string): Promise<Response> {
   if (!env.RECEIVER) {
-    return errorResponse("RECEIVER service binding not configured", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    return errorResponse("RECEIVER service binding not configured", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR, { reason: SENDER_REASON.RECEIVER_BINDING_MISSING });
   }
   // No signing-credential pre-flight here on purpose. It used to check
   // `!env.SHARED_SECRET && !env.ACTIVE_KEY_ID`, which after CR29 step 2 is the wrong question
@@ -133,6 +140,9 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
   const parsed = SendRequestSchema.safeParse(req);
   if (!parsed.success) {
     const field = parsed.error.issues[0].path[0];
+    // Every field that failed, not only the first; never a value.
+    const fields = [...new Set(parsed.error.issues.map((issue) => issue.path.join(".")).filter((path) => path !== ""))].sort();
+    const extras = { reason: SENDER_REASON.REQUEST_FIELDS_INVALID, ...(fields.length > 0 && { details: { fields } }) };
     if (field === "action") {
       return errorResponse("unknown action", ERROR_CODE.UNKNOWN_ACTION, HTTP_STATUS.BAD_REQUEST);
     }
@@ -140,7 +150,7 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
       return errorResponse("invalid or expired jwt", ERROR_CODE.INVALID_AUTH, HTTP_STATUS.UNAUTHORIZED);
     }
     const code = field === "email" ? ERROR_CODE.INVALID_EMAIL : ERROR_CODE.MISSING_FIELDS;
-    return errorResponse(`invalid ${String(field)}`, code, HTTP_STATUS.BAD_REQUEST);
+    return errorResponse(`invalid ${String(field)}`, code, HTTP_STATUS.BAD_REQUEST, extras);
   }
 
   const data = parsed.data;
@@ -156,10 +166,10 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
     return await forwardToReceiver(env, outbound, clientIp);
   } catch (err) {
     if (err instanceof TypeError) {
-      return errorResponse("receiver-worker unreachable", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.BAD_GATEWAY);
+      return errorResponse("receiver-worker unreachable", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.BAD_GATEWAY, { reason: SENDER_REASON.RECEIVER_UNREACHABLE });
     }
     console.error("[send]", err instanceof Error ? err.message : err);
-    return errorResponse("send failed", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR);
+    return errorResponse("send failed", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.INTERNAL_SERVER_ERROR, { reason: SENDER_REASON.SEND_FAILED });
   }
 }
 

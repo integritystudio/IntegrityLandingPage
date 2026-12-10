@@ -1,8 +1,12 @@
 import { json } from "../../lib/http/responses.js";
 import { HEADER_NAMES, type Env } from "./types.js";
 
-export function errorResponse(error: string, code: string, status: number): Response {
-  return json({ error, code }, { status });
+/** `reason` and `details` follow the receiver's error body (observability-toolkit `ErrorResponse`). */
+export type ErrorExtras = { reason?: string; details?: Record<string, unknown> };
+
+export function errorResponse(error: string, code: string, status: number, extras: ErrorExtras = {}): Response {
+  const { reason, details } = extras;
+  return json({ error, code, ...(reason !== undefined && { reason }), ...(details !== undefined && { details }) }, { status });
 }
 
 /** Real client IP from the inbound edge request; undefined if unavailable. */
