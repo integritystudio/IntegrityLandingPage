@@ -10,7 +10,7 @@
 
 ## Overview
 
-Design for the Stripe webhook handler covering subscription lifecycle events. The handler processes `customer.subscription.updated` and `customer.subscription.deleted`, updating billing status, syncing plan tier, recomputing entitlements, and invalidating edge caches via `quota_version` bumps.
+Design for the Stripe webhook handler covering subscription lifecycle events. The handler processes `customer.subscription.updated` and `customer.subscription.deleted`, updating billing status, syncing plan tier, and invalidating edge caches via `quota_version` bumps. The proposal also had it recompute `entitlements` rows; that part was not built (see the correction above).
 
 **Responsibilities:**
 1. Verify Stripe event authenticity (HMAC-SHA256 signature)
@@ -18,7 +18,7 @@ Design for the Stripe webhook handler covering subscription lifecycle events. Th
 3. Resolve organization by Stripe customer ID
 4. Upsert subscription records (price, status)
 5. Update org billing status and plan tier
-6. Recompute entitlements when plan changes
+6. ~~Recompute entitlements when plan changes~~ (proposed, not built: no handler writes `entitlements`)
 7. Bump `quota_version` to invalidate caches
 8. Handle edge cases (unknown plans, missing orgs, network failures)
 
@@ -34,7 +34,7 @@ Cloudflare Worker (POST /webhooks)
   3. Resolve org by customer ID
   4. Upsert subscription
   5. Update billing + plan
-  6. Recompute entitlements
+  6. (proposed, not built: recompute entitlements)
   7. Bump quota_version
   8. Record event
         │
@@ -58,12 +58,12 @@ CREATE TABLE stripe_events (
 
 **Atomic RPCs (proposed, not used):** no code calls either function. Do not build on them: both are `SECURITY DEFINER` with no `search_path`, and since `20261209020000` only `service_role` may execute them.
 - `update_org_billing(org_id, billing_status, plan_key?, bump_quota_version?)` — would update `organizations.billing_status`/`current_plan` and increment `quota_version` by one. The handler instead sends one `PATCH` on `organizations` and sets `quota_version` to `Date.now()`, so the function's `+ 1` would not even agree with the values the handler writes.
-- `replace_entitlements(org_id, entitlements_jsonb)` — would delete an org's entitlement rows and insert a new set in one statement. The handler does not recompute entitlements at all (steps 7 and 6 of the flows below describe the proposal).
+- `replace_entitlements(org_id, entitlements_jsonb)` — would delete an org's entitlement rows and insert a new set in one statement. The handler does not recompute entitlements at all (steps 7 and 6 of the flows below are marked as not built).
 
 **Existing tables used (no schema changes required):**
-- `organizations`: `stripe_customer_id`, `current_plan` (free|growth|enterprise), `billing_status` (active|past_due|cancelled|inactive), `quota_version`
-- `subscriptions`: `organization_id`, `stripe_subscription_id` (unique), `stripe_price_id` (→ plan via `PRICE_TO_PLAN`), `status`, timestamps
-- `entitlements`: `organization_id`, `feature_key` (unique per org), `enabled`, `hard_limit`, `soft_limit`
+- `organizations`: `stripe_customer_id`, `current_plan` (starter|growth|enterprise), `billing_status` (Stripe's subscription statuses, stored as sent: `active`, `trialing`, `past_due`, `canceled`, …), `quota_version`
+- `subscriptions`: `organization_id`, `stripe_subscription_id` (unique), `stripe_price_id` (→ plan via the `plans` table; the proposal's `PRICE_TO_PLAN` constant was not built), `status`, timestamps
+- `entitlements`: `organization_id`, `feature_key` (unique per org), `enabled`, `hard_limit`, `soft_limit`. The webhook never writes it, and it held no rows on production or dev on 2026-12-10. What an org may use follows its effective plan, derived on read (`effectivePlan` in `workers/lib/billing.ts`: `current_plan` while the billing status is `active` or `trialing`, otherwise `starter`).
 
 ## Handler flows
 
@@ -71,10 +71,10 @@ CREATE TABLE stripe_events (
 1. Validate event shape (customer ID, subscription ID, status)
 2. Idempotency guard — skip if event ID already processed
 3. Resolve org by Stripe customer ID
-4. Extract price ID, resolve plan key via `PRICE_TO_PLAN`
+4. Extract price ID, resolve plan key from the `plans` table (proposed: a `PRICE_TO_PLAN` constant)
 5. Upsert subscription record
 6. Update org billing status + plan
-7. If plan changed (detected via `previous_attributes.items`), recompute entitlements
+7. ~~If plan changed (detected via `previous_attributes.items`), recompute entitlements~~ Not built. The handler does not look at `previous_attributes`: it reads the subscription from Stripe and writes its current status and plan on every event, then sets `quota_version`.
 8. Mark event processed; return 200 OK
 
 **`handleSubscriptionDeleted`:**
@@ -82,11 +82,11 @@ CREATE TABLE stripe_events (
 2. Idempotency guard
 3. Resolve org
 4. Mark subscription canceled
-5. Downgrade org to free plan
-6. Recompute entitlements to free-tier limits
+5. Downgrade org to `starter` (the proposal's "free" plan)
+6. ~~Recompute entitlements to free-tier limits~~ Not built. Step 5 sets `current_plan` to `starter` and `billing_status` to `canceled`; the limits follow from the plan.
 7. Mark event processed
 
-**Billing-status mapping:** Stripe subscription statuses map directly onto `organizations.billing_status`, with `trialing` treated as `active` (trialing users get full plan access, not a limited-access tier). Status-only changes (no `items` in `previous_attributes`) update `billing_status` without touching entitlements; plan changes trigger a full entitlement recompute.
+**Billing-status mapping:** Stripe subscription statuses map directly onto `organizations.billing_status`, with `trialing` treated as `active` (trialing users get full plan access, not a limited-access tier). As built, the status is stored as Stripe sends it (`trialing` stays `trialing`), and `isEntitled` in `workers/lib/billing.ts` treats `active` and `trialing` as paid. The proposal's split between status-only changes and plan changes (a full entitlement recompute) was not built: every event writes both status and plan.
 
 **Entry point routing** (`workers/stripe-webhook/src/index.ts`): parse body → verify `stripe-signature` header via HMAC → reject replays outside a 5-minute window → route by `event.type` to the matching handler → unknown event types return `{ ok: true }` without processing → handler failures return 400 with the error, uncaught exceptions return 500.
 
@@ -96,9 +96,9 @@ CREATE TABLE stripe_events (
 - **Replay protection** rejects events with a `created` timestamp outside a 5-minute window, independent of the idempotency table.
 - **Idempotency is non-fatal** — if the `stripe_events` table is unavailable, events still process rather than blocking (graceful degradation over strict correctness).
 - **Direct table updates, no RPC** (the proposal was RPC first with a direct-update fallback; only the direct update was built): the Worker writes `organizations` and `subscriptions` through PostgREST with the service-role key. There is no RPC call and so no fallback path, and the Worker has no dependency on a function migration.
-- **Entitlement recompute failure does not fail the webhook** — billing status is the critical path; entitlements can be repaired independently, so a partial failure still leaves billing state correct.
-- **Plan-change detection via `previous_attributes`** avoids unnecessary entitlement rewrites on pure status-change events (e.g. `active` → `past_due`).
-- **Plan definitions live in code** (`PLAN_ENTITLEMENTS` in `plans.ts`), not the DB, so they deploy atomically with the Worker rather than needing a separate runtime data migration.
+- **No entitlement recompute** (proposed: a recompute whose failure would not fail the webhook). The handler writes `organizations` and `subscriptions` only, so there is no second write that can fail apart from billing state.
+- **No plan-change detection** (proposed: `previous_attributes`). Each event writes the subscription's current status and plan.
+- **The price to plan map is read from the `plans` table** (`loadPriceToPlan`), not from code (proposed: `PLAN_ENTITLEMENTS` in `plans.ts`, which does not exist). A price in no `plans` row sets the org to `starter`; if the subscription is entitled the event also fails, is dead-lettered and raises `stripe_unmapped_price`.
 - **30-day idempotency cleanup window** — generous margin over Stripe's 3-day retry window.
 
 ## Key design decisions
@@ -107,21 +107,21 @@ CREATE TABLE stripe_events (
 |----------|-----------|--------------|
 | Direct table updates with the service-role key (proposed: RPC + direct-update fallback) | No function migration to deploy before the Worker; one write path to test | RPCs `update_org_billing`/`replace_entitlements` (never called; closed to all but `service_role` by `20261209020000`, dropped by `20261210010000`) |
 | Idempotency is non-fatal | Events still process if table missing | Fail the webhook if table missing |
-| Entitlement failure doesn't fail webhook | Billing status is critical; entitlements are repairable | Fail webhook if entitlements fail |
+| No entitlement rows written (proposed: recompute, failure non-fatal) | Limits follow the effective plan on read; nothing to repair | Recompute `entitlements` on each plan change |
 | `trialing` → `active` | Trialing users get full plan access | Limited access during trial |
-| `previous_attributes` for plan-change detection | Avoids unnecessary entitlement rewrites | Always recompute (wastes IO) |
-| `PLAN_ENTITLEMENTS` as code, not DB | Plan definitions deploy atomically with code | Plans in DB (adds runtime complexity) |
+| Write current status and plan on every event (proposed: `previous_attributes` plan-change detection) | A late or replayed event cannot regress the state | Detect plan changes and write only then |
+| Price to plan map in the `plans` table (proposed: `PLAN_ENTITLEMENTS` in code) | One place names each price; an unmapped price is caught and alerted | Plan definitions in code |
 | 30-day cleanup window | Stripe retries max 3 days; safe margin | 3-day cleanup (risky if async jobs lag) |
 
 ## Testing coverage
 
-Unit tests cover: idempotency (duplicate events produce no duplicate writes), plan-change detection (recomputes entitlements only when `previous_attributes.items` present), unknown-plan handling (billing status updates, plan left unchanged, warning logged), missing-org handling (returns 200, not 400), and subscription-deleted downgrade (org reset to free plan + free-tier entitlements).
+Unit tests cover: idempotency (duplicate events produce no duplicate writes), unknown-plan handling, missing-org handling, and subscription-deleted downgrade (org set to `starter`, status `canceled`). That list is the proposal's; the suites as built are `workers/stripe-webhook/src/handlers/*.test.ts` and `src/index.test.ts`, and they have no entitlement or `previous_attributes` cases. An unmapped price no longer leaves the plan unchanged: it sets `starter` (see above).
 
 Integration tests (staging, real Stripe) cover end-to-end upgrade/downgrade/cancellation flows and event-replay idempotency.
 
 ## Observability
 
-Structured logs keyed by event type and `org_id`/`status`/`plan_key`; warnings for missing-org lookups and RPC fallback; errors for entitlement recompute failures (non-fatal to the webhook). Metrics: events processed by type, webhook latency (P50/P95/P99), idempotency cache hits, plan-change events by plan, entitlement-recompute failure count.
+Structured logs keyed by event type and `org_id`/`status`/`plan_key`; warnings for missing-org lookups. The proposal also listed an RPC-fallback warning and entitlement-recompute errors and a failure count; none exists, because there is no RPC call and no recompute. Proposed metrics: events processed by type, webhook latency (P50/P95/P99), idempotency cache hits, plan-change events by plan.
 
 ## Related documentation
 
