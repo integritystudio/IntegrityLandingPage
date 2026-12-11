@@ -45,7 +45,7 @@ dependencies:
 
   # Web Interop (for GTM/Analytics)
   web: ^1.0.0
-  marionette_flutter: ^0.7.0
+  marionette_flutter: ^1.0.0
 
 dev_dependencies:
   flutter_test:
@@ -59,7 +59,7 @@ dev_dependencies:
   # "The setter 'contextFeatures' isn't defined for the type 'AnalysisOptionsImpl'"),
   # and pubspec.lock is not committed, so CI resolves the newest. Drop this cap once a
   # build_runner release builds against 14.5+.
-  analyzer: ">=13.3.0 <14.5.0"
+  analyzer: ^14.7.0
   freezed: ^4.0.0
   json_serializable: ^6.9.0
   shelf: ^1.4.1
