@@ -7,6 +7,15 @@ type ComponentStatus = 'healthy' | 'degraded' | 'unhealthy';
 const PAGERDUTY_EVENTS_URL = 'https://events.pagerduty.com/v2/enqueue';
 const PAGERDUTY_DEDUP_KEY = 'api-gateway-health';
 const DB_CHECK_TIMEOUT_MS = 5_000;
+const DO_CHECK_TIMEOUT_MS = 2_000;
+/**
+ * The one quota object `/health` asks. A fixed name, so the probe reaches the same object
+ * every time and creates it once; it cannot be a real counter, which the gateway names by
+ * org id (a UUID) and the toolkit by `<orgId>:<meter>`. It is never charged, so `/status`
+ * answers `uninitialized` without writing storage.
+ */
+export const HEALTH_QUOTA_OBJECT = '__health__';
+const HEALTH_STATUS_URL = 'http://quota.local/status';
 
 /** The database probe's answer, and whether Supabase refused the service-role key (401 or 403). */
 interface DatabaseCheck {
@@ -18,7 +27,7 @@ const DATABASE_UNREACHABLE: DatabaseCheck = { status: 'unhealthy', refused: fals
 
 interface HealthCheckResult {
   database: ComponentStatus;
-  // DOs are binary: binding is present (healthy) or absent (unhealthy). No degraded state.
+  // Healthy when the quota object answers `/status`; unhealthy when the binding is absent or the object does not answer.
   durableObjects: 'healthy' | 'unhealthy';
   timestamp: string;
 }
@@ -61,7 +70,7 @@ export async function handleHealthCheck(
 
   // A 503 carries `code` beside the component fields; a 200 body is unchanged.
   const body = allHealthy ? result : { ...result, code: GATEWAY_ERROR_CODE.UNHEALTHY };
-  const configured = Boolean(supabaseUrl) && Boolean(serviceRoleKey);
+  const configured = Boolean(supabaseUrl) && Boolean(serviceRoleKey) && quotaDO != null;
   const retry = dependencyDown(result, database, configured) ? dependencyRetryHeaders() : {};
   return new Response(JSON.stringify(body), {
     status,
@@ -71,12 +80,13 @@ export async function handleHealthCheck(
 
 /**
  * Whether the unhealthy answer is a dependency down, which a wait may fix, so it carries `Retry-After`: the
- * database probe failed while the Supabase settings are set and Supabase did not refuse the key, and the quota
- * namespace is bound. An unbound `QUOTA_DO` or an unset `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is a missing
- * setting, and a refused key needs an operator: no wait fixes either.
+ * settings are set and the quota namespace bound (`configured`), Supabase did not refuse the key, and either the
+ * database probe or the quota object's probe failed. An unbound `QUOTA_DO` or an unset `SUPABASE_URL` or
+ * `SUPABASE_SERVICE_ROLE_KEY` is a missing setting, and a refused key needs an operator: no wait fixes either.
  */
 function dependencyDown(result: HealthCheckResult, database: DatabaseCheck, configured: boolean): boolean {
-  return configured && result.durableObjects === 'healthy' && database.status !== 'healthy' && !database.refused;
+  if (!configured || database.refused) return false;
+  return database.status !== 'healthy' || result.durableObjects !== 'healthy';
 }
 
 async function checkDatabase(supabaseUrl: string, serviceRoleKey: string): Promise<DatabaseCheck> {
@@ -95,10 +105,21 @@ async function checkDatabase(supabaseUrl: string, serviceRoleKey: string): Promi
   }
 }
 
-function checkDurableObject(quotaDO: DurableObjectNamespace): 'healthy' | 'unhealthy' {
-  // Verify the namespace binding is configured. Avoid idFromName() which creates a
-  // billable named Durable Object on every health check request.
-  return quotaDO != null ? 'healthy' : 'unhealthy';
+/**
+ * Asks the one health object for `/status` (error-and-limit-handling.md step 9): the binding being
+ * present says nothing about whether an object answers. One Durable Object request per probe, on the
+ * same object every time (`HEALTH_QUOTA_OBJECT`), which only reads its state.
+ */
+async function checkDurableObject(quotaDO: DurableObjectNamespace): Promise<'healthy' | 'unhealthy'> {
+  if (quotaDO == null) return 'unhealthy';
+  try {
+    const response = await quotaDO.get(quotaDO.idFromName(HEALTH_QUOTA_OBJECT)).fetch(HEALTH_STATUS_URL, {
+      signal: AbortSignal.timeout(DO_CHECK_TIMEOUT_MS),
+    });
+    return response.ok ? 'healthy' : 'unhealthy';
+  } catch {
+    return 'unhealthy';
+  }
 }
 
 async function firePagerDutyAlert(pdKey: string, result: HealthCheckResult): Promise<void> {
