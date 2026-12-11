@@ -7,6 +7,10 @@ import { effectivePlan } from '../../../lib/billing';
 import { MS_PER_SECOND } from '../../../lib/constants';
 import { QUOTA_MINUTE_WINDOW_SECONDS } from '../durable-objects/quota';
 import { UNITS_PER_REQUEST, USAGE_METRIC_REQUESTS } from './usage-ledger';
+import { recordQuotaFailOpen } from './quota-fail-open';
+
+/** `error.type` of a failed quota call until the failure is classified. */
+export const QUOTA_ERROR_OTHER = '_OTHER';
 import {
   QuotaCheckResponseSchema,
   QuotaStatusResponseSchema,
@@ -138,7 +142,9 @@ export function buildRateLimitHeader(
 
 /**
  * Middleware helper: fetch org plan from DB, run quota check, return 429 if exceeded.
- * If the quota DO is unavailable, allows the request through (fail-open).
+ * If the quota DO is unavailable, allows the request through (fail-open) and
+ * writes the `ALERT quota_fail_open` record (`quota-fail-open.ts`). The edge
+ * rate limit is the second limit behind it.
  * `chargeMonthly: false` (CR58) counts the request toward the minute window only.
  */
 export async function enforceOrgQuota(
@@ -176,7 +182,8 @@ export async function enforceOrgQuota(
       chargeMonthly,
     });
   } catch {
-    // Fail-open: if DO is unavailable, allow request through with no rate limit headers
+    // Fail-open: if DO is unavailable, allow request through with no rate limit headers, and say so.
+    recordQuotaFailOpen({ orgId, errorType: QUOTA_ERROR_OTHER, rateLimitKvBound: opts.rateLimitKvBound === true });
     return { ok: true, rateLimitHeaders: {} };
   }
 

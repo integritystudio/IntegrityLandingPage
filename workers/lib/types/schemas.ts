@@ -55,6 +55,8 @@ export const OrgQuotaMiddlewareOptionsSchema = z.object({
   doNamespace: z.instanceof(Object), // DurableObjectNamespace is non-serializable
   supabaseUrl: z.string().url(),
   serviceRoleKey: z.string().min(1),
+  /** Whether RATE_LIMIT_KV is bound, written into the fail-open record. */
+  rateLimitKvBound: z.boolean().optional(),
 });
 
 // Quota Durable Object /status endpoint response

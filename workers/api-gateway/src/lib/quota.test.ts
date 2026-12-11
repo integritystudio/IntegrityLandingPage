@@ -9,7 +9,9 @@ import {
   secondsToMonthReset,
   buildRateLimitPolicyHeader,
   buildRateLimitHeader,
+  QUOTA_ERROR_OTHER,
 } from './quota';
+import { _resetQuotaFailOpenLog, MAX_QUOTA_FAIL_OPEN_ORGS, QUOTA_FAIL_OPEN_INTERVAL_MS, recordQuotaFailOpen } from './quota-fail-open';
 import {
   createSupabaseFetchStub,
   okRows,
@@ -68,7 +70,18 @@ const minuteLimited = (remainingMonthly: number) =>
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
+  _resetQuotaFailOpenLog();
 });
+
+/** Every `ALERT quota_fail_open` line, its JSON parsed. */
+function failOpenLines(): () => Record<string, unknown>[] {
+  const spy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  return () => spy.mock.calls.map(([line]) => {
+    const text = String(line);
+    expect(text.startsWith('ALERT quota_fail_open ')).toBe(true);
+    return JSON.parse(text.slice('ALERT quota_fail_open '.length)) as Record<string, unknown>;
+  });
+}
 
 describe('enforceOrgQuota — fail-open (TS04)', () => {
   it('returns ok with empty headers when the quota DO throws (fail-open)', async () => {
@@ -81,6 +94,56 @@ describe('enforceOrgQuota — fail-open (TS04)', () => {
     if (result.ok) {
       expect(result.rateLimitHeaders).toEqual({});
     }
+  });
+
+  it('writes the ALERT quota_fail_open record and still admits the request', async () => {
+    stubOrgFetch();
+    const lines = failOpenLines();
+    const { ns } = fakeQuotaDO(() => new Error('DO unavailable'));
+
+    const result = await enforceOrgQuota(ORG_ID, { ...makeOpts(ns), rateLimitKvBound: true });
+
+    expect(result.ok).toBe(true);
+    expect(lines()).toEqual([{ orgId: ORG_ID, 'error.type': QUOTA_ERROR_OTHER, rateLimitKvBound: true, suppressedSinceLast: 0 }]);
+  });
+
+  it('writes nothing when the DO answers', async () => {
+    stubOrgFetch();
+    const lines = failOpenLines();
+    const { ns } = fakeQuotaDO();
+
+    await enforceOrgQuota(ORG_ID, makeOpts(ns));
+
+    expect(lines()).toEqual([]);
+  });
+});
+
+describe('recordQuotaFailOpen — bounded volume', () => {
+  const record = { orgId: ORG_ID, errorType: QUOTA_ERROR_OTHER, rateLimitKvBound: false };
+
+  it('writes one line per org per interval, then reports how many it suppressed', () => {
+    const lines = failOpenLines();
+
+    recordQuotaFailOpen(record, 0);
+    recordQuotaFailOpen(record, 1);
+    recordQuotaFailOpen(record, QUOTA_FAIL_OPEN_INTERVAL_MS - 1);
+    recordQuotaFailOpen({ ...record, orgId: 'org-other' }, 1);
+    recordQuotaFailOpen(record, QUOTA_FAIL_OPEN_INTERVAL_MS);
+
+    expect(lines().map(line => [line.orgId, line.suppressedSinceLast])).toEqual([
+      [ORG_ID, 0],
+      ['org-other', 0],
+      [ORG_ID, 2],
+    ]);
+  });
+
+  it('shares one slot among orgs past the cap', () => {
+    const lines = failOpenLines();
+
+    for (let org = 0; org < MAX_QUOTA_FAIL_OPEN_ORGS + 5; org++) recordQuotaFailOpen({ ...record, orgId: `org-${org}` }, 0);
+
+    expect(lines()).toHaveLength(MAX_QUOTA_FAIL_OPEN_ORGS + 1);
+    expect(lines().at(-1)?.orgId).toBe('every other org');
   });
 });
 

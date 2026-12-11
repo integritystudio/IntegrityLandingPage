@@ -347,6 +347,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       doNamespace: env.QUOTA_DO,
       supabaseUrl: env.SUPABASE_URL,
       serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      rateLimitKvBound: env.RATE_LIMIT_KV !== undefined,
     };
 
     // CR58: usage and quota reads still take this check, for the per-minute limit and
