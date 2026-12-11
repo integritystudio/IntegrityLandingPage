@@ -863,3 +863,64 @@ describe('verifyJwt — JWKS unknown-kid cooldown', () => {
     expect(fetchCalls).toBeGreaterThan(callsAfterFirst);
   });
 });
+
+// ---------------------------------------------------------------------------
+// Auth review F3: a key set that cannot be refreshed keeps verifying for a bounded
+// grace period past its TTL (JWKS_MAX_STALE_MS, 1 hour), then is dropped.
+// ---------------------------------------------------------------------------
+
+describe('verifyJwt — stale JWKS while refetches fail', () => {
+  const TTL_MS = 10 * 60 * 1000;
+  const MAX_STALE_MS = 60 * 60 * 1000;
+  const FAR_FUTURE_SECONDS = 4_000_000_000;
+  let privateKey: CryptoKey;
+  let jwk: TestJwk;
+  let upstreamUp: boolean;
+
+  beforeAll(async () => {
+    const pair = await generateEs256KeyPair();
+    privateKey = pair.privateKey;
+    jwk = { ...pair.jwk, kid: TEST_KID, alg: 'ES256', use: 'sig' };
+  });
+
+  beforeEach(() => {
+    resetJwksCache();
+    upstreamUp = true;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () =>
+      upstreamUp ? new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }) : new Response('down', { status: 503 }));
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function verifyAfterOutageOf(ms: number): Promise<boolean> {
+    const token = await buildEs256Jwt({ ...futureClaims(), exp: FAR_FUTURE_SECONDS }, privateKey);
+    expect((await verifyJwt(token, { jwksUrl: JWKS_URL })).ok).toBe(true);
+    upstreamUp = false;
+    vi.advanceTimersByTime(ms);
+    return (await verifyJwt(token, { jwksUrl: JWKS_URL })).ok;
+  }
+
+  it('still verifies inside the grace period, and logs that the set is stale', async () => {
+    expect(await verifyAfterOutageOf(TTL_MS + MAX_STALE_MS)).toBe(true);
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('stale key set'), JWKS_URL, expect.anything());
+  });
+
+  it('refuses once the outage outlasts the grace period', async () => {
+    expect(await verifyAfterOutageOf(TTL_MS + MAX_STALE_MS + 1)).toBe(false);
+  });
+
+  it('verifies again as soon as the key set can be fetched', async () => {
+    expect(await verifyAfterOutageOf(TTL_MS + MAX_STALE_MS + 1)).toBe(false);
+    upstreamUp = true;
+    const token = await buildEs256Jwt({ ...futureClaims(), exp: FAR_FUTURE_SECONDS }, privateKey);
+
+    expect((await verifyJwt(token, { jwksUrl: JWKS_URL })).ok).toBe(true);
+  });
+});

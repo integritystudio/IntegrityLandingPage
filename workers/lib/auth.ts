@@ -11,6 +11,12 @@ const AUTH0_JWKS_PATH = '/.well-known/jwks.json';
 /** How long a fetched key set is reused before being refreshed. */
 const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
 /**
+ * How long past its TTL a key set may still verify tokens while refetches fail. Bounded so a
+ * key the issuer has rotated out, for instance after a compromise, stops verifying once the
+ * outage outlasts it: past this the set is dropped and verification fails closed.
+ */
+const JWKS_MAX_STALE_MS = 60 * 60 * 1000;
+/**
  * Minimum gap between refetches triggered by an unrecognised `kid`. Without it,
  * tokens bearing a bogus kid would force one upstream fetch per request.
  */
@@ -130,14 +136,22 @@ async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAl
 
   if (!entry || now - entry.fetchedAt > JWKS_CACHE_TTL_MS) {
     const keys = await fetchJwks(jwksUrl);
-    // Fail closed on fetch failure, but keep any still-usable cached entry
-    // rather than discarding it — a transient upstream blip should not turn
-    // every request into a 401 while the cached key is still valid.
+    // Fail closed on fetch failure, but keep a cached entry for a bounded grace
+    // period (JWKS_MAX_STALE_MS) rather than discarding it — a transient upstream
+    // blip should not turn every request into a 401 while the cached key is still valid.
     if (keys) {
       entry = { keys, fetchedAt: now, lastUnknownKidFetchAt: 0, imported: new Map() };
       jwksCache.set(jwksUrl, entry);
     } else if (!entry) {
       return null;
+    } else {
+      const staleForMs = now - entry.fetchedAt - JWKS_CACHE_TTL_MS;
+      if (staleForMs > JWKS_MAX_STALE_MS) {
+        console.error('[auth] JWKS refetch still failing and the cached set is past its grace period; dropping it', jwksUrl);
+        jwksCache.delete(jwksUrl);
+        return null;
+      }
+      console.warn('[auth] JWKS refetch failed; verifying against a stale key set', jwksUrl, { staleForMs });
     }
   }
 
