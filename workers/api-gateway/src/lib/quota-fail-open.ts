@@ -19,8 +19,16 @@ const SHARED_SLOT = 'every other org';
 type Slot = { sentAt: number; suppressed: number };
 const slots = new Map<string, Slot>();
 
+/**
+ * Why the request went through uncounted: the quota object could not answer
+ * (`quota_unavailable`), or the org's plan could not be read, so no reservation
+ * was sent at all (`plan_unreadable`, step 5).
+ */
+export type QuotaFailOpenReason = 'quota_unavailable' | 'plan_unreadable';
+
 export type QuotaFailOpen = {
   orgId: string;
+  reason: QuotaFailOpenReason;
   /** How the call failed, from a bounded set. */
   errorType: string;
   /**
@@ -49,6 +57,7 @@ export function recordQuotaFailOpen(record: QuotaFailOpen, now: number = Date.no
   slots.set(key, { sentAt: now, suppressed: 0 });
   console.warn(`ALERT quota_fail_open ${JSON.stringify({
     orgId: key === SHARED_SLOT ? SHARED_SLOT : record.orgId,
+    reason: record.reason,
     'error.type': record.errorType,
     rateLimitKvBound: record.rateLimitKvBound,
     suppressedSinceLast: slot?.suppressed ?? 0,

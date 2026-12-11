@@ -214,10 +214,16 @@ export async function enforceOrgQuota(
     return result;
   });
 
-  const org =
-    orgResult.ok && orgResult.data.length > 0
-      ? orgResult.data[0]
-      : null;
+  // Step 5: a plan that cannot be read is not the unpaid plan. Counting under it
+  // would switch an org the object holds at quota_version 0 to starter limits and
+  // answer a paying org 429 during a Supabase outage. Send no reservation, admit
+  // the request, and say so; the edge rate limit still bounds the rate.
+  if (!orgResult.ok) {
+    recordQuotaFailOpen({ orgId, reason: 'plan_unreadable', errorType: supabaseErrorType(orgResult.error), rateLimitKvBound: opts.rateLimitKvBound === true });
+    return { ok: true, rateLimitHeaders: {} };
+  }
+  // An org with no row keeps the unpaid plan.
+  const org = orgResult.data.length > 0 ? orgResult.data[0] : null;
 
   // CR37: a stored paid plan counts only while billing is in good standing.
   const planKey = effectivePlan(org?.current_plan, org?.billing_status);
@@ -244,7 +250,7 @@ export async function enforceOrgQuota(
     });
   } catch (error) {
     // Fail-open: if DO is unavailable, allow request through with no rate limit headers, and say so.
-    recordQuotaFailOpen({ orgId, errorType: classifyQuotaError(error), rateLimitKvBound: opts.rateLimitKvBound === true });
+    recordQuotaFailOpen({ orgId, reason: 'quota_unavailable', errorType: classifyQuotaError(error), rateLimitKvBound: opts.rateLimitKvBound === true });
     return { ok: true, rateLimitHeaders: {} };
   }
 

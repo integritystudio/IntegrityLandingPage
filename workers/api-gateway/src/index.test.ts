@@ -839,6 +839,8 @@ describe('TS23: all registered routes are dispatched (not 404)', () => {
       'GET organization_memberships': okRows([
         { user_id: 'user-dispatch', organization_id: ORG, role: 'owner', status: 'active' },
       ]),
+      // The plan read the quota check makes; an org with no row is counted on the unpaid plan.
+      'GET organizations': okRows([]),
     });
     vi.stubGlobal('fetch', jwt.wrap(stub.fetch as typeof fetch));
     vi.spyOn(console, 'error').mockImplementation(() => {});

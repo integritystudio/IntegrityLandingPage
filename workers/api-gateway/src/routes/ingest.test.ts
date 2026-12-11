@@ -64,8 +64,10 @@ const writeRoutes = (): Record<string, RouteResponder> => ({
 /** Installs the stub as global fetch and returns it for assertions. */
 function stubSupabase(routes: Record<string, RouteResponder>): SupabaseFetchStub {
   // Every authenticated route now translates the JWT sub to users.id, so stub that
-  // lookup by default; a test overrides it to exercise the resolution failures.
-  const stub = createSupabaseFetchStub({ 'GET users': okRows([{ id: USER_ID }]), ...routes });
+  // lookup by default; a test overrides it to exercise the resolution failures. The
+  // quota check's plan read is stubbed as an org with no row, counted on the unpaid
+  // plan: a plan that cannot be read sends no reservation at all (step 5).
+  const stub = createSupabaseFetchStub({ 'GET users': okRows([{ id: USER_ID }]), 'GET organizations': okRows([]), ...routes });
   vi.stubGlobal('fetch', jwt.wrap(stub.fetch));
   return stub;
 }

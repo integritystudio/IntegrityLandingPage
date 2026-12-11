@@ -109,7 +109,7 @@ describe('enforceOrgQuota — fail-open (TS04)', () => {
     const result = await enforceOrgQuota(ORG_ID, { ...makeOpts(ns), rateLimitKvBound: true });
 
     expect(result.ok).toBe(true);
-    expect(lines()).toEqual([{ orgId: ORG_ID, 'error.type': QUOTA_ERROR_TYPE.OTHER, rateLimitKvBound: true, suppressedSinceLast: 0 }]);
+    expect(lines()).toEqual([{ orgId: ORG_ID, reason: 'quota_unavailable', 'error.type': QUOTA_ERROR_TYPE.OTHER, rateLimitKvBound: true, suppressedSinceLast: 0 }]);
   });
 
   it('writes nothing when the DO answers', async () => {
@@ -198,15 +198,15 @@ describe('enforceOrgQuota — dependency spans (step 3)', () => {
     ]);
   });
 
-  it('marks a plan lookup Supabase failed with its status', async () => {
+  it('marks a plan lookup Supabase failed with its status, and makes no quota call after it', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response('down', { status: 503 })));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const tracer = recordingTracer();
     const { ns } = fakeQuotaDO();
 
     await enforceOrgQuota(ORG_ID, makeOpts(ns), { tracer });
 
-    expect(tracer.spans[0]).toEqual({ name: QUOTA_SPAN.PLAN_LOOKUP, attributes: { 'error.type': '503' }, status: 'error' });
-    expect(tracer.spans[1]).toEqual({ name: QUOTA_SPAN.RESERVE, attributes: {} });
+    expect(tracer.spans).toEqual([{ name: QUOTA_SPAN.PLAN_LOOKUP, attributes: { 'error.type': '503' }, status: 'error' }]);
   });
 
   it.each([
@@ -225,7 +225,7 @@ describe('enforceOrgQuota — dependency spans (step 3)', () => {
 });
 
 describe('recordQuotaFailOpen — bounded volume', () => {
-  const record = { orgId: ORG_ID, errorType: QUOTA_ERROR_TYPE.OTHER, rateLimitKvBound: false };
+  const record = { orgId: ORG_ID, reason: 'quota_unavailable' as const, errorType: QUOTA_ERROR_TYPE.OTHER, rateLimitKvBound: false };
 
   it('writes one line per org per interval, then reports how many it suppressed', () => {
     const lines = failOpenLines();
@@ -279,6 +279,34 @@ describe('enforceOrgQuota — 429 mapping (TS04)', () => {
       expect(result.response.headers.get('X-RateLimit-Remaining-Minute')).toBe('0');
       expect(result.response.headers.get('X-RateLimit-Remaining-Monthly')).toBe('50');
     }
+  });
+});
+
+describe('enforceOrgQuota — a plan that cannot be read (step 5)', () => {
+  it.each([
+    ['a 503 from Supabase', (): Promise<Response> => Promise.resolve(new Response('down', { status: 503 })), '503'],
+    ['a network failure', (): Promise<Response> => Promise.reject(new TypeError('fetch failed')), '_OTHER'],
+  ])('admits the request uncounted on %s, sends no reservation, and writes the record', async (_label, reply, errorType) => {
+    vi.stubGlobal('fetch', reply);
+    const lines = failOpenLines();
+    const { ns, bodies } = fakeQuotaDO();
+
+    const result = await enforceOrgQuota(ORG_ID, { ...makeOpts(ns), rateLimitKvBound: true });
+
+    expect(result).toEqual({ ok: true, rateLimitHeaders: {} });
+    expect(bodies).toEqual([]);
+    expect(lines()).toEqual([{ orgId: ORG_ID, reason: 'plan_unreadable', 'error.type': errorType, rateLimitKvBound: true, suppressedSinceLast: 0 }]);
+  });
+
+  it('still counts an org with no row on the unpaid plan', async () => {
+    vi.stubGlobal('fetch', createSupabaseFetchStub({ 'GET organizations': okRows([]) }).fetch);
+    const lines = failOpenLines();
+    const { ns, bodies } = fakeQuotaDO();
+
+    await enforceOrgQuota(ORG_ID, makeOpts(ns));
+
+    expect(bodies.map(b => [b.planKey, b.quotaVersion])).toEqual([['starter', 0]]);
+    expect(lines()).toEqual([]);
   });
 });
 

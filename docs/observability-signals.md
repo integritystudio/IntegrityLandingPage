@@ -248,7 +248,7 @@ email. `stripe-webhook` writes most of them; `api-gateway` writes one
 | `stripe_dispute_opened` | A charge is disputed; respond in Stripe before the deadline (S6) |
 | `stripe_dispute_lost` | A dispute was lost; the subscription is still billed and the org keeps its plan until someone cancels it in Stripe (S6) |
 | `stripe_customer_deleted` | A Stripe customer linked to an org was deleted; clear the org's `stripe_customer_id` (S6) |
-| `quota_fail_open` | `api-gateway`: the quota Durable Object could not answer, so `enforceOrgQuota` admitted the request uncounted; the edge rate limit still ran. One line per org per 5 minutes per isolate, with `suppressedSinceLast`; `rateLimitKvBound` says whether that edge limit is shared across isolates. Logged at `console.warn`, since the request was served (`workers/api-gateway/src/lib/quota-fail-open.ts`) |
+| `quota_fail_open` | `api-gateway`: `enforceOrgQuota` admitted the request uncounted, either because the quota Durable Object could not answer (`reason: quota_unavailable`) or because the org's plan could not be read from Supabase, so no reservation was sent (`reason: plan_unreadable`); the edge rate limit still ran. One line per org per 5 minutes per isolate, with `suppressedSinceLast`; `rateLimitKvBound` says whether that edge limit is shared across isolates. Logged at `console.warn`, since the request was served (`workers/api-gateway/src/lib/quota-fail-open.ts`) |
 
 It reads Workers Logs, which [can miss events](#data-sources-and-where-they-disagree).
 An empty result is not proof that nothing was logged. Where a fault has a durable
