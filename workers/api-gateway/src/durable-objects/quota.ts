@@ -62,6 +62,18 @@ interface OrganizationQuota {
   monthlyUsed: number; // units used this month (delta before flush)
   lastMonthlyResetAt: number; // timestamp of last monthly counter reset
   seenRequestIds: Record<string, number>; // requestId → timestamp for idempotency (5-min TTL)
+  /**
+   * requestId → what that reservation counted, kept as long as its seenRequestIds entry, so
+   * `/release` gives back exactly what was taken and nothing a caller names. Absent from state
+   * stored before it existed; such a reservation cannot be released.
+   */
+  reservations?: Record<string, { units: number; monthly: boolean }>;
+}
+
+/** POST /release: give back a reservation whose call failed. */
+interface QuotaReleaseRequest {
+  orgId: string;
+  requestId: string;
 }
 
 const DEFAULT_QUOTAS: Record<string, { requestsPerMinute: number; monthlyLimit: number | null }> = {
@@ -121,6 +133,10 @@ export class QuotaDurableObject implements DurableObject {
 
     if (url.pathname === '/status' && request.method === 'GET') {
       return this.handleStatus();
+    }
+
+    if (url.pathname === '/release' && request.method === 'POST') {
+      return this.handleRelease(request);
     }
 
     return new Response('Not found', { status: 404 });
@@ -196,9 +212,11 @@ export class QuotaDurableObject implements DurableObject {
 
       // Purge requestIds older than the TTL and check idempotency
       const requestIdCutoff = now - REQUEST_ID_TTL_MS;
+      const reservations = (this.quota.reservations ??= {});
       for (const id of Object.keys(this.quota.seenRequestIds)) {
         if (this.quota.seenRequestIds[id] < requestIdCutoff) {
           delete this.quota.seenRequestIds[id];
+          delete reservations[id];
         }
       }
       if (this.quota.seenRequestIds[requestId] !== undefined) {
@@ -264,21 +282,9 @@ export class QuotaDurableObject implements DurableObject {
       this.quota.minuteUsed += units;
       if (chargesMonthly) this.quota.monthlyUsed += units;
       this.quota.seenRequestIds[requestId] = now;
+      reservations[requestId] = { units, monthly: chargesMonthly };
 
-      // Periodically persist to storage (eager path: at least every 10 s under load).
-      if (now - this.lastSavedAt > PERSIST_INTERVAL_MS) {
-        await this.state.storage.put('quota', this.quota);
-        this.lastSavedAt = now;
-        this.alarmArmed = false; // persisted in-band; cancel pending alarm intent
-      }
-
-      // Arm a flush alarm so counts are persisted even during sparse traffic.
-      // The alarm fires ≤10 s after the last write, ensuring eviction doesn't
-      // lose quota state regardless of request rate.
-      if (!this.alarmArmed) {
-        await this.state.storage.setAlarm(now + PERSIST_INTERVAL_MS);
-        this.alarmArmed = true;
-      }
+      await this.persistSoon(now);
 
       const response: QuotaCheckResponse = {
         allowed: true,
@@ -302,6 +308,62 @@ export class QuotaDurableObject implements DurableObject {
         { status: 400, headers: { 'Content-Type': 'application/json' } },
       );
     }
+  }
+
+  /**
+   * Persist counts in-band at least every PERSIST_INTERVAL_MS under load, and arm a flush
+   * alarm so they are persisted within that interval even when traffic is sparse, so
+   * eviction never loses quota state.
+   */
+  private async persistSoon(now: number): Promise<void> {
+    if (!this.quota) return;
+    if (now - this.lastSavedAt > PERSIST_INTERVAL_MS) {
+      await this.state.storage.put('quota', this.quota);
+      this.lastSavedAt = now;
+      this.alarmArmed = false; // persisted in-band; cancel pending alarm intent
+    }
+    if (!this.alarmArmed) {
+      await this.state.storage.setAlarm(now + PERSIST_INTERVAL_MS);
+      this.alarmArmed = true;
+    }
+  }
+
+  /**
+   * POST /release: gives back what a reservation counted when the call it was taken for
+   * failed (observability-toolkit docs/reliability/error-and-limit-handling.md § 3: a refused
+   * or failed request is not charged). Gives back only what that reservation took, from its
+   * own record, and only from the windows it was counted in that are still current: the
+   * minute count if the reservation is in the current minute window, the monthly count if it
+   * is in the current UTC month. The record and the requestId are dropped, so a second
+   * release gives back nothing and a retry under the same requestId is counted afresh.
+   * Always 200 for a well-formed request; `released` says whether anything was given back.
+   */
+  private async handleRelease(request: Request): Promise<Response> {
+    await this.initialize();
+    let body: QuotaReleaseRequest;
+    try {
+      body = (await request.json()) as QuotaReleaseRequest;
+    } catch {
+      return Response.json({ error: 'Malformed JSON' }, { status: 400 });
+    }
+    if (!body?.orgId || !body.requestId) return Response.json({ error: 'Missing required fields' }, { status: 400 });
+
+    const reservation = this.quota?.orgId === body.orgId ? this.quota.reservations?.[body.requestId] : undefined;
+    const reservedAt = this.quota?.seenRequestIds[body.requestId];
+    if (!this.quota || !reservation || reservedAt === undefined) return Response.json({ released: false });
+
+    const now = Date.now();
+    this.rollMonthIfNeeded(now);
+    const minuteReleased = reservedAt >= this.quota.minuteUsedAt && now - this.quota.minuteUsedAt < QUOTA_MINUTE_WINDOW_MS;
+    if (minuteReleased) this.quota.minuteUsed = Math.max(0, this.quota.minuteUsed - reservation.units);
+    const sameMonth = new Date(reservedAt).toISOString().slice(0, 7) === new Date(now).toISOString().slice(0, 7);
+    const monthlyReleased = reservation.monthly && sameMonth;
+    if (monthlyReleased) this.quota.monthlyUsed = Math.max(0, this.quota.monthlyUsed - reservation.units);
+    delete this.quota.reservations?.[body.requestId];
+    delete this.quota.seenRequestIds[body.requestId];
+
+    await this.persistSoon(now);
+    return Response.json({ released: true, units: reservation.units, minute: minuteReleased, monthly: monthlyReleased });
   }
 
   /**

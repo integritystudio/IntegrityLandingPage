@@ -70,6 +70,14 @@ function checkReq(overrides: Partial<{
   });
 }
 
+function releaseReq(requestId: string, orgId = 'org-1'): Request {
+  return new Request(`${BASE}/release`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ orgId, requestId }),
+  });
+}
+
 function flushReq(): Request {
   return new Request(`${BASE}/flush-usage`, { method: 'POST' });
 }
@@ -666,5 +674,93 @@ describe('QuotaDurableObject', () => {
       await do_.fetch(checkReq({ requestId: 'req-2' }));
       expect(storage.scheduledAlarmAt).toBe(firstAlarm);
     });
+  });
+});
+
+// observability-toolkit docs/reliability/error-and-limit-handling.md § 3: a call that failed is not charged.
+describe('QuotaDurableObject — release', () => {
+  const TEN = 10;
+
+  it('gives back the minute and monthly units a reservation counted', async () => {
+    const { do_ } = makeDO();
+    const requestId = crypto.randomUUID();
+    await do_.fetch(checkReq({ requestId, units: TEN }));
+
+    const res = await do_.fetch(releaseReq(requestId));
+
+    expect(await res.json()).toEqual({ released: true, units: TEN, minute: true, monthly: true });
+    expect(await statusOf(do_)).toMatchObject({ minuteUsed: 0, monthlyUsed: 0 });
+  });
+
+  it('gives back only what that reservation took, leaving the others counted', async () => {
+    const { do_ } = makeDO();
+    const kept = crypto.randomUUID();
+    const failed = crypto.randomUUID();
+    await do_.fetch(checkReq({ requestId: kept, units: 3 }));
+    await do_.fetch(checkReq({ requestId: failed, units: TEN }));
+
+    await do_.fetch(releaseReq(failed));
+
+    expect(await statusOf(do_)).toMatchObject({ minuteUsed: 3, monthlyUsed: 3 });
+  });
+
+  it('gives back nothing a second time, and counts a retry under the same requestId afresh', async () => {
+    const { do_ } = makeDO();
+    const requestId = crypto.randomUUID();
+    await do_.fetch(checkReq({ requestId, units: TEN }));
+    await do_.fetch(releaseReq(requestId));
+
+    const again = await (await do_.fetch(releaseReq(requestId))).json();
+    await do_.fetch(checkReq({ requestId, units: TEN }));
+
+    expect(again).toEqual({ released: false });
+    expect(await statusOf(do_)).toMatchObject({ minuteUsed: TEN, monthlyUsed: TEN });
+  });
+
+  it('gives back nothing for an unknown requestId or another org', async () => {
+    const { do_ } = makeDO();
+    const requestId = crypto.randomUUID();
+    await do_.fetch(checkReq({ requestId, units: TEN }));
+
+    const unknown = await (await do_.fetch(releaseReq(crypto.randomUUID()))).json();
+    const otherOrg = await (await do_.fetch(releaseReq(requestId, 'org-2'))).json();
+
+    expect([unknown, otherOrg]).toEqual([{ released: false }, { released: false }]);
+    expect(await statusOf(do_)).toMatchObject({ minuteUsed: TEN, monthlyUsed: TEN });
+  });
+
+  it('leaves a later minute window alone, giving back only the month', async () => {
+    const { do_ } = makeDO();
+    const requestId = crypto.randomUUID();
+    await do_.fetch(checkReq({ requestId, units: TEN }));
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61_000);
+    try {
+      await do_.fetch(checkReq({ units: 1 })); // opens a new minute window
+      const res = await (await do_.fetch(releaseReq(requestId))).json();
+
+      expect(res).toEqual({ released: true, units: TEN, minute: false, monthly: true });
+      expect(await statusOf(do_)).toMatchObject({ minuteUsed: 1, monthlyUsed: 1 });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('does not touch the month for a reservation that did not count toward it', async () => {
+    const { do_ } = makeDO();
+    const requestId = crypto.randomUUID();
+    await do_.fetch(checkReq({ requestId, units: TEN, chargeMonthly: false }));
+
+    const res = await (await do_.fetch(releaseReq(requestId))).json();
+
+    expect(res).toEqual({ released: true, units: TEN, minute: true, monthly: false });
+    expect(await statusOf(do_)).toMatchObject({ minuteUsed: 0, monthlyUsed: 0 });
+  });
+
+  it('answers 400 to a request without its fields', async () => {
+    const { do_ } = makeDO();
+
+    const res = await do_.fetch(new Request(`${BASE}/release`, { method: 'POST', body: JSON.stringify({ orgId: 'org-1' }) }));
+
+    expect(res.status).toBe(400);
   });
 });

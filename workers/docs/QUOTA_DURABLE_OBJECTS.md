@@ -10,7 +10,7 @@ Quota management via Cloudflare Durable Objects provides **globally unique, stat
 - Tracking current-minute counters (for burst limits)
 - Tracking the monthly counter in DO storage (reset on calendar-month rollover)
 - Rejecting over-limit requests
-- Exposing `checkAndReserve()` and `/status`
+- Exposing `checkAndReserve()`, `/release` and `/status`
 
 There is no flush route. A `POST /flush-usage` that zeroed the monthly counter, wrote nothing to Supabase and had no caller was deleted with its `flushUsage()` client (BACKLOG.md CR45). The durable usage record is written elsewhere — see [Integration Points](#integration-points).
 
@@ -110,6 +110,29 @@ interface QuotaCheckResponse {
   remainingMonthly?: number | null;
 }
 ```
+
+### release
+
+Gives back what a reservation counted when the call it was taken for failed, so a failed call
+is not charged (observability-toolkit `docs/reliability/error-and-limit-handling.md` § 3).
+Written 2026-12-11, not deployed; obtool-judge calls it through `releaseOrgQuota` in the
+toolkit's `services/shared/org-quota.ts`.
+
+**Request:** POST `/release`, body `{ "orgId": "…", "requestId": "…" }`, the requestId the
+reservation was made under.
+
+**Response (200):** `{ "released": true, "units": 10, "minute": true, "monthly": true }`, or
+`{ "released": false }` for an unknown requestId, another org, or one already released. A
+missing field or malformed JSON is 400.
+
+- Only what that reservation took is given back, from the object's own record of it
+  (`reservations`, kept as long as the requestId's idempotency entry, 5 minutes); the caller
+  names no units.
+- The minute count is given back only while the reservation's minute window is current, the
+  monthly count only within the same UTC month and only if the reservation counted toward it.
+- The record and the requestId are dropped, so a second release gives back nothing and a retry
+  under the same requestId is counted afresh.
+- A reservation stored before `reservations` existed cannot be released.
 
 ### status
 
