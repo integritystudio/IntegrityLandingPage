@@ -265,7 +265,14 @@ These issues require **server-side HTTP response header configuration** and cann
 
 **Done when:** steps 4 to 6 are seen and recorded here with the date and the deployed version id, and the toolkit guide's step 1 and step 3 status lines say so.
 
-**Status:** Open. Nothing in steps 1 to 3 is deployed to dev or production.
+**Status:** ✅ Done 2026-12-11, 10:51–10:56 UTC, from `f42496a`.
+- Step 1: `api-gateway-dev` was already on `b1cafc0` (version `93ddb737`); the gateway's commits since touch nothing it runs.
+- Step 2: deployed without the `[env.dev]` `QUOTA_DO` binding as version `f5941edb`.
+- Step 3: `GET /v1/orgs/1b47a1f4-…/usage/summary` with the dev e2e user's token answered 200 with no `RateLimit` headers.
+- Step 4: Workers Logs held `ALERT quota_fail_open {"orgId":"1b47a1f4-…","reason":"quota_unavailable","error.type":"_OTHER","rateLimitKvBound":true,"suppressedSinceLast":0}` at level `warn`. **A second request 6 s later wrote a second line**: the throttle is per isolate and the two requests reached different isolates. Ten requests in a row then wrote one line between them, so suppression works within an isolate. Expect one line per org per isolate per 5 minutes, not one per org.
+- Step 5: `npm run check:worker-signals` (Doppler `prd`) listed `api-gateway-dev (not deployed from this repo): 3 ALERT line(s) - quota_fail_open x3` under `NOTE` and exited 0. The `warn` level is found, so neither fallback in the paragraph above was needed.
+- Step 6: the trace of the first request (ray `a683f1b24ff44768`) shows the request span `unset`, `supabase.organizations_plan` `unset`, and `quota_do.check_and_reserve` with status `error` and the attribute `error.type = _OTHER`.
+- Step 7: redeployed from the checked-in config as version `6c4a2168`; a request again carries `RateLimit`, `RateLimit-Policy` and `X-RateLimit-*` headers, and `/health` reports `durableObjects: healthy`.
 
 ---
 
