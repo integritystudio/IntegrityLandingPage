@@ -145,7 +145,7 @@ Status for every open item — or one waiting on a deploy — lives only in [doc
 - Test helpers meaning "omit this header" take `null` as the sentinel — `f(undefined)` uses the default.
 - Keep the toolkit's `receiver-security.e2e.ts` `assertSignatureAccepted` positive control; without it a 401 passes while testing nothing.
 - Keep `SHARED_SECRET` in the test fixtures with a value different from the active key, so "unreachable" is proven with the credential present — do not tidy it out.
-- dev and prd sign with different key ids (`dev1`, `v2`). Never copy prd's `SIGNING_KEYS`, `ACTIVE_KEY_ID` or `KEY_ROTATION_DATES` into dev: the rotation-date copy would track a key dev does not have and exempt the one it does from the age alert.
+- dev and prd sign with different key ids (`dev1`, `v3`). Never copy prd's `SIGNING_KEYS`, `ACTIVE_KEY_ID` or `KEY_ROTATION_DATES` into dev: the rotation-date copy would track a key dev does not have and exempt the one it does from the age alert.
 
 **Environment isolation (CR11, CR02)**
 - Re-run `npm run check:env-isolation` rather than trusting any doc that says it passes. Only its full-config sweep catches a credential stored under a name the named list does not mention.

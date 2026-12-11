@@ -83,7 +83,7 @@ flutter build web \
 | Receiver Worker (observability-toolkit) | `api-provisioning-receiver-dev` | `api-provisioning-receiver` |
 | Supabase project | `tumhmtshahktumhqqamk` | `cfrbahzzklwrnmbtqojl` |
 | Auth0 tenant | `dev-njjmghdzm23uy0p7` | `dev-68gg87ow4mg4kzyo` (custom domain `auth.integritystudio.ai`) |
-| Signing key id | `dev1` | `v2` |
+| Signing key id | `dev1` | `v3` |
 | Deploy (this repo) | `npm run deploy` | `npm run deploy:prd` |
 
 **`npm run deploy` means opposite things in the two repos.** Here it deploys **dev** (`doppler run --config dev -- wrangler deploy --env dev`); in observability-toolkit `npm run deploy` is a bare `wrangler deploy`, which is **production**, and `deploy:dev` is dev. Read the script before running it.
@@ -113,9 +113,10 @@ The dev sender's `RECEIVER` binding names the dev receiver, so a dev `SIGNING_KE
 ### Production
 ```
 Cloudflare Secrets (via Doppler integrity-studio/prd):
-├── sender-worker (this repo):                                 SIGNING_KEYS + ACTIVE_KEY_ID (v2)
-└── api-provisioning-receiver (observability-toolkit repo):    SIGNING_KEYS (MUST contain the same id → secret),
-                                                              KEY_ROTATION_DATES ({"v2":<ISO>})
+├── sender-worker (this repo):                                 SIGNING_KEYS + ACTIVE_KEY_ID (v3)
+└── api-provisioning-receiver (observability-toolkit repo):    SIGNING_KEYS (MUST contain the same id → secret)
+
+# KEY_ROTATION_DATES is unset on the prd and dev receivers and in both Doppler configs since 2026-12-11: the 90-day alert is inert.
 
 # SHARED_SECRET is bound to NEITHER worker and exists in NO Doppler config (CR29 step 3).
 
@@ -136,7 +137,7 @@ sender-worker/wrangler.toml:
 |---|---|---|
 | `SIGNING_KEYS` + `ACTIVE_KEY_ID` (HMAC signing) | ✅ canonical | `wrangler secret put` at deploy time; `ACTIVE_KEY_ID` on the sender only |
 | ~~`SHARED_SECRET`~~ (retired, CR29) | ❌ deleted (`prd` 2026-08-03, `dev` 2026-09-24) | bound to neither Worker — do not re-provision |
-| `KEY_ROTATION_DATES` (rotation alerting) | ✅ canonical | `wrangler secret put` on `api-provisioning-receiver` |
+| `KEY_ROTATION_DATES` (rotation alerting) | ❌ deleted (`prd` and `dev` 2026-12-11) | bound to neither receiver; the 90-day alert is inert until it is set again |
 | Auth0 credentials | ✅ canonical | `wrangler secret put` |
 | Supabase credentials | ✅ canonical | `wrangler secret put` |
 | `STRIPE_WEBHOOK_SECRET` | ✅ canonical (only copy) | `wrangler secret put` on `stripe-webhook` |
@@ -168,7 +169,7 @@ Never use `doppler run` for verification — it can serve a stale value from `~/
 
 ### Rotation Procedure
 
-**Current production state: multi-key since 2026-07-30, and `SIGNING_KEYS` is the only credential.** `sender-worker` binds `SIGNING_KEYS` + `ACTIVE_KEY_ID` (key id `v2`) and `api-provisioning-receiver` binds a matching `SIGNING_KEYS`; `resolveOutboundSigningKey` (`workers/sender-worker/src/utils.ts`) signs with the active key and always sends `x-key-id`. Verified by a live signed round-trip, not from the binding list.
+**Current production state: multi-key since 2026-07-30, and `SIGNING_KEYS` is the only credential.** `sender-worker` binds `SIGNING_KEYS` + `ACTIVE_KEY_ID` (key id `v3`, rotated from `v2` on 2026-12-11 by Procedure A) and `api-provisioning-receiver` binds a matching `SIGNING_KEYS`; `v2` is removed from both Workers and from Doppler `prd`, and a request signed with it gets 401; `resolveOutboundSigningKey` (`workers/sender-worker/src/utils.ts`) signs with the active key and always sends `x-key-id`. Verified by a live signed round-trip, not from the binding list.
 
 > ✅ **`SHARED_SECRET` is retired** ([CR29](changelog/1.3/CHANGELOG.md#cr29), closed 2026-08-03). Until then the receiver resolved an **absent** `x-key-id` to `SHARED_SECRET`, a second valid credential with no id, so removing an entry from `SIGNING_KEYS` could not revoke it. Step 2 (deployed 2026-08-03) made a keyless `/inbox` request a `401` (`miss: "missing_key_id"`), and step 3 unbound the secret from both Workers. Dropping an id from `SIGNING_KEYS` now really revokes it.
 >
@@ -214,7 +215,7 @@ Use this for scheduled rotation. **Deploy the receiver first**; the sequence is 
 
    Exits non-zero on every failure mode, so it is safe to chain with `&&` before a deploy. `resolves=false` means **`/send` will return `500 SIGNING_KEY_UNRESOLVED` and forward nothing** — fix before deploying. (Before CR29 step 1 the same state silently signed with `SHARED_SECRET` and omitted `x-key-id`, which is why this pre-flight exists: nothing downstream complained.)
 5. Verify, then remove the old id from both `SIGNING_KEYS` — receiver last this time, so no in-flight request loses its key.
-6. Update `KEY_ROTATION_DATES` (see below).
+6. If `KEY_ROTATION_DATES` is set, update it (see below). It is unset today.
 
 #### Procedure B — removed
 
@@ -222,11 +223,13 @@ The `SHARED_SECRET` rotation procedure that stood here was removed 2026-10-06. T
 
 #### `KEY_ROTATION_DATES` (receiver only)
 
-The receiver's scheduled cron alerts via Sentry when any tracked key exceeds 90 days; a stale date keeps re-alerting. The sender does not read this — it appears in `workers/sender-worker/wrangler.toml:137` only as a comment.
+**Unset today:** deleted from the prd and dev receivers and both Doppler configs on 2026-12-11, so nothing records the age of `v3` and the 90-day alert cannot fire. The rest of this section applies if it is set again.
+
+The receiver's scheduled cron alerts via Sentry when any tracked key exceeds 90 days; a stale date keeps re-alerting. The sender does not read this — it appears in `workers/sender-worker/wrangler.toml` only as a comment.
 
 ```bash
 NEW_DATE=$(date -u +"%Y-%m-%dT%H:%M:%S.000Z")
-doppler secrets set "KEY_ROTATION_DATES={\"v2\":\"$NEW_DATE\"}" \
+doppler secrets set "KEY_ROTATION_DATES={\"v3\":\"$NEW_DATE\"}" \
   --project integrity-studio --config prd
 # Read the value back with `secrets get --plain`, NOT `doppler run` — see the rule above.
 KRD=$(doppler secrets get KEY_ROTATION_DATES --project integrity-studio --config prd --plain | tr -d '\n')
@@ -239,7 +242,7 @@ The `"SHARED_SECRET"` entry was dropped from both configs with CR29 step 3 (`prd
 
 > ⚠️ **The previous version of this step used `doppler run … -- sh -c 'echo "$KEY_ROTATION_DATES" | wrangler secret put …'`, which contradicts the rule four paragraphs above** — `doppler run` can inject a stale value from `~/.doppler/fallback/`, so the value written to the Worker need not be the value just set. Replaced with `secrets get --plain` piped through `printf`. (The `echo` was harmless *here* — `JSON.parse` tolerates a trailing newline — but it is the wrong habit for any secret that is not JSON.)
 
-> ⚠️ **Doppler holds `{v2}`; whether the bound copy matches is still unverified.** **The variable itself is bound** on `api-provisioning-receiver` (confirmed 2026-07-31 by reading the version's binding names — see the CLAUDE.md deployment-history note for the method), so the cron can read it and the alert is not simply dead. What cannot be read from here is the *contents*: secret values are write-only, so a missing `v2` entry is indistinguishable from a present one without receiver-side code or a log line. Check there rather than assuming — a missing entry exempts the **active** key from the 90-day alert, which is the failure mode that looks most like success.
+> ⚠️ **When it is set, write it from Doppler and check the contents, not the binding name.** Secret values are write-only, so a missing entry for the active id is indistinguishable from a present one without receiver-side code or a log line — and a missing entry exempts the **active** key from the 90-day alert, which is the failure mode that looks most like success.
 
 > ⚠️ **A green Sentry state means "a date was updated", not "old keys are dead".** The alert measures the age of a string in this JSON blob, so refreshing a date silences it whether or not the superseded credential was retired. Only Procedure A step 5 — removing the id from `SIGNING_KEYS` on both sides — revokes anything.
 

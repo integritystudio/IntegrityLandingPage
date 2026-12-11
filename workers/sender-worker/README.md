@@ -67,8 +67,8 @@ There is no receiver URL variable — `/send` calls `env.RECEIVER.fetch(...)`. `
 Set per Worker with `wrangler secret put` (add `--env dev` for `sender-worker-dev`). The full list, with the history that explains each entry, is the comment block at the bottom of `wrangler.toml`.
 
 ```bash
-wrangler secret put SIGNING_KEYS    # {"v2":"<secret>"} — must match the receiver's map exactly
-wrangler secret put ACTIVE_KEY_ID   # which entry to sign with, e.g. v2
+wrangler secret put SIGNING_KEYS    # {"v3":"<secret>"} — must match the receiver's map exactly
+wrangler secret put ACTIVE_KEY_ID   # which entry to sign with: v3 in prd
 ```
 
 Both are required. `ACTIVE_KEY_ID` is sent as `x-key-id` and the receiver rejects a request
@@ -128,7 +128,7 @@ run from a stale `main` — merge promptly after one.
 2. Add it to the **receiver's** `SIGNING_KEYS` under a new key id and deploy the receiver first
    (observability-toolkit, `services/api-provisioning-receiver`)
 3. Set the same `SIGNING_KEYS` entry plus `ACTIVE_KEY_ID` here
-4. Update `KEY_ROTATION_DATES` on the receiver, or the new key ages without triggering the rotation alert
+4. If `KEY_ROTATION_DATES` is set on the receiver, add the new key's date (unset since 2026-12-11, so the rotation alert is inert)
 5. Verify `GET /health` on this Worker, then exercise `/send`
 
 The Flutter app reaches this Worker through the compile-time default in

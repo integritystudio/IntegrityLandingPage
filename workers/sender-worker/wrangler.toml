@@ -106,10 +106,12 @@ enabled = true
 #                                file are UTC, matching the Workers API. Corrected and
 #                                measured 2026-07-31: version 693d865d at 2026-07-29T21:20Z
 #                                binds SHARED_SECRET only, 707a42ae at 01:28:53Z has both.)
+#                                Rotated to "v3" 2026-12-11 (version 77c899f0, 06:50:08Z,
+#                                holds "v3" only); "v2" is removed here and on the receiver.
 #   ACTIVE_KEY_ID              — which SIGNING_KEYS entry to sign with, sent as x-key-id.
 #                                REQUIRED: unset is a hard failure (500 SIGNING_KEY_UNRESOLVED,
 #                                nothing forwarded), because the receiver rejects a request
-#                                carrying no key id. Set to "v2" in prd 2026-07-30T01:28:53Z.
+#                                carrying no key id. "v3" in prd since 2026-12-11 ("v2" from 2026-07-30).
 #     ⚠️ It used to say "omit to use SHARED_SECRET and send no x-key-id header". That was the
 #     sender half of CR29: the receiver mapped an ABSENT x-key-id to SHARED_SECRET, a credential
 #     with no key id and therefore no rotation handle, so removing a key from SIGNING_KEYS
@@ -118,8 +120,9 @@ enabled = true
 #     belongs on the receiver, not here.
 #     Rotation order is load-bearing — add the new key to the RECEIVER's SIGNING_KEYS and
 #     deploy it FIRST, then set ACTIVE_KEY_ID here; see the deployment sequence comment
-#     above forwardToReceiver() in src/index.ts. Also update KEY_ROTATION_DATES on the
-#     receiver, or the new key ages without triggering the 90-day rotation alert.
+#     above forwardToReceiver() in src/index.ts. KEY_ROTATION_DATES on the receiver is unset
+#     since 2026-12-11, so the 90-day rotation alert is inert; if it is set again, add the
+#     new key's date or the new key ages without triggering it.
 #     Dev: sender-worker-dev binds the DEV receiver `api-provisioning-receiver-dev` (see
 #     [env.dev] above, repointed 2026-08-07), so a dev SIGNING_KEYS/ACTIVE_KEY_ID pair can
 #     only reach that receiver and must match ITS map. Never copy production's SIGNING_KEYS
