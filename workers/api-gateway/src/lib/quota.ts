@@ -8,6 +8,10 @@ import { MS_PER_SECOND } from '../../../lib/constants';
 import { QUOTA_MINUTE_WINDOW_SECONDS } from '../durable-objects/quota';
 import { UNITS_PER_REQUEST, USAGE_METRIC_REQUESTS } from './usage-ledger';
 import { recordQuotaFailOpen } from './quota-fail-open';
+import { inDependencySpan, recordDependencyFailure, supabaseErrorType, type DependencyTracer } from './dependency-span';
+
+/** Names of the spans around the two dependency calls (step 3). */
+export const QUOTA_SPAN = { PLAN_LOOKUP: 'supabase.organizations_plan', RESERVE: 'quota_do.check_and_reserve' } as const;
 
 /**
  * `error.type` of a failed quota call (observability-toolkit
@@ -196,14 +200,18 @@ export function buildRateLimitHeader(
 export async function enforceOrgQuota(
   orgId: string,
   opts: OrgQuotaMiddlewareOptions,
-  { chargeMonthly = true }: { chargeMonthly?: boolean } = {},
+  { chargeMonthly = true, tracer }: { chargeMonthly?: boolean; tracer?: DependencyTracer | undefined } = {},
 ): Promise<{ ok: true; rateLimitHeaders: Record<string, string> } | { ok: false; response: Response }> {
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
 
-  const orgResult = await sb.query<OrgPlanRow>('organizations', {
-    select: 'current_plan, quota_version, billing_status',
-    filters: [{ column: 'id', operator: 'eq', value: orgId }],
-    limit: 1,
+  const orgResult = await inDependencySpan(tracer, QUOTA_SPAN.PLAN_LOOKUP, async (span) => {
+    const result = await sb.query<OrgPlanRow>('organizations', {
+      select: 'current_plan, quota_version, billing_status',
+      filters: [{ column: 'id', operator: 'eq', value: orgId }],
+      limit: 1,
+    });
+    if (!result.ok) recordDependencyFailure(span, supabaseErrorType(result.error));
+    return result;
   });
 
   const org =
@@ -218,14 +226,21 @@ export async function enforceOrgQuota(
 
   let quota: QuotaCheckResponse;
   try {
-    quota = await checkAndReserve(opts.doNamespace as DurableObjectNamespace, {
-      orgId,
-      metricKey: USAGE_METRIC_REQUESTS,
-      units: UNITS_PER_REQUEST,
-      requestId,
-      planKey,
-      quotaVersion,
-      chargeMonthly,
+    quota = await inDependencySpan(tracer, QUOTA_SPAN.RESERVE, async (span) => {
+      try {
+        return await checkAndReserve(opts.doNamespace as DurableObjectNamespace, {
+          orgId,
+          metricKey: USAGE_METRIC_REQUESTS,
+          units: UNITS_PER_REQUEST,
+          requestId,
+          planKey,
+          quotaVersion,
+          chargeMonthly,
+        });
+      } catch (error) {
+        recordDependencyFailure(span, classifyQuotaError(error));
+        throw error;
+      }
     });
   } catch (error) {
     // Fail-open: if DO is unavailable, allow request through with no rate limit headers, and say so.

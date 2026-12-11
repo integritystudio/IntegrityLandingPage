@@ -12,7 +12,10 @@ import {
   QUOTA_ERROR_TYPE,
   classifyQuotaError,
   QuotaReplyError,
+  QUOTA_SPAN,
 } from './quota';
+import { contextTracer, supabaseErrorType } from './dependency-span';
+import type { DependencySpan, DependencyTracer } from './dependency-span';
 import { _resetQuotaFailOpenLog, MAX_QUOTA_FAIL_OPEN_ORGS, QUOTA_FAIL_OPEN_INTERVAL_MS, recordQuotaFailOpen } from './quota-fail-open';
 import {
   createSupabaseFetchStub,
@@ -162,6 +165,62 @@ describe('classifyQuotaError — step 2', () => {
     await enforceOrgQuota(ORG_ID, makeOpts(ns));
 
     expect(vi.mocked(ns.get)).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('enforceOrgQuota — dependency spans (step 3)', () => {
+  type Kept = { name: string; attributes: Record<string, unknown>; status?: string };
+
+  function recordingTracer(): DependencyTracer & { spans: Kept[] } {
+    const spans: Kept[] = [];
+    return {
+      spans,
+      enterSpan: <T>(name: string, callback: (span: DependencySpan) => T): T => {
+        const kept: Kept = { name, attributes: {} };
+        spans.push(kept);
+        return callback({ setAttribute: (key, value) => { kept.attributes[key] = value; }, setStatus: ({ code }) => { kept.status = code; } });
+      },
+    };
+  }
+
+  it('puts each call in its own span and marks only the one that failed', async () => {
+    stubOrgFetch();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const tracer = recordingTracer();
+    const { ns } = fakeQuotaDO(() => Object.assign(new Error('overloaded'), { overloaded: true }));
+
+    const result = await enforceOrgQuota(ORG_ID, makeOpts(ns), { tracer });
+
+    expect(result.ok).toBe(true);
+    expect(tracer.spans).toEqual([
+      { name: QUOTA_SPAN.PLAN_LOOKUP, attributes: {} },
+      { name: QUOTA_SPAN.RESERVE, attributes: { 'error.type': QUOTA_ERROR_TYPE.OVERLOADED }, status: 'error' },
+    ]);
+  });
+
+  it('marks a plan lookup Supabase failed with its status', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('down', { status: 503 })));
+    const tracer = recordingTracer();
+    const { ns } = fakeQuotaDO();
+
+    await enforceOrgQuota(ORG_ID, makeOpts(ns), { tracer });
+
+    expect(tracer.spans[0]).toEqual({ name: QUOTA_SPAN.PLAN_LOOKUP, attributes: { 'error.type': '503' }, status: 'error' });
+    expect(tracer.spans[1]).toEqual({ name: QUOTA_SPAN.RESERVE, attributes: {} });
+  });
+
+  it.each([
+    ['HTTP 503: down', '503'],
+    ['TypeError: fetch failed', '_OTHER'],
+  ])('reads the class of a Supabase error %s', (error, errorType) => {
+    expect(supabaseErrorType(error)).toBe(errorType);
+  });
+
+  it('finds the tracer on an ExecutionContext, and none without one', () => {
+    expect(contextTracer(undefined)).toBeUndefined();
+    expect(contextTracer({} as ExecutionContext)).toBeUndefined();
+    const tracing = recordingTracer();
+    expect(contextTracer({ tracing } as unknown as ExecutionContext)).toBe(tracing);
   });
 });
 

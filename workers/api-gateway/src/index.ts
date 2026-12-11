@@ -18,6 +18,7 @@ import { handleAuth0Logs } from './routes/auth0-logs';
 import { pollAuth0Logs } from './lib/auth0-log-poller';
 import { QuotaDurableObject } from './durable-objects/quota';
 import { enforceOrgQuota } from './lib/quota';
+import { contextTracer } from './lib/dependency-span';
 import { preVerifyToken } from './lib/helpers';
 import { checkOrgRateLimit } from './lib/rate-limit';
 import { meteredRoute, recordMeteredRequest } from './lib/usage-ledger';
@@ -353,7 +354,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // CR58: usage and quota reads still take this check, for the per-minute limit and
     // so the DO applies any month rollover or plan change before /quota/status reads it.
     const chargeMonthly = chargesMonthlyQuota(request.method, subPath);
-    const quota = await enforceOrgQuota(orgId, quotaOpts, { chargeMonthly });
+    const quota = await enforceOrgQuota(orgId, quotaOpts, { chargeMonthly, tracer: contextTracer(ctx) });
     if (!quota.ok) return withSecurityHeaders(quota.response);
 
     // UA01: the quota DO reserved one unit for this request; write the same unit
