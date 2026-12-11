@@ -22,7 +22,9 @@ the draft with that one secret), and bound values cannot be read back. So any de
 secrets must resend all of them, which means the Action's `SUPABASE_URL` and
 `SUPABASE_SERVICE_ROLE_KEY` are rebound from Doppler's values of the same names on every deploy —
 prove that pair answers against the right project first (a `GET /rest/v1/users?limit=1` with the
-key; PostgREST returns 206 to a ranged read, not 200). Production's current version is 15
+key; PostgREST returns 206 to a ranged read, not 200). Production's current version is 17
+(2026-12-11, `11ef741`: the three changes below; dev is version 5 with the same code; rollback to
+16, `97cc1ba8`, or dev's 4, which hold `47301d6`); 16 holds S13 and S14. Before them, 15
 (2026-10-08, CR65: the email re-link is one-way — it claims only a row whose `auth0_id` is not
 yet an Auth0 subject, by compare-and-set, so a second identity sharing a verified email is denied
 rather than taking the row; deployed by patching `code` only, secrets untouched; dev is version 3
@@ -33,13 +35,13 @@ only, secrets untouched); 13 holds CR69 (deny login when Supabase cannot provisi
 rewording, which 14 carries); 12 holds CR62 (`role` gate, `SUPABASE_TPA_CLIENT_IDS` = dashboard SPA
 `CNfd6xPPr2aLmvNyiearhmaLknAYvtnq`), 11 holds the same code with the gate closed, 10 predates it.
 
-**Not yet deployed (2026-12-10, sign-up review S13 and S14):** the profile write also sets
+**Deployed in production 16 and dev 4 (2026-12-10, sign-up review S13 and S14; found live on 2026-12-11):** the profile write also sets
 `users.email` when Auth0 reports the address verified (repeated without it if another row holds
 the address), and a rejected insert is followed by a re-read by `auth0_id`, so the loser of two
 concurrent first logins resolves the winner's row instead of being denied. Deploy by patching
 `code` only.
 
-**Also not yet deployed (2026-12-11, review of this Action):** a new row stores an unverified
+**Deployed in production 17 and dev 5 (2026-12-11, review of this Action):** a new row stores an unverified
 address as a placeholder, `unverified+<auth0 user id>@invalid`, not the address claimed. Before,
 anyone could sign up with an address they do not own, never verify it, and hold it in
 `users.email`, so its real owner's first login hit `users_email_key` and was denied for good.
@@ -47,7 +49,7 @@ anyone could sign up with an address they do not own, never verify it, and hold 
 replaces it with the real address on the first login after verification. An identity with no
 address at all still inserts none and is denied. Same deploy: patch `code` only.
 
-**Also not yet deployed (2026-12-11, same review):** a roles read that fails, or answers with
+**Deployed in production 17 and dev 5 (2026-12-11, same review):** a roles read that fails, or answers with
 something that is not a list, denies the login (`Unable to load account permissions`) instead
 of issuing a token with empty roles and permissions, which quietly withheld whatever the user
 holds (the CR69 rule, applied to step 4). A user with no roles still gets empty lists. The app
