@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FAKE_SUPABASE_URL, FakeBackend, type Row } from './fake-backend';
 import { createApiKeysSetStatusHandler } from '../../functions/api-keys-set-status/handler.ts';
 
@@ -36,13 +36,15 @@ interface SetupOptions {
   env?: Record<string, string | undefined>;
   kvListPageSize?: number;
   seed?: Record<string, string>;
+  /** Rows added to `api_keys` beside the three base ones. */
+  extraKeyRows?: Row[];
 }
 
 function setup(options: SetupOptions = {}) {
   const backend = new FakeBackend({
     serviceKeys: [SERVICE_KEY],
     cloudflareToken: CF_API_TOKEN,
-    tables: baseTables(),
+    tables: { api_keys: [...baseTables().api_keys, ...(options.extraKeyRows ?? [])] },
     kvListPageSize: options.kvListPageSize,
   });
   const seed = options.seed ?? {
@@ -185,6 +187,29 @@ describe('api-keys-set-status — reconcile', () => {
     [HOME_HASH]: record('active', { organizationId: 'home' }),
     [LEGACY_HASH]: 'valid',
   };
+
+  // PostgREST stops at max_rows without saying so; past it a live key would read as "no api_keys row".
+  it('says so, in the answer and in an error line, when the read may have been cut at the row cap', async () => {
+    const POSTGREST_MAX_ROWS = 1000;
+    const BASE_ROWS = 3;
+    const extraKeyRows = Array.from({ length: POSTGREST_MAX_ROWS - BASE_ROWS }, (_unused, n) => ({ id: `key-extra-${n}`, hash: `extra-${n}`, status: 'active' }));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { post } = setup({ seed: world, extraKeyRows });
+
+    const body = await (await post({ action: 'reconcile' })).json();
+
+    expect(body).toMatchObject({ rowsRead: POSTGREST_MAX_ROWS, rowsMayBeTruncated: true });
+    expect(logged.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+      { event: 'api_keys_reconcile.rows_may_be_truncated', level: 'error', rowsRead: POSTGREST_MAX_ROWS, maxRows: POSTGREST_MAX_ROWS, dryRun: true },
+    ]);
+    logged.mockRestore();
+  });
+
+  it('reports the rows it read and no truncation below the cap', async () => {
+    const { post } = setup({ seed: world });
+
+    expect(await (await post({ action: 'reconcile' })).json()).toMatchObject({ rowsRead: 3, rowsMayBeTruncated: false });
+  });
 
   it('is a dry run unless told otherwise, and reports why each record would change', async () => {
     const { post, kvRecord } = setup({ seed: world });

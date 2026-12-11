@@ -222,6 +222,9 @@ interface Change {
   applied?: boolean;
 }
 
+/** `[api] max_rows` in supabase/config.toml: the most rows one PostgREST read returns. */
+const POSTGREST_MAX_ROWS = 1000;
+
 // deno-lint-ignore no-explicit-any
 async function reconcile(kv: Kv, supabase: any, dryRun: boolean, kvOnly: Set<string>): Promise<Response> {
   const names = await kv.list(KV_KEY_PREFIX);
@@ -229,6 +232,13 @@ async function reconcile(kv: Kv, supabase: any, dryRun: boolean, kvOnly: Set<str
 
   const { data: rows, error } = await supabase.from("api_keys").select("hash,status");
   if (error) return errorResponse("Database error reading api_keys", 503);
+  // PostgREST returns at most `max_rows` rows and says nothing when it cut the result. A
+  // hash it left out reads below as "no api_keys row", which would switch a live key off.
+  const rowsRead = (rows ?? []).length;
+  const rowsMayBeTruncated = rowsRead >= POSTGREST_MAX_ROWS;
+  if (rowsMayBeTruncated) {
+    console.error(JSON.stringify({ event: "api_keys_reconcile.rows_may_be_truncated", level: "error", rowsRead, maxRows: POSTGREST_MAX_ROWS, dryRun }));
+  }
   const statusByHash = new Map<string, string>((rows ?? []).map((r: { hash: string; status: string }) => [r.hash, r.status]));
 
   const changes: Change[] = [];
@@ -265,5 +275,5 @@ async function reconcile(kv: Kv, supabase: any, dryRun: boolean, kvOnly: Set<str
     changes.push(change);
   }
 
-  return jsonResponse({ dryRun, scanned: names.length, unchanged, legacy, failed, changes });
+  return jsonResponse({ dryRun, scanned: names.length, unchanged, legacy, failed, rowsRead, rowsMayBeTruncated, changes });
 }
