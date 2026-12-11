@@ -173,19 +173,31 @@ describe('api-keys-create: caller authentication', () => {
     expect(res.status).toBe(201);
   });
 
-  it('fails closed with 401 when the Auth admin API is unreachable', async () => {
+  // A check that could not be made says nothing about the credential: 503, so the receiver
+  // retries. Answered 401 it read as the receiver's own key having been revoked.
+  it('fails closed with 503, not 401, when the Auth admin API is unreachable', async () => {
     const { backend, post } = setup();
     backend.fail('auth', { kind: 'network' });
 
     const res = await post({ userId: USER_ID });
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(503);
     expectNothingMinted(backend);
   });
 
-  it('fails closed with 401 when the Auth admin API errors', async () => {
+  it('fails closed with 503, not 401, when the Auth admin API errors', async () => {
     const { backend, post } = setup();
     backend.fail('auth', { kind: 'http', status: 500, body: { msg: 'internal' } });
+
+    const res = await post({ userId: USER_ID });
+
+    expect(res.status).toBe(503);
+    expectNothingMinted(backend);
+  });
+
+  it('still answers 401 when the Auth admin API refuses the credential', async () => {
+    const { backend, post } = setup();
+    backend.fail('auth', { kind: 'http', status: 403, body: { msg: 'forbidden' } });
 
     const res = await post({ userId: USER_ID });
 

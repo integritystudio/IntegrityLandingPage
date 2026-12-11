@@ -65,19 +65,30 @@ function bearerToken(req: Request): string | null {
 // Doppler as SUPABASE_PROVISIONING_KEY, the edge runtime injects the legacy JWT
 // as SUPABASE_SERVICE_ROLE_KEY, and the project has more than one sb_secret_
 // key in circulation.
-async function isServiceCredential(
+//
+// Three answers, not two: the Auth admin API failing to answer, or answering anything but
+// 200, 401 or 403, says nothing about the credential. That is "unverified", answered 503 so
+// the receiver retries; answered 401 it read as its own key having been revoked.
+type CredentialCheck = "accepted" | "refused" | "unverified";
+
+const CREDENTIAL_REFUSED_STATUSES = new Set([401, 403]);
+
+async function checkServiceCredential(
   fetchFn: typeof fetch,
   supabaseUrl: string,
   presented: string,
-): Promise<boolean> {
+): Promise<CredentialCheck> {
+  let status: number;
   try {
     const res = await fetchFn(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1`, {
       headers: { apikey: presented, Authorization: `Bearer ${presented}` },
     });
-    return res.status === 200;
+    status = res.status;
   } catch {
-    return false;
+    return "unverified";
   }
+  if (status === 200) return "accepted";
+  return CREDENTIAL_REFUSED_STATUSES.has(status) ? "refused" : "unverified";
 }
 
 const VALID_TIERS = new Set(["starter", "growth", "enterprise"]);
@@ -91,6 +102,7 @@ const QUOTA_EXCEEDED_CODE = "quota_exceeded";
 // A failed membership query is an outage, not "no membership": answer 5xx so the
 // receiver can retry rather than read it as a 403 (TS20).
 const MEMBERSHIP_LOOKUP_FAILED = "Database error resolving membership.";
+const CREDENTIAL_UNVERIFIED = "Could not verify the caller's credential; retry";
 const KV_PUT_ATTEMPTS = 2;
 const KV_SYNC_FAILED = "API key could not be synced to the auth cache and was not issued; retry";
 
@@ -114,11 +126,12 @@ export function createApiKeysCreateHandler(deps: HandlerDeps): (req: Request) =>
     // payload without checking its signature. Both were open doors to minting a
     // key for any user in any org at any tier. The receiver is the only caller
     // (no frontend code calls this function), so the JWT branch is gone and a
-    // service-level key is required on every request (see isServiceCredential).
+    // service-level key is required on every request (see checkServiceCredential).
     const presented = bearerToken(req);
-    if (!presented || !(await isServiceCredential(deps.fetch, supabaseUrl, presented))) {
-      return errorResponse("Unauthorized", 401);
-    }
+    if (!presented) return errorResponse("Unauthorized", 401);
+    const credential = await checkServiceCredential(deps.fetch, supabaseUrl, presented);
+    if (credential === "unverified") return errorResponse(CREDENTIAL_UNVERIFIED, 503);
+    if (credential === "refused") return errorResponse("Unauthorized", 401);
 
     // Parse body. `tier` is deliberately NOT read: the key's tier comes from the
     // organization's current_plan below (AUTH-PER-USER-QUOTAS gap 4). The receiver
