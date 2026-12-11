@@ -1,15 +1,16 @@
 import { unauthorized, tooManyRequests, serviceUnavailable, forbidden, notFound } from '../../../lib/http';
 import { checkIdentityRateLimit } from './rate-limit';
-import { requireBearerToken } from '../../../lib/http/request';
-import { verifyJwt, auth0JwtKey, auth0IssuerFor } from '../../../lib/auth';
+import { auth0JwtKey, auth0IssuerFor } from '../../../lib/auth';
 import type { JwtVerificationKey } from '../../../lib/auth';
-import { parseApiKey, verifyApiKey } from '../../../lib/api-keys';
+import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { PLAN_SELECT, type PlanRow } from '../../../lib/entitlements';
 import { effectivePlan } from '../../../lib/billing';
 import type { ApiKeyTier, BillingStatus } from '../../../lib/types';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
+import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt } from './coded-errors';
 
 export interface AuditLogEntry {
   organization_id?: string;
@@ -143,7 +144,7 @@ export function requireHmacSecret(
 ): { ok: true; hmacSecret: string } | { ok: false; error: Response } {
   if (!hmacSecret) {
     console.error('API_KEY_HMAC_SECRET is not bound; API-key authentication is unavailable');
-    return { ok: false, error: serviceUnavailable('API key authentication is unavailable') };
+    return { ok: false, error: serviceUnavailable('API key authentication is unavailable', undefined, GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED) };
   }
   return { ok: true, hmacSecret };
 }
@@ -162,7 +163,7 @@ export async function preVerifyToken(
   request: Request,
   opts: PreVerifyTokenOptions,
 ): Promise<{ ok: true } | { ok: false; error: Response }> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
   const { token } = tokenResult;
 
@@ -170,18 +171,18 @@ export async function preVerifyToken(
     const secret = requireHmacSecret(opts.hmacSecret);
     if (!secret.ok) return secret;
     const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-    const result = await verifyApiKey(token, secret.hmacSecret, sb);
+    const result = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
     if (!result.ok) return result;
     // UA08: refuse a cross-org API key before the quota DO is touched.
     // The key row already carries organization_id — no extra DB call.
     if (opts.orgId !== undefined && result.organizationId !== opts.orgId) {
-      return { ok: false, error: forbidden('API key does not belong to this organization') };
+      return { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
     }
     return { ok: true };
   }
 
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience, requireAudience: true });
+  const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
 
   // UA08: for JWT callers, verify org membership before the quota DO is touched.
@@ -189,11 +190,11 @@ export async function preVerifyToken(
   // present or future, is relied on to repeat the check during a database outage.
   if (opts.orgId !== undefined) {
     const sub = jwtResult.payload.sub;
-    if (!sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
+    if (!sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
     const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
     const user = await lookUpUser(sub, sb);
-    if (user.outcome === 'unavailable') return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE) };
-    if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE) };
+    if (user.outcome === 'unavailable') return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
     const membership = await sb.query<{ user_id: string }>('organization_memberships', {
       select: 'user_id',
       filters: [
@@ -205,10 +206,10 @@ export async function preVerifyToken(
     });
     if (!membership.ok) {
       console.error('[auth] membership lookup failed for org', opts.orgId, membership.error);
-      return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE) };
+      return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
     }
     if (membership.data.length === 0) {
-      return { ok: false, error: forbidden('Not a member of this organization') };
+      return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
     }
   }
 
@@ -235,7 +236,7 @@ export async function resolveJwtRateLimited(
   if (!limit.allowed) {
     return {
       ok: false,
-      error: tooManyRequests('Too many requests', { retry_after_seconds: limit.retryAfterSeconds }),
+      error: tooManyRequests('Too many requests', { retry_after_seconds: limit.retryAfterSeconds }, GATEWAY_ERROR_CODE.IDENTITY_RATE_LIMITED),
     };
   }
 
@@ -246,21 +247,21 @@ export async function resolveJwt(
   request: Request,
   params: { key: JwtVerificationKey; issuerUrl: readonly string[]; audience?: string },
 ): Promise<({ ok: true } & ResolvedJwt) | { ok: false; error: Response }> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
-  const jwtResult = await verifyJwt(tokenResult.token, params.key, {
+  const jwtResult = await verifyGatewayJwt(tokenResult.token, params.key, {
     issuerUrl: params.issuerUrl,
     audience: params.audience,
     requireAudience: true,
   });
   if (!jwtResult.ok) return jwtResult;
-  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
+  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
   // The issuer becomes the host a route may send the caller's token to (team.ts /userinfo), so
   // it is re-checked against the configured list here rather than trusted to verifyJwt's
   // contract: the host must be one we configured, never a claim read off the token.
   const { iss } = jwtResult.payload;
   if (typeof iss !== 'string' || !params.issuerUrl.includes(iss)) {
-    return { ok: false, error: unauthorized('JWT issuer mismatch') };
+    return { ok: false, error: unauthorized('JWT issuer mismatch', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
   }
   return { ok: true, sub: jwtResult.payload.sub, issuer: iss };
 }
@@ -282,9 +283,10 @@ export async function resolveUserId(
   sb: SupabaseClient,
 ): Promise<{ ok: true; userId: string; email: string } | { ok: false; error: Response }> {
   const user = await lookUpUser(auth0Sub, sb);
-  if (user.outcome === 'unavailable') return { ok: false, error: unauthorized('Could not resolve user') };
+  // A failed read answers 401 with its own code (step 6.3 in the README's refusal table).
+  if (user.outcome === 'unavailable') return { ok: false, error: unauthorized('Could not resolve user', undefined, GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE) };
   // Authentic token, but no provisioned row — a signup that half-completed.
-  if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE) };
+  if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
   return { ok: true, userId: user.userId, email: user.email };
 }
 

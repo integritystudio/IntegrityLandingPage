@@ -1,12 +1,14 @@
 import Stripe from 'stripe';
 import { ok, badRequest, conflict, forbidden, notFound, serverError, serviceUnavailable } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
-import { requireBearerToken, safeParseJson } from '../../../lib/http/request';
+import { safeParseJson } from '../../../lib/http/request';
 import { parseApiKey } from '../../../lib/api-keys';
 import type { Organization, OrgRole, OrgMembership, Entitlement, ApiKeyTier } from '../../../lib/types';
 import { effectivePlan, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
 import { resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
+import { requireBearer } from '../lib/coded-errors';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface OrgsHandlerOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -60,12 +62,12 @@ async function authorizeBillingRequest(
   sb: SupabaseClient,
   operation: string,
 ): Promise<{ ok: true; sub: string } | { ok: false; error: Response }> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return { ok: false, error: tokenResult.error };
   if (parseApiKey(tokenResult.token).ok) {
     return {
       ok: false,
-      error: forbidden(`${operation} requires a user session; API keys are not accepted`),
+      error: forbidden(`${operation} requires a user session; API keys are not accepted`, undefined, GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED),
     };
   }
 
@@ -78,10 +80,10 @@ async function authorizeBillingRequest(
   const membershipsResult = await loadUserMemberships(user.userId, sb);
   if (!membershipsResult.ok) return { ok: false, error: membershipsResult.error };
   const membership = membershipsResult.data.find((m) => m.organization_id === orgId);
-  if (!membership) return { ok: false, error: forbidden('Not a member of this organization') };
+  if (!membership) return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
 
   if (!BILLING_ROLES.includes(membership.role)) {
-    return { ok: false, error: forbidden(`${operation} requires owner or billing_admin role`) };
+    return { ok: false, error: forbidden(`${operation} requires owner or billing_admin role`, undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT) };
   }
 
   return { ok: true, sub: auth.sub };
@@ -106,7 +108,7 @@ async function loadUserMemberships(
       { column: 'status', operator: 'eq', value: 'active' },
     ],
   });
-  if (!result.ok) return { ok: false, error: serviceUnavailable('Membership query failed') };
+  if (!result.ok) return { ok: false, error: serviceUnavailable('Membership query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   return { ok: true, data: result.data };
 }
 
@@ -124,7 +126,7 @@ async function loadOrgsForMemberships(
     filters: [{ column: 'id', operator: 'in', value: [...orgIds] }],
   });
 
-  if (!result.ok) return { ok: false, error: serviceUnavailable('Organizations query failed') };
+  if (!result.ok) return { ok: false, error: serviceUnavailable('Organizations query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
 
   return { ok: true, data: result.data.map((org) => ({ ...org, role: roleByOrgId.get(org.id) as OrgRole })) };
 }
@@ -167,7 +169,7 @@ export async function handleOrgDashboard(
   const membershipsResult = await loadUserMemberships(user.userId, sb);
   if (!membershipsResult.ok) return membershipsResult.error;
   const membership = membershipsResult.data.find((m) => m.organization_id === orgId);
-  if (!membership) return forbidden('Not a member of this organization');
+  if (!membership) return forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER);
 
   const orgResult = await sb.query<Organization>('organizations', {
     select: 'id, slug, name, billing_status, current_plan, quota_version',
@@ -176,7 +178,7 @@ export async function handleOrgDashboard(
   });
 
   if (!orgResult.ok || orgResult.data.length === 0) {
-    return notFound('Organization not found');
+    return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
   }
 
   const org = orgResult.data[0];
@@ -214,7 +216,7 @@ export async function loadBillingStatus(
   });
 
   if (!orgResult.ok || orgResult.data.length === 0) {
-    return { ok: false, error: serverError('Failed to load organization') };
+    return { ok: false, error: serverError('Failed to load organization', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   const org = orgResult.data[0];
@@ -258,7 +260,7 @@ export async function handleOrgBillingStatus(
   const membershipsResult = await loadUserMemberships(user.userId, sb);
   if (!membershipsResult.ok) return membershipsResult.error;
   const membership = membershipsResult.data.find((m) => m.organization_id === orgId);
-  if (!membership) return forbidden('Not a member of this organization');
+  if (!membership) return forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER);
 
   const billing = await loadBillingStatus(sb, orgId, membership.role);
   return billing.ok ? ok(billing.data) : billing.error;
@@ -292,17 +294,17 @@ export async function handleBillingPortal(
   );
 
   if (!orgResult.ok || orgResult.data.length === 0) {
-    return notFound('Organization not found');
+    return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
   }
 
   const org = orgResult.data[0];
   if (!org.stripe_customer_id) {
-    return notFound('No billing account found for this organization');
+    return notFound('No billing account found for this organization', undefined, GATEWAY_ERROR_CODE.BILLING_ACCOUNT_MISSING);
   }
 
   const STRIPE_CUSTOMER_ID_PATTERN = /^cus_[A-Za-z0-9]+$/;
   if (!STRIPE_CUSTOMER_ID_PATTERN.test(String(org.stripe_customer_id))) {
-    return serverError('Invalid billing account configuration');
+    return serverError('Invalid billing account configuration', undefined, GATEWAY_ERROR_CODE.BILLING_ACCOUNT_INVALID);
   }
 
   let sessionUrl: string;
@@ -320,7 +322,7 @@ export async function handleBillingPortal(
     sessionUrl = session.url;
   } catch (e) {
     console.error('[billing-portal] Stripe error:', e);
-    return serverError('Failed to create billing portal session');
+    return serverError('Failed to create billing portal session', undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
   }
 
   const auditLog = writeAuditLog(sb, {
@@ -378,7 +380,7 @@ async function ensureStripeCustomer(
       { column: 'stripe_customer_id', operator: 'is', value: null },
     ],
   );
-  if (!link.ok) return { ok: false, error: serverError('Failed to link billing account') };
+  if (!link.ok) return { ok: false, error: serverError('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   if ((link.data?.length ?? 0) > 0) return { ok: true, id: created.id };
 
   const current = await sb.query<{ stripe_customer_id: string | null }>('organizations', {
@@ -387,7 +389,7 @@ async function ensureStripeCustomer(
     limit: 1,
   });
   const winner = current.ok ? current.data[0]?.stripe_customer_id : null;
-  if (!winner) return { ok: false, error: serverError('Failed to link billing account') };
+  if (!winner) return { ok: false, error: serverError('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   if (winner !== created.id) {
     console.warn(`[checkout-session] org ${orgId} was linked to ${winner} concurrently; ${created.id} is unused`);
   }
@@ -439,9 +441,9 @@ export async function handleCreateCheckoutSession(
       ? (body.data as { plan?: unknown })
       : {};
   const plan = typeof payload.plan === 'string' ? payload.plan.trim() : '';
-  if (!plan) return badRequest('Missing required field: plan');
+  if (!plan) return badRequest('Missing required field: plan', undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
   // Checked against the known tiers before it reaches a query filter (CR44).
-  if (!ApiKeyTierSchema.safeParse(plan).success) return badRequest(`Unknown plan: ${plan}`);
+  if (!ApiKeyTierSchema.safeParse(plan).success) return badRequest(`Unknown plan: ${plan}`, undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
 
   const orgResult = await sb.query<{ id: string; stripe_customer_id: string | null; billing_status: string }>(
     'organizations',
@@ -453,7 +455,7 @@ export async function handleCreateCheckoutSession(
   );
 
   if (!orgResult.ok || orgResult.data.length === 0) {
-    return notFound('Organization not found');
+    return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
   }
 
   /**
@@ -463,7 +465,7 @@ export async function handleCreateCheckoutSession(
    */
   const org = orgResult.data[0];
   if (org.stripe_customer_id && org.billing_status !== 'inactive') {
-    return conflict('Organization already has a billing account; use the billing portal');
+    return conflict('Organization already has a billing account; use the billing portal', undefined, GATEWAY_ERROR_CODE.BILLING_ACCOUNT_EXISTS);
   }
 
   const planResult = await sb.query<{ key: string; stripe_price_id: string | null }>('plans', {
@@ -472,8 +474,8 @@ export async function handleCreateCheckoutSession(
     limit: 1,
   });
 
-  if (!planResult.ok) return serverError('Failed to load plan');
-  if (planResult.data.length === 0) return badRequest(`Unknown plan: ${plan}`);
+  if (!planResult.ok) return serverError('Failed to load plan', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  if (planResult.data.length === 0) return badRequest(`Unknown plan: ${plan}`, undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
 
   /**
    * Null `stripe_price_id` is the catalogue's marker for "not self-serve": a plan billed
@@ -483,7 +485,7 @@ export async function handleCreateCheckoutSession(
    */
   const priceId = planResult.data[0].stripe_price_id;
   if (!priceId) {
-    return badRequest(`Plan ${plan} is not available for self-serve checkout`);
+    return badRequest(`Plan ${plan} is not available for self-serve checkout`, undefined, GATEWAY_ERROR_CODE.PLAN_NOT_SELF_SERVE);
   }
 
   const base = opts.appBaseUrl.replace(/\/$/, '');
@@ -524,12 +526,12 @@ export async function handleCreateCheckoutSession(
     if (session.status === 'expired') {
       session = await stripe.checkout.sessions.create(params, { idempotencyKey: `${key}:${Date.now()}` });
     }
-    if (!session.url) return serverError('Stripe response missing session URL');
+    if (!session.url) return serverError('Stripe response missing session URL', undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
     sessionUrl = session.url;
     await expireOtherOpenSessions(stripe, customer.id, session.id);
   } catch (e) {
     console.error('[checkout-session] Stripe error:', e);
-    return serverError('Failed to create checkout session');
+    return serverError('Failed to create checkout session', undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
   }
 
   const auditLog = writeAuditLog(sb, {

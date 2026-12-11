@@ -8,6 +8,7 @@ import { MS_PER_SECOND } from '../../../lib/constants';
 import { QUOTA_MINUTE_WINDOW_SECONDS } from '../durable-objects/quota';
 import { UNITS_PER_REQUEST, USAGE_METRIC_REQUESTS } from './usage-ledger';
 import { recordQuotaFailOpen } from './quota-fail-open';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { inDependencySpan, recordDependencyFailure, supabaseErrorType, type DependencyTracer } from './dependency-span';
 
 /** Names of the spans around the two dependency calls (step 3). */
@@ -282,7 +283,7 @@ export async function enforceOrgQuota(
     return {
       ok: false,
       response: new Response(
-        JSON.stringify({ error: { message: 'Too Many Requests', reason: quota.reason } }),
+        JSON.stringify({ error: { message: 'Too Many Requests', code: GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED, reason: quota.reason } }),
         {
           status: 429,
           headers: {

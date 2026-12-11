@@ -7,6 +7,7 @@ import {
   toAuth0LogRow,
   type Auth0LogStoreEnv,
 } from '../lib/auth0-log-store';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 const LOG_PREFIX = '[auth0-logs]';
 
@@ -45,11 +46,11 @@ export async function handleAuth0Logs(
 ): Promise<Response> {
   if (!env.streamToken) {
     console.error(`${LOG_PREFIX} AUTH0_LOG_STREAM_TOKEN is not bound; rejecting delivery`);
-    return serviceUnavailable('Log stream receiver is not configured');
+    return serviceUnavailable('Log stream receiver is not configured', undefined, GATEWAY_ERROR_CODE.LOG_STREAM_UNCONFIGURED);
   }
   const presented = getBearerToken(request);
   if (!presented || !(await secretsEqual(env.streamToken, presented))) {
-    return unauthorized('Invalid log stream token');
+    return unauthorized('Invalid log stream token', undefined, GATEWAY_ERROR_CODE.LOG_STREAM_TOKEN_INVALID);
   }
 
   let body: unknown;
@@ -57,7 +58,7 @@ export async function handleAuth0Logs(
     body = await request.json();
   } catch (e) {
     console.error(`${LOG_PREFIX} Failed to parse JSON:`, e);
-    return badRequest('Invalid JSON');
+    return badRequest('Invalid JSON', undefined, GATEWAY_ERROR_CODE.BODY_NOT_JSON);
   }
 
   const events = Array.isArray(body) ? body : [body];
@@ -67,7 +68,7 @@ export async function handleAuth0Logs(
     if (row) rows.push(row);
   }
   if (rows.length === 0) {
-    return badRequest('No valid log events');
+    return badRequest('No valid log events', undefined, GATEWAY_ERROR_CODE.REQUEST_INVALID);
   }
 
   const result = await insertAuth0LogRows(env, rows);

@@ -1,4 +1,5 @@
 import { createSupabaseClient } from '../../../lib/supabase';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 type ComponentStatus = 'healthy' | 'degraded' | 'unhealthy';
 
@@ -48,7 +49,9 @@ export async function handleHealthCheck(
     opts.waitUntil(firePagerDutyAlert(opts.pdKey, result));
   }
 
-  return new Response(JSON.stringify(result), {
+  // A 503 carries `code` beside the component fields; a 200 body is unchanged.
+  const body = allHealthy ? result : { ...result, code: GATEWAY_ERROR_CODE.UNHEALTHY };
+  return new Response(JSON.stringify(body), {
     status,
     headers: { 'Content-Type': 'application/json' },
   });

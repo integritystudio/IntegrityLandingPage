@@ -24,6 +24,7 @@ import { checkOrgRateLimit } from './lib/rate-limit';
 import { meteredRoute, recordMeteredRequest } from './lib/usage-ledger';
 import { chargesMonthlyQuota, matchAdminOrgRoute, matchOrgRoute } from './lib/org-routes';
 import { createSupabaseClient } from '../../lib/supabase';
+import { GATEWAY_ERROR_CODE } from './error-codes';
 
 export interface Env {
   SUPABASE_URL: string;
@@ -290,7 +291,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       case 'quotaStatus':
         return withSecurityHeaders(await handleAdminQuotaStatus(request, orgId, { ...adminRouteOpts, doNamespace: env.QUOTA_DO }));
       case undefined:
-        return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE));
+        return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND));
     }
   }
 
@@ -324,7 +325,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const orgRateLimit = await checkOrgRateLimit(orgId, { RATE_LIMIT_KV: env.RATE_LIMIT_KV });
     if (!orgRateLimit.allowed) {
       return withSecurityHeaders(new Response(
-        JSON.stringify({ error: { message: 'Too Many Requests' } }),
+        JSON.stringify({ error: { message: 'Too Many Requests', code: GATEWAY_ERROR_CODE.ORG_RATE_LIMITED } }),
         {
           status: 429,
           headers: {
@@ -341,7 +342,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const route = matchOrgRoute(request.method, subPath);
     const revokeKeyId = request.method === 'POST' ? subPath.match(REVOKE_API_KEY_PATH)?.[1] : undefined;
     if (route === undefined && revokeKeyId === undefined) {
-      return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE));
+      return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND));
     }
 
     const quotaOpts = {
@@ -433,7 +434,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     }));
   }
 
-  return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE));
+  return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND));
 }
 
 export { QuotaDurableObject };

@@ -10,6 +10,7 @@ import {
   unprocessableEntity,
   tooManyRequests,
   serverError,
+  serviceUnavailable,
   withErrorHandling,
 } from './errors';
 
@@ -35,6 +36,33 @@ describe('errorResponse()', () => {
 
   it('sets content-type to application/json', () => {
     expect(errorResponse(400, 'bad').headers.get('content-type')).toBe('application/json; charset=utf-8');
+  });
+
+  it('sends the body byte-for-byte as before when no code is passed', async () => {
+    expect(await errorResponse(400, 'bad', { field: 'email' }).text()).toBe('{"error":{"message":"bad","details":{"field":"email"}}}');
+    expect(await errorResponse(404, 'gone').text()).toBe('{"error":{"message":"gone"}}');
+  });
+
+  it('places code beside message, before details', async () => {
+    expect(await errorResponse(400, 'bad', { field: 'email' }, {}, 'x_bad').text())
+      .toBe('{"error":{"message":"bad","code":"x_bad","details":{"field":"email"}}}');
+  });
+});
+
+describe('HTTP error helpers: optional code', () => {
+  const helpers = [
+    [badRequest, 400], [unauthorized, 401], [forbidden, 403], [notFound, 404], [conflict, 409],
+    [unprocessableEntity, 422], [tooManyRequests, 429], [serverError, 500], [serviceUnavailable, 503],
+  ] as const;
+
+  it.each(helpers)('%o carries the code it is given and keeps its status', async (helper, status) => {
+    const res = helper('m', undefined, 'x_code');
+    expect(res.status).toBe(status);
+    expect(await res.json()).toEqual({ error: { message: 'm', code: 'x_code' } });
+  });
+
+  it.each(helpers)('%o sends no code key when none is given', async (helper) => {
+    expect(await helper('m').text()).toBe('{"error":{"message":"m"}}');
   });
 });
 

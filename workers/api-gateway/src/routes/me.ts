@@ -1,6 +1,7 @@
 import { notFound, ok, serverError } from '../../../lib/http';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { resolveJwtRateLimited, type UserTokenOptions } from '../lib/helpers';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface MeHandlerOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -94,17 +95,17 @@ export async function handleMe(request: Request, opts: MeHandlerOptions): Promis
   });
 
   if (!result.ok) {
-    return serverError('Failed to load user profile');
+    return serverError('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   if (result.data.length === 0) {
-    return notFound('User not found');
+    return notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND);
   }
 
   const user = result.data[0];
   const orgPlan = await resolveOrgPlan(sb, user);
   if (!orgPlan.ok) {
-    return serverError('Failed to load user profile');
+    return serverError('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   return ok({

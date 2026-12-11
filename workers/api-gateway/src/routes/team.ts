@@ -3,6 +3,7 @@ import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase
 import { getDomain } from 'tldts';
 import { isFreeEmailDomain } from '../lib/free-email-domains';
 import { issuerHost, resolveJwtRateLimited, resolveUserId, writeAuditLog, type UserTokenOptions } from '../lib/helpers';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 /**
  * "Join your team" (CR54). The receiver gives every signup a personal org and never creates
@@ -85,7 +86,7 @@ async function findTeamOrg(sb: SupabaseClient, domain: string): Promise<TeamLook
   });
   if (!result.ok) {
     console.error('[team] team org lookup failed for domain', domain, result.error);
-    return { ok: false, error: serverError('Failed to look up team') };
+    return { ok: false, error: serverError('Failed to look up team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
   return { ok: true, team: result.data[0] ?? null };
 }
@@ -103,7 +104,7 @@ async function findMembership(sb: SupabaseClient, orgId: string, userId: string)
   });
   if (!result.ok) {
     console.error('[team] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: serverError('Failed to look up membership') };
+    return { ok: false, error: serverError('Failed to look up membership', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
   return { ok: true, membership: result.data[0] ?? null };
 }
@@ -126,18 +127,18 @@ async function fetchVerifiedEmail(auth0Host: string, token: string): Promise<Ver
     });
   } catch (err) {
     console.error('[team] Auth0 /userinfo unreachable', err);
-    return { ok: false, error: serviceUnavailable('Could not verify email') };
+    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
   if (USERINFO_TOKEN_REJECTED.has(res.status)) {
-    return { ok: false, error: unauthorized('Could not verify email') };
+    return { ok: false, error: unauthorized('Could not verify email', undefined, GATEWAY_ERROR_CODE.USERINFO_REFUSED) };
   }
   if (!res.ok) {
     console.error('[team] Auth0 /userinfo returned', res.status);
-    return { ok: false, error: serviceUnavailable('Could not verify email') };
+    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
   const body = await res.json() as UserinfoBody;
   if (typeof body.email !== 'string' || body.email_verified !== true) {
-    return { ok: false, error: forbidden('Verify your email address before joining your team') };
+    return { ok: false, error: forbidden('Verify your email address before joining your team', undefined, GATEWAY_ERROR_CODE.EMAIL_UNVERIFIED) };
   }
   return { ok: true, email: body.email };
 }
@@ -178,7 +179,7 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
   const auth = await resolveJwtRateLimited(request, opts);
   if (!auth.ok) return auth.error;
   const token = getBearerToken(request);
-  if (!token) return unauthorized('Missing bearer token');
+  if (!token) return unauthorized('Missing bearer token', undefined, GATEWAY_ERROR_CODE.AUTH_MISSING);
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
   const user = await resolveUserId(auth.sub, sb);
@@ -188,15 +189,15 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
   if (!verified.ok) return verified.error;
 
   const domain = emailDomain(verified.email);
-  if (!domain) return forbidden('Your email address has no domain');
+  if (!domain) return forbidden('Your email address has no domain', undefined, GATEWAY_ERROR_CODE.TEAM_DOMAIN_INELIGIBLE);
   // A team org on such a domain would pool strangers' telemetry under its owner. None
   // exists (audited 2026-12-09) and the receiver no longer creates any; this keeps an
   // operator's mistake from opening one to joiners (review S1).
-  if (isOpenProviderAddress(verified.email, domain)) return forbidden('Your email provider is not a team domain');
+  if (isOpenProviderAddress(verified.email, domain)) return forbidden('Your email provider is not a team domain', undefined, GATEWAY_ERROR_CODE.TEAM_DOMAIN_INELIGIBLE);
 
   const lookup = await findTeamOrg(sb, domain);
   if (!lookup.ok) return lookup.error;
-  if (!lookup.team) return notFound('No team exists for your email domain');
+  if (!lookup.team) return notFound('No team exists for your email domain', undefined, GATEWAY_ERROR_CODE.TEAM_NOT_FOUND);
   const team = lookup.team;
 
   const inserted = await sb.insertOrIgnore('organization_memberships', {
@@ -207,14 +208,14 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
   }, MEMBERSHIP_CONFLICT_COLUMNS);
   if (!inserted.ok) {
     console.error('[team] membership insert failed for org', team.id, inserted.error);
-    return serverError('Failed to join team');
+    return serverError('Failed to join team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   if (inserted.data.length === 0) {
     const existing = await findMembership(sb, team.id, user.userId);
     if (!existing.ok) return existing.error;
     if (existing.membership?.status !== ACTIVE_MEMBERSHIP) {
-      return conflict('Your membership of this team is not active; ask a team owner');
+      return conflict('Your membership of this team is not active; ask a team owner', undefined, GATEWAY_ERROR_CODE.TEAM_MEMBERSHIP_INACTIVE);
     }
     return ok({ organizationId: team.id, name: team.name, role: existing.membership.role, joined: false });
   }

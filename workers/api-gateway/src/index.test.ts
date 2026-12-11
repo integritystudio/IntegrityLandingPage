@@ -675,7 +675,7 @@ describe('CR36: per-org edge rate limit on org routes', () => {
     expect(retryAfter).toBeLessThanOrEqual(ORG_RATE_LIMIT_WINDOW_SECONDS);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(ORIGIN);
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
-    expect(await res.json()).toEqual({ error: { message: 'Too Many Requests' } });
+    expect(await res.json()).toEqual({ error: { message: 'Too Many Requests', code: 'gateway_org_rate_limited' } });
     expect(reserved.get(ORG)).toBe(ORG_RATE_LIMIT_MAX);
   });
 

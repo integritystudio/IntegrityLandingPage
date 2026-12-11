@@ -1,11 +1,12 @@
 import { ok, created, forbidden, notFound, serverError, badRequest } from '../../../lib/http';
 import { generateApiKey, hashApiKeySecret } from '../../../lib/api-keys';
 import { safeParseJson, isJsonRequest } from '../../../lib/http/request';
-import { zodValidationError } from '../../../lib/validation';
 import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/types/request-bodies';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, ApiKey, OrgRole } from '../../../lib/types';
 import { resolveJwt, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
+import { codedValidationError } from '../lib/coded-errors';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface ApiKeysHandlerOptions extends UserTokenOptions {
   hmacSecret?: string;
@@ -32,7 +33,7 @@ async function assertOrgMembership(
   });
 
   if (!result.ok || result.data.length === 0) {
-    return { ok: false, error: forbidden('Not a member of this organization') };
+    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
   }
 
   return { ok: true, membership: result.data[0] };
@@ -65,22 +66,22 @@ export async function handleCreateApiKey(
   // organization_memberships.user_id is the internal uuid, not the Auth0 sub, so the
   // user row has to be resolved before membership can be checked.
   const user = await lookupUserByAuth0Id(auth.sub, sb);
-  if (!user) return notFound('User not found');
+  if (!user) return notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND);
 
   const membershipResult = await assertOrgMembership(user.id, orgId, sb);
   if (!membershipResult.ok) return membershipResult.error;
 
   if (!API_KEY_ROLES.includes(membershipResult.membership.role)) {
-    return forbidden('Insufficient role to manage API keys');
+    return forbidden('Insufficient role to manage API keys', undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT);
   }
 
   // The body is optional: a bodiless request mints a key named 'Default' with no expiry.
   let body: CreateApiKeyBody = {};
   if (isJsonRequest(request)) {
     const raw = await safeParseJson(request);
-    if (!raw.ok) return badRequest('Invalid JSON body');
+    if (!raw.ok) return badRequest('Invalid JSON body', undefined, GATEWAY_ERROR_CODE.BODY_NOT_JSON);
     const parsed = CreateApiKeyBodySchema.safeParse(raw.data);
-    if (!parsed.success) return zodValidationError(parsed.error);
+    if (!parsed.success) return codedValidationError(parsed.error);
     body = parsed.data;
   }
 
@@ -111,7 +112,7 @@ export async function handleCreateApiKey(
 
   if (!insertResult.ok || !Array.isArray(insertResult.data) || insertResult.data.length === 0) {
     console.error('Failed to insert api key:', insertResult);
-    return serverError('Failed to create API key');
+    return serverError('Failed to create API key', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   const inserted = insertResult.data[0] as ApiKey;
@@ -150,13 +151,13 @@ export async function handleRevokeApiKey(
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
 
   const user = await lookupUserByAuth0Id(auth.sub, sb);
-  if (!user) return notFound('User not found');
+  if (!user) return notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND);
 
   const membershipResult = await assertOrgMembership(user.id, orgId, sb);
   if (!membershipResult.ok) return membershipResult.error;
 
   if (!API_KEY_ROLES.includes(membershipResult.membership.role)) {
-    return forbidden('Insufficient role to manage API keys');
+    return forbidden('Insufficient role to manage API keys', undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT);
   }
 
   const keyResult = await sb.query<ApiKey>('api_keys', {
@@ -168,7 +169,7 @@ export async function handleRevokeApiKey(
   });
 
   if (!keyResult.ok || keyResult.data.length === 0) {
-    return notFound('API key not found');
+    return notFound('API key not found', undefined, GATEWAY_ERROR_CODE.API_KEY_NOT_FOUND);
   }
 
   // Delegate to the api-keys-revoke edge function, which atomically revokes in
@@ -191,7 +192,7 @@ export async function handleRevokeApiKey(
   if (!fnRes?.ok) {
     const errText = fnRes ? await fnRes.text().catch(() => '') : '';
     console.error(`[api-keys/revoke] edge function returned ${fnRes?.status ?? 'network error'}: ${errText}`);
-    return serverError('Failed to revoke API key');
+    return serverError('Failed to revoke API key', undefined, GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED);
   }
 
   // The edge function wrote revoked_at; echo the value it wrote so the audit row

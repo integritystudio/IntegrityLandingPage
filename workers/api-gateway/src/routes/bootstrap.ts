@@ -3,6 +3,7 @@ import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase
 import type { Organization, OrgRole, OrgMembership, Entitlement, UsageBucket, BootstrapResponse } from '../../../lib/types';
 import { effectivePlan } from '../../../lib/billing';
 import { resolveJwtRateLimited, resolveUserId, buildEntitlementMap, loadPlan, type UserTokenOptions } from '../lib/helpers';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 export interface BootstrapHandlerOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -40,11 +41,11 @@ async function loadOrgContext(
 
   if (!membershipResult.ok) {
     console.error('[bootstrap] Failed to fetch memberships:', membershipResult.error);
-    return { ok: false, error: serverError('Failed to load organizations') };
+    return { ok: false, error: serverError('Failed to load organizations', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   if (membershipResult.data.length === 0) {
-    return { ok: false, error: notFound('No active organization memberships found') };
+    return { ok: false, error: notFound('No active organization memberships found', undefined, GATEWAY_ERROR_CODE.NO_ORG_MEMBERSHIP) };
   }
 
   const memberships = membershipResult.data;
@@ -58,14 +59,14 @@ async function loadOrgContext(
 
   if (!orgsResult.ok) {
     console.error('[bootstrap] Failed to fetch organizations:', orgsResult.error);
-    return { ok: false, error: serverError('Failed to load organization details') };
+    return { ok: false, error: serverError('Failed to load organization details', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   if (orgsResult.data.length === 0) {
     console.error(
       `[bootstrap] user ${userId} has ${memberships.length} membership(s) but no matching org rows`,
     );
-    return { ok: false, error: notFound('No organization data found') };
+    return { ok: false, error: notFound('No organization data found', undefined, GATEWAY_ERROR_CODE.ORG_DATA_MISSING) };
   }
 
   // A partial resolution is also a referential-integrity problem, and it used to pass silently
@@ -93,7 +94,7 @@ async function loadOrgContext(
   });
 
   if (orgs.length === 0) {
-    return { ok: false, error: notFound('No organization data found') };
+    return { ok: false, error: notFound('No organization data found', undefined, GATEWAY_ERROR_CODE.ORG_DATA_MISSING) };
   }
 
   const requested = orgIdHeader ? orgs.find((o) => o.id === orgIdHeader) : undefined;
@@ -210,7 +211,7 @@ export async function handleBootstrap(
     contextResult.activeOrgId,
     sb,
   );
-  if (!payload) return serverError('Failed to build bootstrap response');
+  if (!payload) return serverError('Failed to build bootstrap response', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
 
   return ok(payload);
 }

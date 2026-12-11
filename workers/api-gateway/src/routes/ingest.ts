@@ -1,12 +1,12 @@
 import { forbidden, unauthorized, unprocessableEntity, serverError, json } from '../../../lib/http';
-import { requireBearerToken, safeParseJson } from '../../../lib/http/request';
-import { verifyJwt } from '../../../lib/auth';
-import { verifyApiKey, parseApiKey } from '../../../lib/api-keys';
+import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership } from '../../../lib/types';
 import { IngestEventRequestSchema, IngestOtelRequestSchema, type IngestEventRequest } from '../../../lib/types/usage';
 import { auth0VerifyParams, resolveUserId, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
 import { enforceOrgQuota } from '../lib/quota';
+import { parseJsonBody, requireBearer, verifyGatewayApiKey, verifyGatewayJwt } from '../lib/coded-errors';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 type IngestAuth =
   | { ok: true; type: 'jwt'; sub: string; userId: string; keyId: null }
@@ -43,7 +43,7 @@ async function resolveAuth(
   opts: IngestHandlerOptions,
   sb: SupabaseClient,
 ): Promise<IngestAuth> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
 
   const { token } = tokenResult;
@@ -52,15 +52,15 @@ async function resolveAuth(
   if (parsedKey.ok) {
     const secret = requireHmacSecret(opts.hmacSecret);
     if (!secret.ok) return secret;
-    const keyResult = await verifyApiKey(token, secret.hmacSecret, sb);
+    const keyResult = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
     if (!keyResult.ok) return keyResult;
     return { ok: true, type: 'api_key', userId: keyResult.userId, organizationId: keyResult.organizationId, keyId: keyResult.apiKey.id };
   }
 
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience, requireAudience: true });
+  const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
-  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
+  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
   // usage_events.user_id is a uuid FK, so the sub must be translated before it is written.
   const user = await resolveUserId(jwtResult.payload.sub, sb);
   if (!user.ok) return user;
@@ -75,7 +75,7 @@ async function assertOrgAccess(
   if (auth.type === 'api_key') {
     return auth.organizationId === orgId
       ? { ok: true }
-      : { ok: false, error: forbidden('API key does not belong to this organization') };
+      : { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
   }
 
   const result = await sb.query<OrgMembership>('organization_memberships', {
@@ -89,7 +89,7 @@ async function assertOrgAccess(
   });
 
   if (!result.ok || result.data.length === 0) {
-    return { ok: false, error: forbidden('Not a member of this organization') };
+    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
   }
 
   return { ok: true };
@@ -104,13 +104,13 @@ export async function handleIngestEvent(
   const auth = await resolveAuth(request, opts, sb);
   if (!auth.ok) return auth.error;
 
-  const bodyResult = await safeParseJson(request);
+  const bodyResult = await parseJsonBody(request);
   if (!bodyResult.ok) return bodyResult.error;
 
   const parsed = IngestEventRequestSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
     const errors = parsed.error.flatten().fieldErrors;
-    return unprocessableEntity('Validation failed', errors);
+    return unprocessableEntity('Validation failed', errors, GATEWAY_ERROR_CODE.REQUEST_INVALID);
   }
 
   const body = parsed.data;
@@ -141,7 +141,7 @@ export async function handleIngestEvent(
   });
 
   if (!insertResult.ok) {
-    return serverError('Failed to store usage event');
+    return serverError('Failed to store usage event', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   return applyRateLimitHeaders(
@@ -164,25 +164,25 @@ export async function handleIngestOtel(
   request: Request,
   opts: IngestHandlerOptions,
 ): Promise<Response> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return tokenResult.error;
 
   const parsedKey = parseApiKey(tokenResult.token);
-  if (!parsedKey.ok) return unauthorized('OTEL ingest requires API key authentication');
+  if (!parsedKey.ok) return unauthorized('OTEL ingest requires API key authentication', undefined, GATEWAY_ERROR_CODE.API_KEY_REQUIRED);
 
   const secret = requireHmacSecret(opts.hmacSecret);
   if (!secret.ok) return secret.error;
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-  const keyResult = await verifyApiKey(tokenResult.token, secret.hmacSecret, sb);
+  const keyResult = await verifyGatewayApiKey(tokenResult.token, secret.hmacSecret, sb);
   if (!keyResult.ok) return keyResult.error;
 
-  const bodyResult = await safeParseJson(request);
+  const bodyResult = await parseJsonBody(request);
   if (!bodyResult.ok) return bodyResult.error;
 
   const parsed = IngestOtelRequestSchema.safeParse(bodyResult.data);
   if (!parsed.success) {
-    return unprocessableEntity('Validation failed', parsed.error.flatten().fieldErrors);
+    return unprocessableEntity('Validation failed', parsed.error.flatten().fieldErrors, GATEWAY_ERROR_CODE.REQUEST_INVALID);
   }
 
   const { spans } = parsed.data;
@@ -210,7 +210,7 @@ export async function handleIngestOtel(
   });
 
   if (!insertResult.ok) {
-    return serverError('Failed to store OTEL spans');
+    return serverError('Failed to store OTEL spans', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   return applyRateLimitHeaders(

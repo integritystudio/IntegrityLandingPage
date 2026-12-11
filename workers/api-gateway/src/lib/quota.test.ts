@@ -264,7 +264,7 @@ describe('enforceOrgQuota — 429 mapping (TS04)', () => {
     if (!result.ok) {
       expect(result.response.status).toBe(429);
       const body = await result.response.json() as { error: { reason: string } };
-      expect(body.error.reason).toBe('minute_limit');
+      expect(body).toEqual({ error: { message: 'Too Many Requests', code: 'gateway_org_quota_exceeded', reason: 'minute_limit' } });
     }
   });
 

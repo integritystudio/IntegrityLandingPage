@@ -16,11 +16,12 @@
  * - One `audit_log` row per org opened, not per poll (`recordAdminOrgView`).
  */
 import { ok, forbidden, notFound, serviceUnavailable } from '../../../lib/http';
-import { requireBearerToken } from '../../../lib/http/request';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Organization } from '../../../lib/types';
 import { resolveJwtRateLimited, resolveUserId, type LoadResult, type UserTokenOptions } from '../lib/helpers';
+import { requireBearer } from '../lib/coded-errors';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { recordAdminOrgView } from '../lib/admin-view-audit';
 import { ADMIN_ORG_ROUTES, type AdminOrgRouteName } from '../lib/org-routes';
 import { loadBillingStatus } from './orgs';
@@ -73,9 +74,9 @@ export function parseStaffUserIds(raw: string | undefined): Set<string> {
  * list. The per-identity throttle applies, as on the other routes with no org quota.
  */
 async function resolveStaff(request: Request, opts: AdminRouteOptions, sb: SupabaseClient): Promise<StaffResult> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
-  if (parseApiKey(tokenResult.token).ok) return { ok: false, error: forbidden(ADMIN_API_KEYS_REFUSED) };
+  if (parseApiKey(tokenResult.token).ok) return { ok: false, error: forbidden(ADMIN_API_KEYS_REFUSED, undefined, GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED) };
 
   const auth = await resolveJwtRateLimited(request, opts);
   if (!auth.ok) return auth;
@@ -84,7 +85,7 @@ async function resolveStaff(request: Request, opts: AdminRouteOptions, sb: Supab
   if (!user.ok) return user;
 
   if (!parseStaffUserIds(opts.staffUserIds).has(user.userId)) {
-    return { ok: false, error: forbidden(ADMIN_STAFF_ONLY) };
+    return { ok: false, error: forbidden(ADMIN_STAFF_ONLY, undefined, GATEWAY_ERROR_CODE.STAFF_ONLY) };
   }
   return { ok: true, sub: auth.sub, userId: user.userId };
 }
@@ -100,8 +101,8 @@ async function orgExists(sb: SupabaseClient, orgId: string): Promise<LoadResult<
     filters: [{ column: 'id', operator: 'eq', value: orgId }],
     limit: 1,
   });
-  if (!result.ok) return { ok: false, error: serviceUnavailable('Organizations query failed') };
-  if (result.data.length === 0) return { ok: false, error: notFound('Organization not found') };
+  if (!result.ok) return { ok: false, error: serviceUnavailable('Organizations query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (result.data.length === 0) return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
   return { ok: true, data: true };
 }
 
@@ -145,7 +146,7 @@ export async function handleAdminListOrgs(request: Request, opts: AdminRouteOpti
     select: ADMIN_ORG_SELECT,
     order: ADMIN_ORG_ORDER,
   });
-  if (!result.ok) return serviceUnavailable('Organizations query failed');
+  if (!result.ok) return serviceUnavailable('Organizations query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
 
   return ok({ organizations: result.data });
 }

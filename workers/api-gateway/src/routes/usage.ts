@@ -1,13 +1,13 @@
 import { ok, forbidden, unauthorized, serverError } from '../../../lib/http';
-import { requireBearerToken } from '../../../lib/http/request';
-import { verifyJwt } from '../../../lib/auth';
-import { verifyApiKey, parseApiKey } from '../../../lib/api-keys';
+import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, Entitlement, UsageBucket as UsageBucketBase } from '../../../lib/types';
 import type { EntitlementMap } from '../../../lib/entitlements';
 import { buildEntitlementMap, loadOrgPlan, auth0VerifyParams, resolveUserId, requireHmacSecret, type UserTokenOptions, type LoadResult } from '../lib/helpers';
 import { getQuotaStatus, type QuotaStatusResponse } from '../lib/quota';
 import type { AuthResult } from '../../../lib/types/handler-options';
+import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt } from '../lib/coded-errors';
+import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 // SupabaseRow requires an index signature; UsageBucketBase does not include one.
 type UsageBucket = UsageBucketBase & Record<string, unknown>;
@@ -45,7 +45,7 @@ async function resolveAuth(
   opts: UsageHandlerOptions,
   sb: SupabaseClient,
 ): Promise<AuthResult> {
-  const tokenResult = requireBearerToken(request);
+  const tokenResult = await requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
 
   const { token } = tokenResult;
@@ -55,16 +55,16 @@ async function resolveAuth(
   if (parsedKey.ok) {
     const secret = requireHmacSecret(opts.hmacSecret);
     if (!secret.ok) return secret;
-    const keyResult = await verifyApiKey(token, secret.hmacSecret, sb);
+    const keyResult = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
     if (!keyResult.ok) return keyResult;
     return { ok: true, type: 'api_key', userId: keyResult.userId, organizationId: keyResult.organizationId };
   }
 
   // Otherwise treat as JWT
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience, requireAudience: true });
+  const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
-  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
+  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
   // Resolve to the internal users.id here so both auth branches expose a UUID and the
   // membership filters below cannot be handed an Auth0 sub by mistake.
   const user = await resolveUserId(jwtResult.payload.sub, sb);
@@ -77,10 +77,10 @@ async function assertOrgAccess(
   orgId: string,
   sb: SupabaseClient,
 ): Promise<{ ok: true } | { ok: false; error: Response }> {
-  if (!auth.ok) return { ok: false, error: unauthorized() };
+  if (!auth.ok) return { ok: false, error: unauthorized(undefined, undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
 
   if (auth.type === 'api_key') {
-    if (auth.organizationId !== orgId) return { ok: false, error: forbidden('API key does not belong to this organization') };
+    if (auth.organizationId !== orgId) return { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
     return { ok: true };
   }
 
@@ -96,7 +96,7 @@ async function assertOrgAccess(
   });
 
   if (!result.ok || result.data.length === 0) {
-    return { ok: false, error: forbidden('Not a member of this organization') };
+    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
   }
 
   return { ok: true };
@@ -125,7 +125,7 @@ export async function loadUsageSummary(sb: SupabaseClient, orgId: string): Promi
   });
 
   if (!result.ok) {
-    return { ok: false, error: serverError('Failed to load usage data') };
+    return { ok: false, error: serverError('Failed to load usage data', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   return { ok: true, data: { org_id: orgId, period_start: monthStart, buckets: result.data } };
@@ -141,7 +141,7 @@ export async function loadEntitlements(sb: SupabaseClient, orgId: string): Promi
   ]);
 
   if (!result.ok) {
-    return { ok: false, error: serverError('Failed to load entitlements') };
+    return { ok: false, error: serverError('Failed to load entitlements', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   return { ok: true, data: { org_id: orgId, entitlements: buildEntitlementMap(result.data, plan) } };
