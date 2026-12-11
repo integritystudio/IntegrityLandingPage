@@ -125,13 +125,28 @@ expected_tables() {
   ' | sed -E 's/^public\.//' | sort -u
 }
 
-# Parse CREATE [OR REPLACE] FUNCTION [public.]name( from all migration files.
+# Functions replay the same way as tables: CREATE [OR REPLACE] FUNCTION adds a
+# name, DROP FUNCTION [IF EXISTS] removes it, in file+line order. Before
+# 2026-12-11 this only collected creates, so 20261210010000 (which drops
+# update_org_billing and replace_entitlements, created by 20261209020000) turned
+# the check red for two functions that are absent by design. Names only, as the
+# live query is: dropping one overload of a name that keeps another is not seen.
 expected_functions() {
-  grep -rhi 'create.*function' "$MIGRATIONS_DIR" \
-    | grep -v '^--' \
-    | tr '[:upper:]' '[:lower:]' \
-    | sed -E 's/.*function (public\.)?([a-zA-Z_][a-zA-Z0-9_]*)\(.*/\2/' \
-    | sort -u
+  ls "$MIGRATIONS_DIR"/*.sql | sort | while read -r f; do
+    grep -v '^--' "$f" | tr '[:upper:]' '[:lower:]'
+  done | awk '
+    /create.*function/ {
+      if (match($0, /function (public\.)?[a-z_][a-z0-9_]*\(/)) {
+        n = substr($0, RSTART, RLENGTH - 1); sub(/.* /, "", n); live[n] = 1
+      }
+    }
+    /drop function/ {
+      if (match($0, /drop function (if exists )?(public\.)?[a-z_][a-z0-9_]*/)) {
+        n = substr($0, RSTART, RLENGTH); sub(/.* /, "", n); delete live[n]
+      }
+    }
+    END { for (n in live) print n }
+  ' | sed -E 's/^public\.//' | sort -u
 }
 
 # ── Fetch live objects ────────────────────────────────────────────────────────
