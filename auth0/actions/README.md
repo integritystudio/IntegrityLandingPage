@@ -39,6 +39,14 @@ the address), and a rejected insert is followed by a re-read by `auth0_id`, so t
 concurrent first logins resolves the winner's row instead of being denied. Deploy by patching
 `code` only.
 
+**Also not yet deployed (2026-12-11, review of this Action):** a new row stores an unverified
+address as a placeholder, `unverified+<auth0 user id>@invalid`, not the address claimed. Before,
+anyone could sign up with an address they do not own, never verify it, and hold it in
+`users.email`, so its real owner's first login hit `users_email_key` and was denied for good.
+`users.email` is `NOT NULL`, hence a placeholder rather than no value; the step 1 profile write
+replaces it with the real address on the first login after verification. An identity with no
+address at all still inserts none and is denied. Same deploy: patch `code` only.
+
 `.cjs` because Actions use CommonJS (`exports.onExecutePostLogin`) and this repo's root package is ESM.
 Every production login runs the post-login Action, so a broken version stops logins: run
 `npm run test:auth0-actions` before deploying, and keep the previous version number for a rollback

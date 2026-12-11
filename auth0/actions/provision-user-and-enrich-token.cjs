@@ -36,6 +36,20 @@ function isAuth0Subject(value) {
 }
 
 /**
+ * users.email is NOT NULL and unique, so a row needs an address before one is verified. An
+ * unverified address is never stored there (it would let anyone hold an address and make
+ * `users_email_key` deny its real owner's first login); the row gets this placeholder instead,
+ * on the reserved `.invalid` domain (RFC 2606), unique per identity. Step 1 replaces it with
+ * the real address on the first login after the address is verified.
+ */
+const UNVERIFIED_EMAIL_DOMAIN = 'invalid';
+const UNVERIFIED_EMAIL_LOCAL_PREFIX = 'unverified+';
+
+function unverifiedPlaceholderEmail(auth0Id) {
+  return `${UNVERIFIED_EMAIL_LOCAL_PREFIX}${auth0Id.replace(/[^A-Za-z0-9]/g, '-')}@${UNVERIFIED_EMAIL_DOMAIN}`;
+}
+
+/**
  * Supabase Third-Party Auth maps a token to the `authenticated` database role only when it
  * carries a bare `role` claim (CR62). Auth0 strips non-namespaced claims from access tokens,
  * so it goes on the ID token — and only for the clients named in the SUPABASE_TPA_CLIENT_IDS
@@ -129,9 +143,8 @@ exports.onExecutePostLogin = async (event, api) => {
   //    (a) An unverified address can be registered by anyone; re-linking without
   //    verification lets whoever registers the address inherit an existing row's
   //    memberships and roles. Skip the lookup when unverified. Step 3 then inserts a
-  //    fresh row; if a row already holds this email, `users_email_key` rejects the
-  //    insert, no app user id resolves, and the login is denied (CR69), so the new
-  //    identity inherits nothing.
+  //    fresh row holding a placeholder address, not the claimed one, so the new
+  //    identity inherits nothing and holds no one else's address.
   //
   //    (b) Social and enterprise connections (Google, GitHub, SAML, …) assert
   //    email_verified on the IdP's word. If re-linking is permitted from those
@@ -180,12 +193,17 @@ exports.onExecutePostLogin = async (event, api) => {
     }
   }
 
-  // 3. Provision new public.users row if still not found
+  // 3. Provision new public.users row if still not found. Only a verified address is stored;
+  //    an unverified one is replaced by a placeholder, so it cannot block the address's real
+  //    owner (review of 2026-12-11). An identity with no address at all inserts none, which
+  //    users.email's NOT NULL rejects, and the login is denied below as before.
   if (!Array.isArray(users) || !users[0]) {
+    const hasAddress = typeof email === 'string' && email !== '';
+    const insertEmail = verifiedEmail ? email : hasAddress ? unverifiedPlaceholderEmail(auth0Id) : undefined;
     const insertRes = await fetch(`${SUPABASE_URL}/rest/v1/users`, {
       method: 'POST',
       headers,
-      body: JSON.stringify({ auth0_id: auth0Id, email, ...profile }),
+      body: JSON.stringify({ auth0_id: auth0Id, email: insertEmail, ...profile }),
     });
     if (insertRes.ok) {
       const inserted = await insertRes.json();

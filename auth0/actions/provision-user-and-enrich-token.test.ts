@@ -276,33 +276,67 @@ describe('post-login Action — profile write (UA02)', () => {
 
     // Email lookup must be skipped entirely.
     expect(calls.some((c) => c.method === 'GET' && c.url.pathname.endsWith('/users'))).toBe(false);
-    // A new row must be provisioned (step 3).
+    // A new row must be provisioned (step 3), holding a placeholder, not the unverified address.
     expect(calls.find((c) => c.method === 'POST')?.body).toMatchObject({
       auth0_id: AUTH0_ID,
-      email: EMAIL,
+      email: 'unverified+auth0-user-1@invalid',
       email_verified: false,
     });
     expect(accessClaims[`${CLAIM}app_user_id`]).toBe(APP_USER_ID);
   },
   );
 
-  it('grants no app claims when an unverified identity shares an existing row\'s email (CR51)', async () => {
-    // users_email_key rejects the insert, so nothing links the new identity to the old row.
+  it('gives an unverified identity that shares an existing row\'s email a fresh row, never the existing one (CR51)', async () => {
+    const NEW_APP_USER_ID = '00000000-0000-4000-8000-000000000002';
     const calls = stubFetch({
       'PATCH users?auth0_id': rows([]),
-      'GET users?email': rows([{ id: APP_USER_ID, email: EMAIL }]),
-      'POST users': rows(EMAIL_KEY_CONFLICT, 409),
-      // The insert's failure is followed by a re-read for a concurrent login's row (S14).
-      'GET users?auth0_id': rows([]),
+      // No 'GET users?email' route: an unverified identity must not look rows up by email.
+      'POST users': rows([{ id: NEW_APP_USER_ID }], 201),
       ...noRoles,
     });
-    const { api, accessClaims, idClaims } = makeApi();
+    const { api, accessClaims } = makeApi();
 
     await onExecutePostLogin(makeEvent({ user: { email_verified: false } }), api);
 
-    expect(calls.some((c) => c.url.searchParams.has('id'))).toBe(false);
-    expect(accessClaims).toEqual({});
-    expect(idClaims).toEqual({});
+    // Nothing links the new identity to the old row, and its row holds no claimed address.
+    expect(calls.some((c) => c.url.searchParams.has('id') || c.url.searchParams.has('email'))).toBe(false);
+    expect(calls.find((c) => c.method === 'POST')?.body?.email).not.toBe(EMAIL);
+    expect(accessClaims[`${CLAIM}app_user_id`]).toBe(NEW_APP_USER_ID);
+  });
+
+  // Review of 2026-12-11: an unverified sign-up used to store the claimed address, so the
+  // address's real owner's first login hit users_email_key and was denied for good.
+  it('stores a placeholder, not an unverified address, on a new row, so the address stays free for its owner', async () => {
+    const calls = stubFetch({
+      'PATCH users?auth0_id': rows([]),
+      'POST users': rows([{ id: APP_USER_ID }], 201),
+      ...noRoles,
+    });
+
+    await onExecutePostLogin(makeEvent({ user: { email: 'victim@corp.com', email_verified: false } }), makeApi().api);
+
+    const inserted = calls.find((c) => c.method === 'POST')?.body;
+    expect(inserted?.email).toBe('unverified+auth0-user-1@invalid');
+    expect(inserted?.email_verified).toBe(false);
+  });
+
+  it('gives each unverified identity its own placeholder, so two cannot collide on users_email_key', async () => {
+    const placeholders: unknown[] = [];
+    for (const user_id of [AUTH0_ID, OTHER_AUTH0_ID]) {
+      const calls = stubFetch({ 'PATCH users?auth0_id': rows([]), 'POST users': rows([{ id: APP_USER_ID }], 201), ...noRoles });
+      await onExecutePostLogin(makeEvent({ user: { user_id, email: 'same@corp.com', email_verified: false } }), makeApi().api);
+      placeholders.push(calls.find((c) => c.method === 'POST')?.body?.email);
+    }
+
+    expect(new Set(placeholders).size).toBe(2);
+  });
+
+  it('replaces the placeholder with the real address on the first login after verification', async () => {
+    const calls = stubFetch({ 'PATCH users?auth0_id': rows([{ id: APP_USER_ID, email: 'unverified+auth0-user-1@invalid' }]), ...noRoles });
+
+    await onExecutePostLogin(makeEvent(), makeApi().api);
+
+    expect(calls[0]?.body).toMatchObject({ email: EMAIL });
   });
 
   // CR65: email-based re-linking is restricted to the `auth0` (database) connection strategy.
