@@ -13,6 +13,7 @@ import { GATEWAY_ERROR_CODE, type GatewayErrorCode } from './error-codes';
 import { createAuth0JwtFixture, TEST_AUTH0_OPTS, TEST_AUTH0_DOMAIN, type Auth0JwtFixture } from '../../lib/test-helpers/auth0-jwt-stub';
 import { generateApiKey, hashApiKeySecret } from '../../lib/api-keys';
 import { IDENTITY_RATE_LIMIT_MAX, ORG_RATE_LIMIT_MAX, resetIdentityRateLimit, resetOrgRateLimit } from './lib/rate-limit';
+import { DEPENDENCY_RETRY_AFTER_SECONDS } from './lib/coded-errors';
 import { resetAdminViewAudit } from './lib/admin-view-audit';
 import { resetJwksCache } from '../../lib/auth';
 import * as meRoutes from './routes/me';
@@ -148,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -167,7 +169,30 @@ interface Case {
   jwksDown?: boolean;
   /** Runs before the request, for a case that needs a spy (an exception no stub can cause). */
   setup?: () => void;
+  /**
+   * The `Retry-After` this case answers with, where its code alone does not say (`RETRY_AFTER_BY_CODE`): a window's
+   * seconds left, or none for an unhealthy `/health` whose cause is a setting. `null` is "no header".
+   */
+  retryAfter?: string | null;
 }
+
+/** How long before the seeded rate-limit windows end, so `Retry-After` is known: Date is frozen in that test. */
+const WINDOW_LEFT_MS = 30_000;
+const WINDOW_LEFT_SECONDS = '30';
+/** The fixed wait every "dependency down" 503 asks for. */
+const DEPENDENCY_RETRY_AFTER = '10';
+
+/**
+ * The `Retry-After` each code is answered with (observability-toolkit docs/reliability/error-and-limit-handling.md
+ * § 3, step 6 item 4): the fixed wait on a dependency that is down, and none on any other code, every "refused us",
+ * "not configured" and final refusal among them. A case's own `retryAfter` wins.
+ */
+const RETRY_AFTER_BY_CODE: Partial<Record<GatewayErrorCode, string>> = {
+  [GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE]: DEPENDENCY_RETRY_AFTER,
+  [GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE]: DEPENDENCY_RETRY_AFTER,
+  [GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE]: DEPENDENCY_RETRY_AFTER,
+  [GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED]: DEPENDENCY_RETRY_AFTER,
+};
 
 const bearer = () => userToken;
 const orgPath = (sub: string) => `/v1/orgs/${ORG}${sub}`;
@@ -192,9 +217,16 @@ const CASES: Case[] = [
   { name: 'unknown org sub-path', status: 404, code: GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND, path: orgPath('/nope'), token: bearer },
 
   // /health
+  // An unbound QUOTA_DO is a missing setting: no Retry-After, even with the database down too.
   {
     name: 'health: database and quota binding unhealthy', status: 503, code: GATEWAY_ERROR_CODE.UNHEALTHY, path: '/health',
-    db: () => ({ 'GET organizations': fail(500) }), env: () => ({ QUOTA_DO: undefined as unknown as DurableObjectNamespace }),
+    db: () => ({ 'GET organizations': fail(500) }), env: () => ({ QUOTA_DO: undefined as unknown as DurableObjectNamespace }), retryAfter: null,
+  },
+  { name: 'health: database down', status: 503, code: GATEWAY_ERROR_CODE.UNHEALTHY, path: '/health', db: () => ({ 'GET organizations': fail(500) }), retryAfter: DEPENDENCY_RETRY_AFTER },
+  { name: 'health: database refuses our key', status: 503, code: GATEWAY_ERROR_CODE.UNHEALTHY, path: '/health', db: () => ({ 'GET organizations': fail(401) }), retryAfter: null },
+  {
+    name: 'health: SUPABASE_SERVICE_ROLE_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.UNHEALTHY, path: '/health',
+    db: () => ({ 'GET organizations': fail(401) }), env: () => ({ SUPABASE_SERVICE_ROLE_KEY: '' }), retryAfter: null,
   },
 
   // /v1/orgs/:id pre-check (preVerifyToken), edge rate limit and quota
@@ -229,7 +261,8 @@ const CASES: Case[] = [
   { name: 'org route: membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organization_memberships': fail() }) },
   {
     name: 'org route: edge rate limit', status: 429, code: GATEWAY_ERROR_CODE.ORG_RATE_LIMITED, path: orgPath('/dashboard'), token: bearer,
-    env: () => ({ RATE_LIMIT_KV: mapKv({ [`gw_org_rl:${ORG}`]: { count: ORG_RATE_LIMIT_MAX, resetAt: Date.now() + 30_000 } }) }),
+    env: () => ({ RATE_LIMIT_KV: mapKv({ [`gw_org_rl:${ORG}`]: { count: ORG_RATE_LIMIT_MAX, resetAt: Date.now() + WINDOW_LEFT_MS } }) }),
+    retryAfter: WINDOW_LEFT_SECONDS,
   },
   { name: 'org route: plan quota spent', status: 429, code: GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED, path: orgPath('/dashboard'), token: bearer, env: () => ({ QUOTA_DO: quotaDo(429, MINUTE_LIMITED) }) },
 
@@ -368,7 +401,8 @@ const CASES: Case[] = [
   // GET /v1/me
   {
     name: 'me: identity rate limit', status: 429, code: GATEWAY_ERROR_CODE.IDENTITY_RATE_LIMITED, path: '/v1/me', token: bearer,
-    env: () => ({ RATE_LIMIT_KV: mapKv({ [`gw_id_rl:${SUB}`]: { count: IDENTITY_RATE_LIMIT_MAX, resetAt: Date.now() + 30_000 } }) }),
+    env: () => ({ RATE_LIMIT_KV: mapKv({ [`gw_id_rl:${SUB}`]: { count: IDENTITY_RATE_LIMIT_MAX, resetAt: Date.now() + WINDOW_LEFT_MS } }) }),
+    retryAfter: WINDOW_LEFT_SECONDS,
   },
   { name: 'me: no bearer token', status: 401, code: GATEWAY_ERROR_CODE.AUTH_MISSING, path: '/v1/me' },
   { name: 'me: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me', token: bearer, db: () => ({ 'GET users': fail() }) },
@@ -544,6 +578,35 @@ describe('every refusal carries a code (step 6)', () => {
   it.each(NOT_RETRYABLE)('%s sends no Retry-After', async (name) => {
     const res = await drive(CASES.find((c) => c.name === name)!);
     expect(res.headers.get('Retry-After')).toBeNull();
+  });
+
+  // The org-quota 429 takes its Retry-After from the quota object (step 7, and quota.test.ts).
+  const RETRY_AFTER_CASES = CASES.filter((c) => c.code !== GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED);
+  it.each(RETRY_AFTER_CASES.map((c) => [c.name, c] as const))('%s: Retry-After as its class says', async (_name, c) => {
+    // Date frozen, so a seeded window's seconds left are exact.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const expected = c.retryAfter !== undefined ? c.retryAfter : (RETRY_AFTER_BY_CODE[c.code] ?? null);
+    const res = await drive(c);
+    vi.useRealTimers();
+    expect(res.headers.get('Retry-After')).toBe(expected);
+  });
+
+  it('asks for a 10 s wait on a dependency that is down', () => {
+    expect(String(DEPENDENCY_RETRY_AFTER_SECONDS)).toBe(DEPENDENCY_RETRY_AFTER);
+  });
+
+  it('the identity 429 sends the same wait in the header as in the body', async () => {
+    const res = await drive(CASES.find((c) => c.name === 'me: identity rate limit')!);
+    const body = await res.json() as { error: { details: { retry_after_seconds: number } } };
+    expect(res.headers.get('Retry-After')).toBe(String(body.error.details.retry_after_seconds));
+  });
+
+  it('the org edge 429 sends RateLimit fields from the limiter: its limit and window, none left, the reset', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const res = await drive(CASES.find((c) => c.name === 'org route: edge rate limit')!);
+    vi.useRealTimers();
+    expect(res.headers.get('RateLimit-Policy')).toBe(`"org_edge";q=${ORG_RATE_LIMIT_MAX};w=60`);
+    expect(res.headers.get('RateLimit')).toBe(`"org_edge";r=0;t=${WINDOW_LEFT_SECONDS}`);
   });
 
   it('every code in GATEWAY_ERROR_CODE is driven by at least one case', () => {

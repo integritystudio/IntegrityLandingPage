@@ -220,6 +220,23 @@ export async function checkOrgRateLimit(
   return { allowed: true };
 }
 
+/** The `RateLimit` policy name of the per-org edge limit, distinct from the quota object's `"minute"` and `"month"`. */
+export const ORG_RATE_LIMIT_POLICY = 'org_edge';
+
+/**
+ * The IETF `RateLimit-Policy` and `RateLimit` fields (draft-ietf-httpapi-ratelimit-headers) for an org the edge
+ * limit refused: the limit and window it counts, none left, and the seconds until the window that refused resets,
+ * as `checkOrgRateLimit` read them from its own state (the in-memory or the KV window, whichever refused). Sent on
+ * the 429 only: on a pass the quota object's fields describe the request, and a second policy there would read as
+ * a second limit the caller is near.
+ */
+export function orgRateLimitRefusalHeaders(retryAfterSeconds: number): Record<string, string> {
+  return {
+    'RateLimit-Policy': `"${ORG_RATE_LIMIT_POLICY}";q=${ORG_RATE_LIMIT_MAX};w=${ORG_RATE_LIMIT_WINDOW_SECONDS}`,
+    RateLimit: `"${ORG_RATE_LIMIT_POLICY}";r=0;t=${retryAfterSeconds}`,
+  };
+}
+
 /** Reset org rate limit module state. Tests only. */
 export function resetOrgRateLimit(): void {
   orgInMemoryWindows.clear();

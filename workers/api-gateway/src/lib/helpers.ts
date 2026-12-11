@@ -1,4 +1,4 @@
-import { unauthorized, tooManyRequests, serviceUnavailable, forbidden, notFound } from '../../../lib/http';
+import { unauthorized, errorResponse, serviceUnavailable, forbidden, notFound } from '../../../lib/http';
 import { checkIdentityRateLimit } from './rate-limit';
 import { auth0JwtKey, auth0IssuerFor } from '../../../lib/auth';
 import type { JwtVerificationKey } from '../../../lib/auth';
@@ -11,6 +11,8 @@ import type { SupabaseClient } from '../../../lib/supabase';
 import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from './coded-errors';
+
+const STATUS_TOO_MANY_REQUESTS = 429;
 
 export interface AuditLogEntry {
   organization_id?: string;
@@ -234,9 +236,17 @@ export async function resolveJwtRateLimited(
 
   const limit = await checkIdentityRateLimit(auth.sub, { RATE_LIMIT_KV: opts.rateLimitKv });
   if (!limit.allowed) {
+    // The wait in the header too, not only in the body: the seconds to the window's end (§ 3).
+    const retryAfter = String(limit.retryAfterSeconds);
     return {
       ok: false,
-      error: tooManyRequests('Too many requests', { retry_after_seconds: limit.retryAfterSeconds }, GATEWAY_ERROR_CODE.IDENTITY_RATE_LIMITED),
+      error: errorResponse(
+        STATUS_TOO_MANY_REQUESTS,
+        'Too many requests',
+        { retry_after_seconds: limit.retryAfterSeconds },
+        { headers: { 'Retry-After': retryAfter } },
+        GATEWAY_ERROR_CODE.IDENTITY_RATE_LIMITED,
+      ),
     };
   }
 

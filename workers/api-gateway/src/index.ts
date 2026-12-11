@@ -20,7 +20,7 @@ import { QuotaDurableObject } from './durable-objects/quota';
 import { enforceOrgQuota } from './lib/quota';
 import { contextTracer } from './lib/dependency-span';
 import { preVerifyToken } from './lib/helpers';
-import { checkOrgRateLimit } from './lib/rate-limit';
+import { checkOrgRateLimit, orgRateLimitRefusalHeaders } from './lib/rate-limit';
 import { meteredRoute, recordMeteredRequest } from './lib/usage-ledger';
 import { chargesMonthlyQuota, matchAdminOrgRoute, matchOrgRoute } from './lib/org-routes';
 import { createSupabaseClient } from '../../lib/supabase';
@@ -358,6 +358,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
           headers: {
             'Content-Type': 'application/json',
             'Retry-After': String(orgRateLimit.retryAfterSeconds),
+            ...orgRateLimitRefusalHeaders(orgRateLimit.retryAfterSeconds),
           },
         },
       ));

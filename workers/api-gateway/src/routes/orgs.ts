@@ -7,7 +7,7 @@ import type { Organization, OrgRole, OrgMembership, Entitlement, ApiKeyTier } fr
 import { effectivePlan, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
 import { resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
-import { requireBearer, supabaseFailure } from '../lib/coded-errors';
+import { dependencyUnavailable, requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface OrgsHandlerOptions extends UserTokenOptions {
@@ -408,14 +408,14 @@ function stripeErrorResponse(route: string, message: string, e: unknown): Respon
   const failure = classifyStripeFailure(e);
   console.error(`[${route}] Stripe error (${failure}):`, e);
   if (failure === 'refused') return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.STRIPE_REFUSED);
-  if (failure === 'unavailable') return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE);
+  if (failure === 'unavailable') return dependencyUnavailable(message, GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE);
   return serverError(message, undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
 }
 
 /** A session with no URL is a reply this Worker cannot use: Dependency down (§ 2, "answered unreadably"). */
 function stripeNoSessionUrl(route: string): Response {
   console.error(`[${route}] Stripe returned a session with no URL`);
-  return serviceUnavailable('Stripe response missing session URL', undefined, GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE);
+  return dependencyUnavailable('Stripe response missing session URL', GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE);
 }
 
 /**

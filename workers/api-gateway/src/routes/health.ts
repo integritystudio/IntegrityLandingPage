@@ -1,11 +1,20 @@
 import { createSupabaseClient } from '../../../lib/supabase';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
+import { dependencyRetryHeaders, isSupabaseRefusal } from '../lib/coded-errors';
 
 type ComponentStatus = 'healthy' | 'degraded' | 'unhealthy';
 
 const PAGERDUTY_EVENTS_URL = 'https://events.pagerduty.com/v2/enqueue';
 const PAGERDUTY_DEDUP_KEY = 'api-gateway-health';
 const DB_CHECK_TIMEOUT_MS = 5_000;
+
+/** The database probe's answer, and whether Supabase refused the service-role key (401 or 403). */
+interface DatabaseCheck {
+  status: ComponentStatus;
+  refused: boolean;
+}
+
+const DATABASE_UNREACHABLE: DatabaseCheck = { status: 'unhealthy', refused: false };
 
 interface HealthCheckResult {
   database: ComponentStatus;
@@ -36,8 +45,9 @@ export async function handleHealthCheck(
     checkDurableObject(quotaDO),
   ]);
 
+  const database = dbCheck.status === 'fulfilled' ? dbCheck.value : DATABASE_UNREACHABLE;
   const result: HealthCheckResult = {
-    database: dbCheck.status === 'fulfilled' ? dbCheck.value : 'unhealthy',
+    database: database.status,
     durableObjects: doCheck.status === 'fulfilled' ? doCheck.value : 'unhealthy',
     timestamp: new Date().toISOString(),
   };
@@ -51,13 +61,25 @@ export async function handleHealthCheck(
 
   // A 503 carries `code` beside the component fields; a 200 body is unchanged.
   const body = allHealthy ? result : { ...result, code: GATEWAY_ERROR_CODE.UNHEALTHY };
+  const configured = Boolean(supabaseUrl) && Boolean(serviceRoleKey);
+  const retry = dependencyDown(result, database, configured) ? dependencyRetryHeaders() : {};
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...retry },
   });
 }
 
-async function checkDatabase(supabaseUrl: string, serviceRoleKey: string): Promise<ComponentStatus> {
+/**
+ * Whether the unhealthy answer is a dependency down, which a wait may fix, so it carries `Retry-After`: the
+ * database probe failed while the Supabase settings are set and Supabase did not refuse the key, and the quota
+ * namespace is bound. An unbound `QUOTA_DO` or an unset `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is a missing
+ * setting, and a refused key needs an operator: no wait fixes either.
+ */
+function dependencyDown(result: HealthCheckResult, database: DatabaseCheck, configured: boolean): boolean {
+  return configured && result.durableObjects === 'healthy' && database.status !== 'healthy' && !database.refused;
+}
+
+async function checkDatabase(supabaseUrl: string, serviceRoleKey: string): Promise<DatabaseCheck> {
   const timeout = new Promise<never>((_, reject) =>
     setTimeout(() => reject(new Error('db health check timeout')), DB_CHECK_TIMEOUT_MS),
   );
@@ -67,9 +89,9 @@ async function checkDatabase(supabaseUrl: string, serviceRoleKey: string): Promi
       sb.query('organizations', { select: 'id', limit: 1 }),
       timeout,
     ]);
-    return result.ok ? 'healthy' : 'degraded';
+    return result.ok ? { status: 'healthy', refused: false } : { status: 'degraded', refused: isSupabaseRefusal(result.error) };
   } catch {
-    return 'unhealthy';
+    return DATABASE_UNREACHABLE;
   }
 }
 

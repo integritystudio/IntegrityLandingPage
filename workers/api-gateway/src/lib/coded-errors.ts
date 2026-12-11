@@ -12,11 +12,43 @@ import { verifyApiKey, type VerifyApiKeyResult } from '../../../lib/api-keys';
 import { zodValidationError } from '../../../lib/validation';
 import type { SupabaseClient } from '../../../lib/supabase';
 import type { ZodError } from 'zod';
-import { serviceUnavailable } from '../../../lib/http';
+import { errorResponse, serviceUnavailable } from '../../../lib/http';
 import { GATEWAY_ERROR_CODE, type GatewayErrorCode } from '../error-codes';
 import { supabaseErrorType } from './dependency-span';
 
 const STATUS_SERVICE_UNAVAILABLE = 503;
+const RETRY_AFTER_HEADER = 'Retry-After';
+
+/**
+ * The `Retry-After` of a dependency that is down (docs/reliability/error-and-limit-handling.md in
+ * observability-toolkit, § 2 "Dependency down"): short and fixed, since the gateway cannot know when
+ * Supabase, Auth0, Stripe or the revocation function recovers. The 10 s obtool-api's `d1_overloaded` asks for.
+ */
+export const DEPENDENCY_RETRY_AFTER_SECONDS = 10;
+
+/**
+ * The codes that mean "a dependency was down, retry soon". Every response with one carries
+ * `Retry-After: DEPENDENCY_RETRY_AFTER_SECONDS`; no other 503 does: a "refused us" or "not configured" code
+ * names a fault no wait fixes.
+ */
+const DEPENDENCY_DOWN_CODES = [
+  GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE,
+  GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE,
+  GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE,
+  GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED,
+] as const;
+export type DependencyDownCode = (typeof DEPENDENCY_DOWN_CODES)[number];
+const DEPENDENCY_DOWN_CODE_SET: ReadonlySet<GatewayErrorCode> = new Set(DEPENDENCY_DOWN_CODES);
+
+/** The headers of a "dependency down" 503: `Retry-After` of `DEPENDENCY_RETRY_AFTER_SECONDS`. */
+export function dependencyRetryHeaders(): Record<string, string> {
+  return { [RETRY_AFTER_HEADER]: String(DEPENDENCY_RETRY_AFTER_SECONDS) };
+}
+
+/** `serviceUnavailable` for a dependency that is down: the same body, with the fixed `Retry-After`. */
+export function dependencyUnavailable(message: string, code: DependencyDownCode): Response {
+  return errorResponse(STATUS_SERVICE_UNAVAILABLE, message, undefined, { headers: dependencyRetryHeaders() }, code);
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -37,10 +69,13 @@ export async function withErrorCode(response: Response, code: GatewayErrorCode):
   if (!isRecord(body) || !isRecord(body.error)) return response;
   const { message, ...rest } = body.error;
   const tagged = { ...body, error: { message, code, ...rest } };
+  const headers = new Headers(response.headers);
+  // A shared helper's 503 that the code names "dependency down" gets the gateway's fixed wait.
+  if (DEPENDENCY_DOWN_CODE_SET.has(code)) headers.set(RETRY_AFTER_HEADER, String(DEPENDENCY_RETRY_AFTER_SECONDS));
   return new Response(JSON.stringify(tagged), {
     status: response.status,
     statusText: response.statusText,
-    headers: response.headers,
+    headers,
   });
 }
 
@@ -59,7 +94,7 @@ export function isSupabaseRefusal(error: string | undefined): boolean {
 /**
  * The 503 for a failed Supabase call: `gateway_supabase_refused` when Supabase refused the
  * service-role key (an operator must fix it; no retry passes), else
- * `gateway_supabase_unavailable` (down; retry). Neither sends `Retry-After` here. `error` is
+ * `gateway_supabase_unavailable` (down; retry, with `Retry-After`). `error` is
  * the client's `error` text; undefined when the failure carried none, which reads as down.
  */
 export function supabaseFailure(message: string, error: string | undefined): Response {
@@ -67,7 +102,7 @@ export function supabaseFailure(message: string, error: string | undefined): Res
     console.error('[supabase] the service-role key was refused:', supabaseErrorType(error ?? ''));
     return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.SUPABASE_REFUSED);
   }
-  return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  return dependencyUnavailable(message, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
 }
 
 /** `requireBearerToken`, with `gateway_auth_missing` on its 401. */

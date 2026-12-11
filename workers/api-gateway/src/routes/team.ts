@@ -1,9 +1,9 @@
-import { conflict, forbidden, getBearerToken, notFound, ok, serviceUnavailable, unauthorized } from '../../../lib/http';
+import { conflict, forbidden, getBearerToken, notFound, ok, unauthorized } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import { getDomain } from 'tldts';
 import { isFreeEmailDomain } from '../lib/free-email-domains';
 import { issuerHost, resolveJwtRateLimited, resolveUserId, writeAuditLog, type UserTokenOptions } from '../lib/helpers';
-import { supabaseFailure } from '../lib/coded-errors';
+import { dependencyUnavailable, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 /**
@@ -128,14 +128,14 @@ async function fetchVerifiedEmail(auth0Host: string, token: string): Promise<Ver
     });
   } catch (err) {
     console.error('[team] Auth0 /userinfo unreachable', err);
-    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
+    return { ok: false, error: dependencyUnavailable('Could not verify email', GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
   if (USERINFO_TOKEN_REJECTED.has(res.status)) {
     return { ok: false, error: unauthorized('Could not verify email', undefined, GATEWAY_ERROR_CODE.USERINFO_REFUSED) };
   }
   if (!res.ok) {
     console.error('[team] Auth0 /userinfo returned', res.status);
-    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
+    return { ok: false, error: dependencyUnavailable('Could not verify email', GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
   // A 2xx whose body is not JSON is a reply this Worker cannot use: Auth0 is down for this
   // purpose (§ 2, "answered unreadably"). Uncaught, it escaped `route` as a 500.
@@ -144,11 +144,11 @@ async function fetchVerifiedEmail(auth0Host: string, token: string): Promise<Ver
     body = await res.json() as UserinfoBody;
   } catch (err) {
     console.error('[team] Auth0 /userinfo answered a body that is not JSON', err);
-    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
+    return { ok: false, error: dependencyUnavailable('Could not verify email', GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
   if (typeof body !== 'object' || body === null) {
     console.error('[team] Auth0 /userinfo answered JSON that is not an object');
-    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
+    return { ok: false, error: dependencyUnavailable('Could not verify email', GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
   if (typeof body.email !== 'string' || body.email_verified !== true) {
     return { ok: false, error: forbidden('Verify your email address before joining your team', undefined, GATEWAY_ERROR_CODE.EMAIL_UNVERIFIED) };

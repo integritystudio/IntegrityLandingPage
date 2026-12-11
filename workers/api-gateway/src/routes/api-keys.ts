@@ -5,7 +5,7 @@ import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/type
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, ApiKey, OrgRole } from '../../../lib/types';
 import { resolveJwt, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
-import { codedValidationError, supabaseFailure } from '../lib/coded-errors';
+import { codedValidationError, dependencyUnavailable, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface ApiKeysHandlerOptions extends UserTokenOptions {
@@ -238,11 +238,10 @@ export async function handleRevokeApiKey(
     const errText = fnRes ? await fnRes.text().catch(() => '') : '';
     const refused = fnRes !== null && revocationRefusedUs(fnRes.status, errText);
     console.error(`[api-keys/revoke] edge function returned ${fnRes?.status ?? 'network error'} (${refused ? 'refused us' : 'unavailable'}): ${errText}`);
-    return serviceUnavailable(
-      'Failed to revoke API key',
-      undefined,
-      refused ? GATEWAY_ERROR_CODE.KEY_REVOCATION_REFUSED : GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED,
-    );
+    // Refused us: an operator must act, so no Retry-After. Down: the fixed short wait.
+    return refused
+      ? serviceUnavailable('Failed to revoke API key', undefined, GATEWAY_ERROR_CODE.KEY_REVOCATION_REFUSED)
+      : dependencyUnavailable('Failed to revoke API key', GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED);
   }
 
   // The edge function wrote revoked_at; echo the value it wrote so the audit row
