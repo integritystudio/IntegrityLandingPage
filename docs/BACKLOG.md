@@ -246,6 +246,29 @@ These issues require **server-side HTTP response header configuration** and cann
 
 ---
 
+### W14: force a quota failure on `api-gateway-dev` and confirm the warning is logged
+
+**Priority:** P2 | **Source:** session 2026-12-10, observability-toolkit `docs/reliability/error-and-limit-handling.md` steps 1 to 3 | **Blocks:** step 1's and step 3's "done when"
+
+**Why:** `enforceOrgQuota` used to swallow a failed quota call. It now writes `ALERT quota_fail_open <json>` at `console.warn` (`83d2d33`, `workers/api-gateway/src/lib/quota-fail-open.ts`), classifies the failure (`36ed7b8`) and marks the call's own span (`b51bbae`). All three are unit-tested only. Two things the tests cannot show: that a `console.warn` line reaches Workers Logs with its `ALERT ` prefix in `$metadata.message`, which SIGNAL 7 matches on (every line it has seen so far was a `console.error`); and that the custom span `quota_do.check_and_reserve` reaches a trace with `error.type` on it while the request's own span stays unset.
+
+**Steps:**
+1. Deploy the current source to dev: `cd workers/api-gateway && npm run deploy` (`--env dev`; it cannot touch production).
+2. Force the failure without changing source: from a scratch copy of `wrangler.toml`, deploy `api-gateway-dev` with the `[env.dev]` `QUOTA_DO` binding left out. `checkAndReserve` then throws on the missing namespace inside its `try`, which is the fail-open path (`error.type` `_OTHER`). Leave the `durable_objects` class and migrations alone.
+3. Send one authenticated request to a metered org route on `https://api-gateway-dev.alyshia-b38.workers.dev` with a dev-tenant token (`GET /v1/orgs/<dev org id>/usage/summary`). Expect a 2xx with no `RateLimit` headers: the request was admitted.
+4. Read Workers Logs for `api-gateway-dev`: expect one `ALERT quota_fail_open {"orgId":…,"error.type":"_OTHER","rateLimitKvBound":…,"suppressedSinceLast":0}` line at level `warn`. A second request within 5 minutes must add no line.
+5. Run `npm run check:worker-signals`: SIGNAL 7 should list the line under `NOTE` for `api-gateway-dev` (not in `OWNED`), never as a breach.
+6. Open the request's trace: expect `supabase.organizations_plan` unmarked, `quota_do.check_and_reserve` with `error.type = _OTHER` and status Error, and the request's span unset.
+7. Redeploy `api-gateway-dev` from the checked-in `wrangler.toml` and confirm a request gets `RateLimit` headers again.
+
+**If step 4 or 5 finds nothing:** the `warn` level is the likely cause. Either change SIGNAL 7's query, or log the line with `console.error` as `stripe-webhook/src/alert.ts` does. Record which, and update the guide's step 1 status.
+
+**Done when:** steps 4 to 6 are seen and recorded here with the date and the deployed version id, and the toolkit guide's step 1 and step 3 status lines say so.
+
+**Status:** Open. Nothing in steps 1 to 3 is deployed to dev or production.
+
+---
+
 ## Code Review 2026-07-26 → 2026-07-27 (CR01–CR35)
 
 Started as the open remainder of the 8-area codebase review; CR11–CR15 were found afterwards while deploying and auditing the workers, CR16 while reading the deployed `obtool-*` scripts to settle CR13, CR22–CR23 as follow-ups to the billing-portal auth change, CR26 while fixing the reported dashboard CORS failure — which turned out to sit on top of two deeper auth defects — CR29 while diagnosing CR11 row #7, where the shared secret was the symptom and the unrotatable legacy key path was the actual defect, CR30 while executing CR11 step 1 against a genuinely empty project, and CR31 while answering the plain question "should `api.integritystudio.ai/*` point at `api-gateway`?" — where the answer was no and the three broken URLs found on the way there were the larger finding. Fixed work lives in [`changelog/1.3/CHANGELOG.md`](changelog/1.3/CHANGELOG.md); the review's method, provenance, and 3 refuted claims are in [`CODE_REVIEW.md`](../CODE_REVIEW.md).
