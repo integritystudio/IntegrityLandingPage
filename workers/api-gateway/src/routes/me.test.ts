@@ -176,7 +176,7 @@ describe('GET /v1/me', () => {
     expect(stub.find('GET', 'users')!.url.searchParams.get('select')).not.toContain('tier');
   });
 
-  it('returns 500 when the organization lookup fails', async () => {
+  it('returns 503 when the organization lookup fails', async () => {
     const token = await jwt.sign({ sub: 'user-id-1', email: 'user@example.com' });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     stubSupabase({
@@ -186,7 +186,7 @@ describe('GET /v1/me', () => {
 
     const res = await handleMe(makeRequest(token), opts);
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     expect(error).toHaveBeenCalledWith(expect.stringContaining('organization lookup failed'), 'org-1', expect.any(String));
     error.mockRestore();
   });
@@ -210,7 +210,7 @@ describe('GET /v1/me', () => {
     expect(stub.unexpected).toHaveLength(0);
   });
 
-  it('returns 500 when the membership lookup fails', async () => {
+  it('returns 503 when the membership lookup fails', async () => {
     const token = await jwt.sign({ sub: 'user-id-1', email: 'user@example.com' });
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     stubSupabase({
@@ -220,7 +220,7 @@ describe('GET /v1/me', () => {
 
     const res = await handleMe(makeRequest(token), opts);
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     expect(error).toHaveBeenCalledWith(expect.stringContaining('membership lookup failed'), 'user-id-1', expect.any(String));
     error.mockRestore();
   });
@@ -235,13 +235,13 @@ describe('GET /v1/me', () => {
     expect(stub.find('GET', 'users')!.url.searchParams.get('auth0_id')).toBe('eq.ghost-user');
   });
 
-  it('returns 500 when the user lookup fails', async () => {
+  it('returns 503 when the user lookup fails', async () => {
     const token = await jwt.sign({ sub: 'user-id-1', email: 'user@example.com' });
     stubSupabase({ 'GET users': httpError(500, 'DB error') });
 
     const res = await handleMe(makeRequest(token), opts);
 
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
   it('omits db-only columns from the response body', async () => {

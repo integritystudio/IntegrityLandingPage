@@ -1,4 +1,4 @@
-import { conflict, forbidden, getBearerToken, notFound, ok, serverError, serviceUnavailable, unauthorized } from '../../../lib/http';
+import { conflict, forbidden, getBearerToken, notFound, ok, serviceUnavailable, unauthorized } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import { getDomain } from 'tldts';
 import { isFreeEmailDomain } from '../lib/free-email-domains';
@@ -86,7 +86,7 @@ async function findTeamOrg(sb: SupabaseClient, domain: string): Promise<TeamLook
   });
   if (!result.ok) {
     console.error('[team] team org lookup failed for domain', domain, result.error);
-    return { ok: false, error: serverError('Failed to look up team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: serviceUnavailable('Failed to look up team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
   return { ok: true, team: result.data[0] ?? null };
 }
@@ -104,7 +104,7 @@ async function findMembership(sb: SupabaseClient, orgId: string, userId: string)
   });
   if (!result.ok) {
     console.error('[team] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: serverError('Failed to look up membership', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: serviceUnavailable('Failed to look up membership', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
   return { ok: true, membership: result.data[0] ?? null };
 }
@@ -136,7 +136,19 @@ async function fetchVerifiedEmail(auth0Host: string, token: string): Promise<Ver
     console.error('[team] Auth0 /userinfo returned', res.status);
     return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
   }
-  const body = await res.json() as UserinfoBody;
+  // A 2xx whose body is not JSON is a reply this Worker cannot use: Auth0 is down for this
+  // purpose (§ 2, "answered unreadably"). Uncaught, it escaped `route` as a 500.
+  let body: UserinfoBody;
+  try {
+    body = await res.json() as UserinfoBody;
+  } catch (err) {
+    console.error('[team] Auth0 /userinfo answered a body that is not JSON', err);
+    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
+  }
+  if (typeof body !== 'object' || body === null) {
+    console.error('[team] Auth0 /userinfo answered JSON that is not an object');
+    return { ok: false, error: serviceUnavailable('Could not verify email', undefined, GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE) };
+  }
   if (typeof body.email !== 'string' || body.email_verified !== true) {
     return { ok: false, error: forbidden('Verify your email address before joining your team', undefined, GATEWAY_ERROR_CODE.EMAIL_UNVERIFIED) };
   }
@@ -208,7 +220,7 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
   }, MEMBERSHIP_CONFLICT_COLUMNS);
   if (!inserted.ok) {
     console.error('[team] membership insert failed for org', team.id, inserted.error);
-    return serverError('Failed to join team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return serviceUnavailable('Failed to join team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   if (inserted.data.length === 0) {

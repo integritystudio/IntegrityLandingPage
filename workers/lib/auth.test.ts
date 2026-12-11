@@ -487,10 +487,56 @@ describe('verifyJwt — ES256 via JWKS', () => {
     expect((await verifyJwt(token, { jwksUrl: JWKS_URL })).ok).toBe(false);
   });
 
-  it('fails closed when the JWKS endpoint errors', async () => {
+  it('fails closed when the JWKS endpoint errors, as a 503 the caller can tell from a bad token', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     stubJwks([], 500);
     const token = await buildEs256Jwt(futureClaims(), privateKey);
-    expect((await verifyJwt(token, { jwksUrl: JWKS_URL })).ok).toBe(false);
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(503);
+      expect(result.reason).toBe('jwks_unavailable');
+    }
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['throws', () => { throw new TypeError('network down'); }],
+    ['answers a body with no keys array', () => new Response('{}', { status: 200 })],
+    ['answers a body that is not JSON', () => new Response('<html>', { status: 200 })],
+  ])('answers 503 jwks_unavailable when the key set fetch %s and nothing is cached', async (_label, reply) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => reply());
+    const token = await buildEs256Jwt(futureClaims(), privateKey);
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
+    expect(result).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
+    if (!result.ok) expect(result.error.status).toBe(503);
+    vi.restoreAllMocks();
+  });
+
+  it('keeps a kid missing from a fetched key set a 401 with no reason', async () => {
+    stubJwks([{ ...jwk, kid: 'other-kid' }]);
+    const token = await buildEs256Jwt(futureClaims(), privateKey, { alg: 'ES256', typ: 'JWT', kid: 'never-there' });
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(401);
+      expect(result.reason).toBeUndefined();
+    }
+  });
+
+  it('keeps an unknown kid a 401 when the set is held but its refetch fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let up = true;
+    vi.stubGlobal('fetch', async () =>
+      up ? new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }) : new Response('down', { status: 503 }));
+    expect((await verifyJwt(await buildEs256Jwt(futureClaims(), privateKey), { jwksUrl: JWKS_URL })).ok).toBe(true);
+    up = false;
+    const token = await buildEs256Jwt(futureClaims(), privateKey, { alg: 'ES256', typ: 'JWT', kid: 'never-there' });
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.status).toBe(401);
+    vi.restoreAllMocks();
   });
 
   it('caches the key set across verifications', async () => {
@@ -628,6 +674,21 @@ describe('auth0JwtKey', () => {
   it('fails closed rather than throwing when the domain is unset', () => {
     // An unbound AUTH0_DOMAIN must not turn every request into a 500.
     expect(() => auth0JwtKey({ auth0Domain: '' })).not.toThrow();
+  });
+
+  it('gives an unset domain no JWKS URL, so its tokens stay a 401 and never read as a key-set outage', async () => {
+    expect(auth0JwtKey({ auth0Domain: '' })).toEqual({ jwksUrl: '' });
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const token = await buildEs256Jwt(futureClaims(), esKey);
+    const result = await verifyJwt(token, auth0JwtKey({ auth0Domain: '' }));
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(401);
+      expect(result.reason).toBeUndefined();
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
   });
 });
 
@@ -896,7 +957,10 @@ describe('verifyJwt — requireAudience', () => {
     const result = await verifyJwt(token, { jwksUrl: JWKS_URL }, { audience, requireAudience: true });
 
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.status).toBe(503);
+    if (!result.ok) {
+      expect(result.error.status).toBe(503);
+      expect(result.reason).toBe('audience_unconfigured');
+    }
   });
 
   it('verifies as before when the audience is configured', async () => {
@@ -956,8 +1020,12 @@ describe('verifyJwt — stale JWKS while refetches fail', () => {
     expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('stale key set'), JWKS_URL, expect.anything());
   });
 
-  it('refuses once the outage outlasts the grace period', async () => {
+  it('refuses once the outage outlasts the grace period, as 503 jwks_unavailable', async () => {
     expect(await verifyAfterOutageOf(TTL_MS + MAX_STALE_MS + 1)).toBe(false);
+    const token = await buildEs256Jwt({ ...futureClaims(), exp: FAR_FUTURE_SECONDS }, privateKey);
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
+    expect(result).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
+    if (!result.ok) expect(result.error.status).toBe(503);
   });
 
   it('verifies again as soon as the key set can be fetched', async () => {

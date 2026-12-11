@@ -1,4 +1,4 @@
-import { ok, notFound, noContent, buildCors } from '../../lib/http';
+import { ok, notFound, noContent, serverError, buildCors } from '../../lib/http';
 import { handleMe } from './routes/me';
 import { handleGetTeam, handleJoinTeam } from './routes/team';
 import { handleListOrgs, handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from './routes/orgs';
@@ -149,6 +149,19 @@ function corsHeaders(origin: string | null, env: Env): Record<string, string> {
   }).headers;
 }
 
+/**
+ * The answer to an exception that escaped `route`: a bug (observability-toolkit
+ * docs/reliability/error-and-limit-handling.md § 2), so 500 with `gateway_internal_error`
+ * and the security headers every route adds; `fetch` adds CORS as for any response. Without
+ * this the runtime answered with Cloudflare's own 500, which carries no code and no CORS, so a
+ * browser caller saw a network error. Logged with the method and path; the error itself is
+ * logged as thrown and never sent to the caller.
+ */
+function unhandledErrorResponse(request: Request, err: unknown): Response {
+  console.error(`[api-gateway] unhandled exception on ${request.method} ${new URL(request.url).pathname}:`, err);
+  return withSecurityHeaders(serverError('Internal Server Error', undefined, GATEWAY_ERROR_CODE.INTERNAL_ERROR));
+}
+
 function withHeaders(res: Response, extra: Record<string, string>): Response {
   const headers = new Headers(res.headers);
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
@@ -166,7 +179,13 @@ export default {
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const cors = corsHeaders(request.headers.get('Origin'), env);
     if (request.method === 'OPTIONS') return noContent({ headers: cors });
-    return withHeaders(await route(request, env, ctx), cors);
+    let res: Response;
+    try {
+      res = await route(request, env, ctx);
+    } catch (err) {
+      res = unhandledErrorResponse(request, err);
+    }
+    return withHeaders(res, cors);
   },
 
   /**

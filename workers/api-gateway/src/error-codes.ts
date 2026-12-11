@@ -45,9 +45,10 @@ export const GATEWAY_ERROR_CODE = {
   /** 429: the org's plan quota is spent; `reason` says which window (`minute_limit`, `monthly_limit`). */
   ORG_QUOTA_EXCEEDED: 'gateway_org_quota_exceeded',
   /**
-   * 500 or 503: a Supabase read or write failed (no answer, an error status, or an unreadable reply).
-   * A failed `users` read in `resolveUserId` answers it too (503); it had its own 401 code,
+   * 503: a Supabase read or write failed (no answer, an error status, or an unreadable reply).
+   * A failed `users` read in `resolveUserId` answers it too; it had its own 401 code,
    * `gateway_user_lookup_unavailable`, until that read stopped being reported as a bad token.
+   * Some handlers answered it as a 500 until they were moved to 503 with the same code.
    */
   SUPABASE_UNAVAILABLE: 'gateway_supabase_unavailable',
   /** 404: no such organization. */
@@ -70,13 +71,38 @@ export const GATEWAY_ERROR_CODE = {
   BILLING_ACCOUNT_EXISTS: 'gateway_billing_account_exists',
   /** 500: the stored Stripe customer id is malformed. This deployment's data needs fixing. */
   BILLING_ACCOUNT_INVALID: 'gateway_billing_account_invalid',
-  /** 500: a Stripe call failed or answered without a session URL. */
+  /**
+   * 500: Stripe refused a request this Worker built (an invalid request, an idempotency key
+   * reused with other parameters, a card error), or the Stripe call threw something that is
+   * not a Stripe error. Either is this deployment's fault; an operator reads the log.
+   */
   STRIPE_FAILED: 'gateway_stripe_failed',
+  /**
+   * 503: Stripe could not be reached, answered 5xx or 429, answered an error it does not
+   * classify, or answered a session with no URL. Retry later.
+   */
+  STRIPE_UNAVAILABLE: 'gateway_stripe_unavailable',
+  /** 503: Stripe refused this Worker's own key (401 or 403). An operator fixes the key or its permissions. */
+  STRIPE_REFUSED: 'gateway_stripe_refused',
   /** 404: no API key with that id in this organization. */
   API_KEY_NOT_FOUND: 'gateway_api_key_not_found',
-  /** 500: the `api-keys-revoke` edge function did not answer, or answered non-2xx. */
+  /**
+   * 503: the `api-keys-revoke` edge function did not answer, answered 5xx, or answered a 4xx
+   * this Worker does not classify (its own 404 when it cannot read the key is one). The key is
+   * not revoked; retry.
+   */
   KEY_REVOCATION_FAILED: 'gateway_key_revocation_failed',
-  /** 503: Auth0 `/userinfo` could not be reached or answered an error other than 401 or 403. */
+  /**
+   * 503: Supabase refused this Worker's service key at the `api-keys-revoke` function (401 or
+   * 403), or the function is not deployed (a 404 not in the function's own body). The key is
+   * not revoked; an operator acts.
+   */
+  KEY_REVOCATION_REFUSED: 'gateway_key_revocation_refused',
+  /**
+   * 503: Auth0 could not be used. `/userinfo` could not be reached, answered an error other than
+   * 401 or 403, or answered a 2xx whose body is not JSON; or the tenant's key set (JWKS) could
+   * not be fetched and no cached copy is within its grace period, so no token can be judged.
+   */
   AUTH0_UNAVAILABLE: 'gateway_auth0_unavailable',
   /** 401: Auth0 `/userinfo` refused the caller's token (401 or 403). Sign in again. */
   USERINFO_REFUSED: 'gateway_userinfo_refused',
@@ -96,6 +122,8 @@ export const GATEWAY_ERROR_CODE = {
   ROUTE_NOT_FOUND: 'gateway_route_not_found',
   /** 503: `/health` found the database or the quota namespace unhealthy; the body's fields say which. */
   UNHEALTHY: 'gateway_unhealthy',
+  /** 500: an exception escaped a handler (a bug). `fetch` in `src/index.ts` catches and logs it. */
+  INTERNAL_ERROR: 'gateway_internal_error',
 } as const;
 
 export type GatewayErrorCode = typeof GATEWAY_ERROR_CODE[keyof typeof GATEWAY_ERROR_CODE];

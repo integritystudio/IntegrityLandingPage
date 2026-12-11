@@ -187,11 +187,11 @@ describe('POST /v1/ingest/events', () => {
     expect(res.status).toBe(403);
   });
 
-  it('returns 500 when insert fails', async () => {
+  it('returns 503 when insert fails', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     stubSupabase({ ...jwtRoutes(), 'POST usage_events': httpError(500, 'DB error') });
     const res = await handleIngestEvent(makeRequest(validBody(), token), opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
 });
@@ -381,7 +381,7 @@ describe('POST /v1/ingest/otel', () => {
     ]);
   });
 
-  it('returns 500 when insert fails', async () => {
+  it('returns 503 when insert fails', async () => {
     stubSupabase({
       ...(await apiKeyRoutes()),
       'POST usage_events': httpError(500, 'DB error'),
@@ -389,7 +389,7 @@ describe('POST /v1/ingest/otel', () => {
     const res = await handleIngestOtel(
       makeOtelRequest({ spans: [validSpan()] }, API_KEY_TOKEN), opts,
     );
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
 

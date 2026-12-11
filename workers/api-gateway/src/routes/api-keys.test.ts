@@ -310,22 +310,22 @@ describe('POST /v1/orgs/:orgId/api-keys', () => {
     expect(insert.url.searchParams.get('returning')).toBeNull();
   });
 
-  it('returns 500 when the insert succeeds but returns no representation', async () => {
+  it('returns 503 when the insert succeeds but returns no representation', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     const stub = stubSupabase(createRoutes({ 'POST api_keys': noContent() }));
 
     const res = await handleCreateApiKey(makeCreateRequest(token), ORG_ID, opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
     // The write happened — this is the shape of the shipped Prefer-header bug.
     expect(stub.find('POST', 'api_keys')).toBeDefined();
     expect(stub.find('POST', 'audit_log')).toBeUndefined();
   });
 
-  it('returns 500 when the key insert fails', async () => {
+  it('returns 503 when the key insert fails', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     stubSupabase(createRoutes({ 'POST api_keys': httpError(500, 'DB error') }));
     const res = await handleCreateApiKey(makeCreateRequest(token), ORG_ID, opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
   it('stores an HMAC hash of the secret, never the secret itself', async () => {
@@ -468,13 +468,31 @@ describe('POST /v1/orgs/:orgId/api-keys/:keyId/revoke', () => {
     ]);
   });
 
-  it('returns 500 and skips audit log when the edge function fails', async () => {
+  it('returns 503 and skips audit log when the edge function fails', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     const stub = stubSupabase(revokeRoutes({
       'POST /functions/v1/api-keys-revoke': httpError(500, 'edge function error'),
     }));
     const res = await handleRevokeApiKey(makeRevokeRequest(token), ORG_ID, KEY_ID, opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
+    expect(stub.find('POST', 'audit_log')).toBeUndefined();
+  });
+
+  // Down (retry) is told from refused us (an operator acts) by status and body shape (§ 2).
+  it.each([
+    ['answers 5xx', () => httpError(500, 'edge function error'), 'gateway_key_revocation_failed'],
+    ['answers its own 404 (it could not read the key)', () => () => Response.json({ error: 'Key not found' }, { status: 404 }), 'gateway_key_revocation_failed'],
+    ['answers a 4xx it does not classify', () => () => Response.json({ error: 'keyId is required' }, { status: 400 }), 'gateway_key_revocation_failed'],
+    ['cannot be reached', () => () => { throw new TypeError('network down'); }, 'gateway_key_revocation_failed'],
+    ['refuses our service key (401)', () => () => Response.json({ error: 'Unauthorized' }, { status: 401 }), 'gateway_key_revocation_refused'],
+    ['refuses our service key (403)', () => httpError(403, 'forbidden'), 'gateway_key_revocation_refused'],
+    ['is not deployed (the platform\'s 404)', () => () => Response.json({ code: 'NOT_FOUND', message: 'Requested function was not found' }, { status: 404 }), 'gateway_key_revocation_refused'],
+  ])('answers 503 with its code when the edge function %s', async (_label, reply, code) => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const stub = stubSupabase(revokeRoutes({ 'POST /functions/v1/api-keys-revoke': reply() as RouteResponder }));
+    const res = await handleRevokeApiKey(makeRevokeRequest(token), ORG_ID, KEY_ID, opts);
+    expect({ status: res.status, code: ((await res.json()) as { error: { code: string } }).error.code }).toEqual({ status: 503, code });
     expect(stub.find('POST', 'audit_log')).toBeUndefined();
   });
 });

@@ -334,8 +334,7 @@ export async function handleBillingPortal(
     });
     sessionUrl = session.url;
   } catch (e) {
-    console.error('[billing-portal] Stripe error:', e);
-    return serverError('Failed to create billing portal session', undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
+    return stripeErrorResponse('billing-portal', 'Failed to create billing portal session', e);
   }
 
   const auditLog = writeAuditLog(sb, {
@@ -353,6 +352,57 @@ export async function handleBillingPortal(
   }
 
   return ok({ url: sessionUrl });
+}
+
+/** Which § 2 class a Stripe failure is, read from the SDK's error class and status, never its message. */
+type StripeFailureClass = 'unavailable' | 'refused' | 'failed';
+
+/**
+ * Sort a thrown Stripe failure (observability-toolkit docs/reliability/error-and-limit-handling.md § 2):
+ *
+ * - `refused` (503 `gateway_stripe_refused`, Dependency refused us): `StripeAuthenticationError`
+ *   (401) or `StripePermissionError` (403) on this Worker's own key. An operator must act.
+ * - `unavailable` (503 `gateway_stripe_unavailable`, Dependency down): `StripeConnectionError`,
+ *   `StripeAPIError` (Stripe's 5xx, or a reply it could not parse), `StripeRateLimitError`
+ *   (a 429 on our key, which clears by waiting), any Stripe error with a 5xx status, and any
+ *   Stripe error of a type not named here (`StripeUnknownError` among them: a refusal it
+ *   cannot classify is kept in "down" so it is retried).
+ * - `failed` (500 `gateway_stripe_failed`, Bug): `StripeInvalidRequestError`,
+ *   `StripeIdempotencyError`, `StripeCardError` and `StripeInvalidGrantError` below 500. Every
+ *   parameter these routes send is built by this Worker (the customer id is read from the
+ *   database, the price from `plans`, the URLs from configuration; the caller's `plan` is
+ *   checked against the catalogue first), so Stripe refusing the request is this deployment's
+ *   fault, not the caller's, and a retry cannot pass. A throw that is not a Stripe error at
+ *   all is here too: it includes `new Stripe('')` with `STRIPE_SECRET_KEY` unset, a setting
+ *   left for its own change.
+ */
+function classifyStripeFailure(e: unknown): StripeFailureClass {
+  const errors = Stripe.errors;
+  if (e instanceof errors.StripeAuthenticationError || e instanceof errors.StripePermissionError) return 'refused';
+  if (!(e instanceof errors.StripeError)) return 'failed';
+  if (typeof e.statusCode === 'number' && e.statusCode >= 500) return 'unavailable';
+  if (
+    e instanceof errors.StripeInvalidRequestError ||
+    e instanceof errors.StripeIdempotencyError ||
+    e instanceof errors.StripeCardError ||
+    e instanceof errors.StripeInvalidGrantError
+  ) return 'failed';
+  // Connection, API (5xx or unparseable), rate limit, and any type the SDK does not classify.
+  return 'unavailable';
+}
+
+function stripeErrorResponse(route: string, message: string, e: unknown): Response {
+  const failure = classifyStripeFailure(e);
+  console.error(`[${route}] Stripe error (${failure}):`, e);
+  if (failure === 'refused') return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.STRIPE_REFUSED);
+  if (failure === 'unavailable') return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE);
+  return serverError(message, undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
+}
+
+/** A session with no URL is a reply this Worker cannot use: Dependency down (§ 2, "answered unreadably"). */
+function stripeNoSessionUrl(route: string): Response {
+  console.error(`[${route}] Stripe returned a session with no URL`);
+  return serviceUnavailable('Stripe response missing session URL', undefined, GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE);
 }
 
 /**
@@ -393,7 +443,7 @@ async function ensureStripeCustomer(
       { column: 'stripe_customer_id', operator: 'is', value: null },
     ],
   );
-  if (!link.ok) return { ok: false, error: serverError('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!link.ok) return { ok: false, error: serviceUnavailable('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   if ((link.data?.length ?? 0) > 0) return { ok: true, id: created.id };
 
   const current = await sb.query<{ stripe_customer_id: string | null }>('organizations', {
@@ -401,8 +451,16 @@ async function ensureStripeCustomer(
     filters: [{ column: 'id', operator: 'eq', value: orgId }],
     limit: 1,
   });
-  const winner = current.ok ? current.data[0]?.stripe_customer_id : null;
-  if (!winner) return { ok: false, error: serverError('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!current.ok) return { ok: false, error: serviceUnavailable('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  // An answered read: the row is gone (deleted after the membership check, as
+  // `loadBillingStatus` also allows), or it holds no customer although the guarded update
+  // matched nothing, which no concurrent writer explains: this deployment's bug.
+  if (current.data.length === 0) return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
+  const winner = current.data[0].stripe_customer_id;
+  if (!winner) {
+    console.error(`[checkout-session] org ${orgId} has no Stripe customer after a link that matched no row`);
+    return { ok: false, error: serverError('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.INTERNAL_ERROR) };
+  }
   if (winner !== created.id) {
     console.warn(`[checkout-session] org ${orgId} was linked to ${winner} concurrently; ${created.id} is unused`);
   }
@@ -488,7 +546,7 @@ export async function handleCreateCheckoutSession(
     limit: 1,
   });
 
-  if (!planResult.ok) return serverError('Failed to load plan', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  if (!planResult.ok) return serviceUnavailable('Failed to load plan', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   if (planResult.data.length === 0) return badRequest(`Unknown plan: ${plan}`, undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
 
   /**
@@ -540,12 +598,11 @@ export async function handleCreateCheckoutSession(
     if (session.status === 'expired') {
       session = await stripe.checkout.sessions.create(params, { idempotencyKey: `${key}:${Date.now()}` });
     }
-    if (!session.url) return serverError('Stripe response missing session URL', undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
+    if (!session.url) return stripeNoSessionUrl('checkout-session');
     sessionUrl = session.url;
     await expireOtherOpenSessions(stripe, customer.id, session.id);
   } catch (e) {
-    console.error('[checkout-session] Stripe error:', e);
-    return serverError('Failed to create checkout session', undefined, GATEWAY_ERROR_CODE.STRIPE_FAILED);
+    return stripeErrorResponse('checkout-session', 'Failed to create checkout session', e);
   }
 
   const auditLog = writeAuditLog(sb, {

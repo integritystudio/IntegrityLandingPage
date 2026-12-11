@@ -1,4 +1,4 @@
-import { ok, forbidden, unauthorized, serverError, serviceUnavailable } from '../../../lib/http';
+import { ok, forbidden, unauthorized, serviceUnavailable } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, Entitlement, UsageBucket as UsageBucketBase } from '../../../lib/types';
@@ -130,7 +130,7 @@ export async function loadUsageSummary(sb: SupabaseClient, orgId: string): Promi
   });
 
   if (!result.ok) {
-    return { ok: false, error: serverError('Failed to load usage data', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: serviceUnavailable('Failed to load usage data', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   return { ok: true, data: { org_id: orgId, period_start: monthStart, buckets: result.data } };
@@ -146,7 +146,7 @@ export async function loadEntitlements(sb: SupabaseClient, orgId: string): Promi
   ]);
 
   if (!result.ok) {
-    return { ok: false, error: serverError('Failed to load entitlements', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: serviceUnavailable('Failed to load entitlements', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   return { ok: true, data: { org_id: orgId, entitlements: buildEntitlementMap(result.data, plan) } };

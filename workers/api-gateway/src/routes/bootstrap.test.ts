@@ -164,14 +164,14 @@ describe('POST /bootstrap', () => {
     expect(res.status).toBe(404);
   });
 
-  it('returns 500 when membership query fails', async () => {
+  it('returns 503 when membership query fails', async () => {
     const token = await jwt.sign({ sub: 'auth0|u1', email: 'u@example.com' });
     stubSupabase({
       'GET users': okRows([makeUserRow()]),
       'GET organization_memberships': httpError(500, 'DB error'),
     });
     const res = await handleBootstrap(makeRequest(token), opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
   it('returns 404 when membership rows exist but no matching org rows', async () => {
@@ -537,7 +537,7 @@ describe('POST /bootstrap', () => {
     expect(Object.keys(body.usage_snapshot)).toEqual(['month_to_date_units']);
   });
 
-  it('returns 500 when entitlements query fails', async () => {
+  it('returns 503 when entitlements query fails', async () => {
     const token = await jwt.sign({ sub: 'auth0|u1', email: 'user@example.com' });
     stubSupabase({
       'GET users': okRows([makeUserRow()]),
@@ -547,7 +547,7 @@ describe('POST /bootstrap', () => {
       'GET usage_buckets_daily': okRows([]),
     });
     const res = await handleBootstrap(makeRequest(token), opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
   it('queries organizations with an `in` filter over the membership org IDs', async () => {

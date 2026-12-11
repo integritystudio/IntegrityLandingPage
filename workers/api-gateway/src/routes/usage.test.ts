@@ -203,13 +203,13 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
     expect(stub.findAll('GET', 'usage_buckets_daily')).toHaveLength(0);
   });
 
-  it('returns 500 when the usage query fails', async () => {
+  it('returns 503 when the usage query fails', async () => {
     stubSupabase({
       ...membershipRoute(),
       'GET usage_buckets_daily': httpError(500, 'DB error'),
     });
     const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 
   // TS06: a local-time constructor produces the prior month's last day for machines
@@ -348,13 +348,13 @@ describe('GET /v1/orgs/:orgId/entitlements', () => {
     expect(stub.findAll('GET', 'entitlements')).toHaveLength(0);
   });
 
-  it('returns 500 when the entitlements query fails', async () => {
+  it('returns 503 when the entitlements query fails', async () => {
     stubSupabase({
       ...membershipRoute(),
       'GET entitlements': httpError(500, 'DB error'),
     });
     const res = await handleOrgEntitlements(await makeJwtRequest(PATH), ORG_ID, opts);
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
   });
 });
 

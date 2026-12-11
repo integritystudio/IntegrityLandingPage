@@ -3,8 +3,8 @@
  * than building itself: the bearer-token check, JWT and API-key verification, and JSON
  * body parsing. Those helpers are shared with the other Workers and send no `code`, so the
  * gateway adds its own after the call, by which call refused and, for JWT verification,
- * by status (the only 503 `verifyJwt` sends is the unset-audience one). No message text is
- * read. Status, message, headers and every other field stay as the helper built them.
+ * by the `reason` it gives each 503 (an unset audience, or a key set it could not fetch).
+ * No message text is read. Status, message, headers and every other field stay as the helper built them.
  */
 import { requireBearerToken, safeParseJson } from '../../../lib/http/request';
 import { verifyJwt, type JwtPayload, type JwtVerificationKey, type VerifyJwtOptions } from '../../../lib/auth';
@@ -51,7 +51,11 @@ export async function requireBearer(
   return { ok: false, error: await withErrorCode(result.error, GATEWAY_ERROR_CODE.AUTH_MISSING) };
 }
 
-/** `verifyJwt`, with `gateway_token_verification_unconfigured` on its 503 and `gateway_token_invalid` on each 401. */
+/**
+ * `verifyJwt`, with `gateway_token_verification_unconfigured` on its unset-audience 503,
+ * `gateway_auth0_unavailable` on its 503 for a key set that could not be fetched (Auth0 is
+ * down; the token was not judged), and `gateway_token_invalid` on each 401.
+ */
 export async function verifyGatewayJwt(
   token: string,
   key: JwtVerificationKey,
@@ -59,9 +63,11 @@ export async function verifyGatewayJwt(
 ): Promise<{ ok: true; payload: JwtPayload } | { ok: false; error: Response }> {
   const result = await verifyJwt(token, key, opts);
   if (result.ok) return result;
-  const code = result.error.status === STATUS_SERVICE_UNAVAILABLE
-    ? GATEWAY_ERROR_CODE.TOKEN_VERIFICATION_UNCONFIGURED
-    : GATEWAY_ERROR_CODE.TOKEN_INVALID;
+  const code = result.reason === 'jwks_unavailable'
+    ? GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE
+    : result.reason === 'audience_unconfigured'
+      ? GATEWAY_ERROR_CODE.TOKEN_VERIFICATION_UNCONFIGURED
+      : GATEWAY_ERROR_CODE.TOKEN_INVALID;
   return { ok: false, error: await withErrorCode(result.error, code) };
 }
 

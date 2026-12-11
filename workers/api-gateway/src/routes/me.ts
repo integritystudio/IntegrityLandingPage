@@ -1,4 +1,4 @@
-import { notFound, ok, serverError } from '../../../lib/http';
+import { notFound, ok, serviceUnavailable } from '../../../lib/http';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { resolveJwtRateLimited, type UserTokenOptions } from '../lib/helpers';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
@@ -46,8 +46,8 @@ const DEFAULT_TIER = 'starter';
  * it: `default_organization_id` first, otherwise the oldest active membership.
  * `plan: null` means the user has no organization, and the caller reports
  * `DEFAULT_TIER`. A failed lookup is an error, not a guess: reporting a wrong
- * plan to a paying user during an outage is worse than a 500, and the route
- * already 500s when the user row itself fails to load.
+ * plan to a paying user during an outage is worse than a 503, and the route
+ * already answers 503 when the user row itself fails to load.
  */
 async function resolveOrgPlan(sb: SupabaseClient, user: UserRow): Promise<OrgPlanResult> {
   let orgId = user.default_organization_id;
@@ -95,7 +95,7 @@ export async function handleMe(request: Request, opts: MeHandlerOptions): Promis
   });
 
   if (!result.ok) {
-    return serverError('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return serviceUnavailable('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   if (result.data.length === 0) {
@@ -105,7 +105,7 @@ export async function handleMe(request: Request, opts: MeHandlerOptions): Promis
   const user = result.data[0];
   const orgPlan = await resolveOrgPlan(sb, user);
   if (!orgPlan.ok) {
-    return serverError('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return serviceUnavailable('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   return ok({

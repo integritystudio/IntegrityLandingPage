@@ -14,6 +14,8 @@ import { createAuth0JwtFixture, TEST_AUTH0_OPTS, TEST_AUTH0_DOMAIN, type Auth0Jw
 import { generateApiKey, hashApiKeySecret } from '../../lib/api-keys';
 import { IDENTITY_RATE_LIMIT_MAX, ORG_RATE_LIMIT_MAX, resetIdentityRateLimit, resetOrgRateLimit } from './lib/rate-limit';
 import { resetAdminViewAudit } from './lib/admin-view-audit';
+import { resetJwksCache } from '../../lib/auth';
+import * as meRoutes from './routes/me';
 
 const ORG = '11111111-1111-4111-8111-111111111111';
 const OTHER_ORG = '22222222-2222-4222-8222-222222222222';
@@ -161,6 +163,10 @@ interface Case {
   body?: string;
   db?: () => Record<string, Reply>;
   env?: () => Partial<Env>;
+  /** Serve no key set: the JWKS URL fails and the cache is emptied first. */
+  jwksDown?: boolean;
+  /** Runs before the request, for a case that needs a spy (an exception no stub can cause). */
+  setup?: () => void;
 }
 
 const bearer = () => userToken;
@@ -173,6 +179,11 @@ const role = (r: string): Reply => (url) =>
 const orgRow = (extra: Record<string, unknown>) => rows([{ ...ORG_ROW, ...extra }]);
 const teamJoin = (userinfo: Reply, extra: Record<string, Reply> = {}) => () => ({ [`GET ${USERINFO}`]: userinfo, ...extra });
 const verified = (email = 'ada@acme.test') => rows({ email, email_verified: true });
+/** Stripe answering 500 `api_error`, told not to retry so the SDK gives up at once. */
+const stripeDown = (): Reply => () => new Response(JSON.stringify({ error: { type: 'api_error', message: 'stubbed' } }), {
+  status: 500,
+  headers: { 'content-type': 'application/json', 'stripe-should-retry': 'false' },
+});
 
 const CASES: Case[] = [
   // Router
@@ -190,6 +201,8 @@ const CASES: Case[] = [
   { name: 'org route: no bearer token', status: 401, code: GATEWAY_ERROR_CODE.AUTH_MISSING, path: orgPath('/dashboard') },
   { name: 'org route: malformed JWT', status: 401, code: GATEWAY_ERROR_CODE.TOKEN_INVALID, path: orgPath('/dashboard'), token: () => 'not-a-jwt' },
   { name: 'org route: JWT without sub', status: 401, code: GATEWAY_ERROR_CODE.TOKEN_INVALID, path: orgPath('/dashboard'), token: () => noSubToken },
+  // No key set can be fetched and none is cached: the token was never judged, so 503, not 401.
+  { name: 'org route: JWKS unreachable', status: 503, code: GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer, jwksDown: true },
   {
     name: 'org route: AUTH0_AUDIENCE unset', status: 503, code: GATEWAY_ERROR_CODE.TOKEN_VERIFICATION_UNCONFIGURED, path: orgPath('/dashboard'), token: bearer,
     env: () => ({ AUTH0_AUDIENCE: undefined }),
@@ -229,8 +242,8 @@ const CASES: Case[] = [
   { name: 'billing-status: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: orgPath('/billing-status'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
 
   // GET /v1/orgs/:id/usage/summary, /entitlements
-  { name: 'usage/summary: buckets read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET usage_buckets_daily': fail() }) },
-  { name: 'entitlements: entitlements read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/entitlements'), token: bearer, db: () => ({ 'GET entitlements': fail() }) },
+  { name: 'usage/summary: buckets read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET usage_buckets_daily': fail() }) },
+  { name: 'entitlements: entitlements read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/entitlements'), token: bearer, db: () => ({ 'GET entitlements': fail() }) },
   {
     name: 'usage/summary: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer,
     db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
@@ -249,7 +262,21 @@ const CASES: Case[] = [
   { name: 'billing-portal: no Stripe customer', status: 404, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_MISSING, method: 'POST', path: orgPath('/billing-portal'), token: bearer },
   { name: 'billing-portal: malformed customer id', status: 500, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_INVALID, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'not-a-customer' }) }) },
   {
-    name: 'billing-portal: Stripe refuses', status: 500, code: GATEWAY_ERROR_CODE.STRIPE_FAILED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
+    name: 'billing-portal: Stripe refuses our key', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_REFUSED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
+    db: () => ({
+      'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }),
+      [`POST ${STRIPE_HOST}/v1/billing_portal/sessions`]: rows({ error: { type: 'invalid_request_error', message: 'stubbed' } }, 401),
+    }),
+  },
+  {
+    name: 'billing-portal: Stripe down', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNAVAILABLE, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
+    db: () => ({
+      'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }),
+      [`POST ${STRIPE_HOST}/v1/billing_portal/sessions`]: stripeDown(),
+    }),
+  },
+  {
+    name: 'billing-portal: Stripe refuses the request this Worker built', status: 500, code: GATEWAY_ERROR_CODE.STRIPE_FAILED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
     db: () => ({
       'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }),
       [`POST ${STRIPE_HOST}/v1/billing_portal/sessions`]: rows({ error: { type: 'invalid_request_error', message: 'stubbed' } }, 400),
@@ -265,14 +292,14 @@ const CASES: Case[] = [
   },
   { name: 'checkout: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET organizations': fail() }) },
   { name: 'checkout: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET organizations': rows([]) }) },
-  { name: 'checkout: plans read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET plans': fail() }) },
+  { name: 'checkout: plans read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET plans': fail() }) },
   { name: 'checkout: plan not in catalogue', status: 400, code: GATEWAY_ERROR_CODE.PLAN_INVALID, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}' },
   {
     name: 'checkout: contract-billed plan', status: 400, code: GATEWAY_ERROR_CODE.PLAN_NOT_SELF_SERVE, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}',
     db: () => ({ 'GET plans': rows([{ key: 'growth', stripe_price_id: null }]) }),
   },
   {
-    name: 'checkout: Stripe refuses', status: 500, code: GATEWAY_ERROR_CODE.STRIPE_FAILED, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}',
+    name: 'checkout: Stripe refuses the request this Worker built', status: 500, code: GATEWAY_ERROR_CODE.STRIPE_FAILED, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}',
     db: () => ({
       'GET plans': rows([{ key: 'growth', stripe_price_id: 'price_123' }]),
       [`POST ${STRIPE_HOST}/v1/customers`]: rows({ error: { type: 'invalid_request_error', message: 'stubbed' } }, 400),
@@ -297,7 +324,7 @@ const CASES: Case[] = [
   { name: 'create key: body not JSON', status: 400, code: GATEWAY_ERROR_CODE.BODY_NOT_JSON, method: 'POST', path: orgPath('/api-keys'), token: bearer, body: '{' },
   { name: 'create key: invalid fields', status: 422, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: orgPath('/api-keys'), token: bearer, body: '{"name":""}' },
   { name: 'create key: API_KEY_HMAC_SECRET unset', status: 503, code: GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED, method: 'POST', path: orgPath('/api-keys'), token: bearer, env: () => ({ API_KEY_HMAC_SECRET: undefined }) },
-  { name: 'create key: insert fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'POST api_keys': fail() }) },
+  { name: 'create key: insert fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'POST api_keys': fail() }) },
   { name: 'revoke key: api_keys read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET api_keys': fail() }) },
   { name: 'revoke key: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
   {
@@ -310,8 +337,12 @@ const CASES: Case[] = [
   },
   { name: 'revoke key: no such key', status: 404, code: GATEWAY_ERROR_CODE.API_KEY_NOT_FOUND, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET api_keys': rows([]) }) },
   {
-    name: 'revoke key: edge function fails', status: 500, code: GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
+    name: 'revoke key: edge function fails', status: 503, code: GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
     db: () => ({ 'GET api_keys': rows([orgKey.row]), [`POST test.supabase.co/functions/v1/api-keys-revoke`]: fail(500) }),
+  },
+  {
+    name: 'revoke key: edge function refuses our service key', status: 503, code: GATEWAY_ERROR_CODE.KEY_REVOCATION_REFUSED, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
+    db: () => ({ 'GET api_keys': rows([orgKey.row]), [`POST test.supabase.co/functions/v1/api-keys-revoke`]: rows({ error: 'Unauthorized' }, 401) }),
   },
 
   // GET /v1/me
@@ -320,15 +351,15 @@ const CASES: Case[] = [
     env: () => ({ RATE_LIMIT_KV: mapKv({ [`gw_id_rl:${SUB}`]: { count: IDENTITY_RATE_LIMIT_MAX, resetAt: Date.now() + 30_000 } }) }),
   },
   { name: 'me: no bearer token', status: 401, code: GATEWAY_ERROR_CODE.AUTH_MISSING, path: '/v1/me' },
-  { name: 'me: users read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me', token: bearer, db: () => ({ 'GET users': fail() }) },
+  { name: 'me: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me', token: bearer, db: () => ({ 'GET users': fail() }) },
   { name: 'me: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, path: '/v1/me', token: bearer, db: () => ({ 'GET users': rows([]) }) },
-  { name: 'me: org plan read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me', token: bearer, db: () => ({ 'GET organizations': fail() }) },
+  { name: 'me: org plan read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me', token: bearer, db: () => ({ 'GET organizations': fail() }) },
 
   // GET and POST /v1/me/team
   { name: 'team: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer, db: () => ({ 'GET users': fail() }) },
-  { name: 'team: team lookup fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer, db: () => ({ 'GET organizations': fail() }) },
+  { name: 'team: team lookup fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer, db: () => ({ 'GET organizations': fail() }) },
   {
-    name: 'team: membership lookup fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer,
+    name: 'team: membership lookup fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer,
     db: () => ({ 'GET organizations': rows([{ id: TEAM, name: 'Acme' }]), 'GET organization_memberships': fail() }),
   },
   {
@@ -336,13 +367,14 @@ const CASES: Case[] = [
     db: teamJoin(() => { throw new TypeError('network down'); }),
   },
   { name: 'join team: Auth0 answers 500', status: 503, code: GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(fail(500)) },
+  { name: 'join team: Auth0 answers 200 with a body that is not JSON', status: 503, code: GATEWAY_ERROR_CODE.AUTH0_UNAVAILABLE, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(new Response('<html>', { status: 200 })) },
   { name: 'join team: Auth0 refuses the token', status: 401, code: GATEWAY_ERROR_CODE.USERINFO_REFUSED, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(fail(401)) },
   { name: 'join team: email unverified', status: 403, code: GATEWAY_ERROR_CODE.EMAIL_UNVERIFIED, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(rows({ email: 'ada@acme.test', email_verified: false })) },
   { name: 'join team: address without domain', status: 403, code: GATEWAY_ERROR_CODE.TEAM_DOMAIN_INELIGIBLE, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(verified('ada')) },
   { name: 'join team: open mail provider', status: 403, code: GATEWAY_ERROR_CODE.TEAM_DOMAIN_INELIGIBLE, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(verified('ada@gmail.com')) },
   { name: 'join team: no team for the domain', status: 404, code: GATEWAY_ERROR_CODE.TEAM_NOT_FOUND, method: 'POST', path: '/v1/me/team', token: bearer, db: teamJoin(verified(), { 'GET organizations': rows([]) }) },
   {
-    name: 'join team: insert fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/me/team', token: bearer,
+    name: 'join team: insert fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/me/team', token: bearer,
     db: teamJoin(verified(), { 'GET organizations': rows([{ id: TEAM, name: 'Acme' }]), 'POST organization_memberships': fail() }),
   },
   {
@@ -359,10 +391,10 @@ const CASES: Case[] = [
   { name: 'list orgs: organizations read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/orgs', token: bearer, db: () => ({ 'GET organizations': fail() }) },
   { name: 'list orgs: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/orgs', token: bearer, db: () => ({ 'GET users': fail() }) },
   { name: 'bootstrap: no memberships', status: 404, code: GATEWAY_ERROR_CODE.NO_ORG_MEMBERSHIP, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organization_memberships': rows([]) }) },
-  { name: 'bootstrap: memberships read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organization_memberships': fail() }) },
-  { name: 'bootstrap: organizations read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organizations': fail() }) },
+  { name: 'bootstrap: memberships read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organization_memberships': fail() }) },
+  { name: 'bootstrap: organizations read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organizations': fail() }) },
   { name: 'bootstrap: memberships without org rows', status: 404, code: GATEWAY_ERROR_CODE.ORG_DATA_MISSING, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
-  { name: 'bootstrap: entitlements read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET entitlements': fail() }) },
+  { name: 'bootstrap: entitlements read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET entitlements': fail() }) },
 
   // /v1/admin/*
   { name: 'admin: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, path: '/v1/admin/orgs', token: () => orgKey.token },
@@ -382,7 +414,7 @@ const CASES: Case[] = [
   { name: 'ingest event: not a member', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'GET organization_memberships': rows([]) }) },
   { name: 'ingest event: membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'GET organization_memberships': fail() }) },
   { name: 'ingest event: quota spent', status: 429, code: GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), env: () => ({ QUOTA_DO: quotaDo(429, MINUTE_LIMITED) }) },
-  { name: 'ingest event: insert fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'POST usage_events': fail() }) },
+  { name: 'ingest event: insert fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'POST usage_events': fail() }) },
   { name: 'ingest event: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: '{}', db: () => ({ 'GET users': fail() }) },
   { name: 'ingest otel: JWT instead of API key', status: 401, code: GATEWAY_ERROR_CODE.API_KEY_REQUIRED, method: 'POST', path: '/v1/ingest/otel', token: bearer, body: '{}' },
   { name: 'ingest otel: unknown API key', status: 401, code: GATEWAY_ERROR_CODE.API_KEY_INVALID, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{}', db: () => ({ 'GET api_keys': rows([]) }) },
@@ -391,6 +423,12 @@ const CASES: Case[] = [
   { name: 'ingest otel: body not JSON', status: 400, code: GATEWAY_ERROR_CODE.BODY_NOT_JSON, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{', db: keyRow(() => orgKey) },
   { name: 'ingest otel: invalid fields', status: 422, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{}', db: keyRow(() => orgKey) },
 
+  // An exception that escapes a handler (a bug), caught at `fetch`
+  {
+    name: 'any route: an exception escapes the handler', status: 500, code: GATEWAY_ERROR_CODE.INTERNAL_ERROR, path: '/v1/me', token: bearer,
+    setup: () => { vi.spyOn(meRoutes, 'handleMe').mockRejectedValue(new TypeError('stubbed bug')); },
+  },
+
   // POST /v1/auth0-logs
   { name: 'auth0-logs: stream token unbound', status: 503, code: GATEWAY_ERROR_CODE.LOG_STREAM_UNCONFIGURED, method: 'POST', path: '/v1/auth0-logs', token: () => LOG_TOKEN, body: '[]', env: () => ({ AUTH0_LOG_STREAM_TOKEN: undefined }) },
   { name: 'auth0-logs: wrong stream token', status: 401, code: GATEWAY_ERROR_CODE.LOG_STREAM_TOKEN_INVALID, method: 'POST', path: '/v1/auth0-logs', token: () => 'wrong', body: '[]' },
@@ -398,8 +436,16 @@ const CASES: Case[] = [
   { name: 'auth0-logs: no valid event', status: 400, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: '/v1/auth0-logs', token: () => LOG_TOKEN, body: '[{"nope":1}]' },
 ];
 
+const JWKS_KEY = `GET ${TEST_AUTH0_DOMAIN}/.well-known/jwks.json`;
+
 async function drive(c: Case): Promise<Response> {
-  vi.stubGlobal('fetch', jwt.wrap(backend(c.db?.() ?? {})));
+  c.setup?.();
+  if (c.jwksDown) {
+    resetJwksCache();
+    vi.stubGlobal('fetch', backend({ [JWKS_KEY]: fail(503), ...(c.db?.() ?? {}) }));
+  } else {
+    vi.stubGlobal('fetch', jwt.wrap(backend(c.db?.() ?? {})));
+  }
   const headers: Record<string, string> = {};
   if (c.token) headers.Authorization = `Bearer ${c.token()}`;
   if (c.body !== undefined) headers['Content-Type'] = 'application/json';
@@ -444,6 +490,23 @@ describe('every refusal carries a code (step 6)', () => {
     expect(res.headers.get('content-type')).toBe('application/json; charset=utf-8');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(await res.json()).toEqual({ error: { message: 'Missing or invalid Bearer token', code: 'gateway_auth_missing' } });
+  });
+
+  it('an exception that escapes a handler keeps the security headers and CORS, and is logged', async () => {
+    const c = CASES.find((x) => x.name === 'any route: an exception escapes the handler')!;
+    vi.stubGlobal('fetch', jwt.wrap(backend()));
+    c.setup!();
+    const origin = 'https://integritystudio.ai';
+    const res = await worker.fetch(
+      new Request(`https://api.integritystudio.dev${c.path}`, { headers: { Authorization: `Bearer ${userToken}`, Origin: origin } }),
+      makeEnv(),
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: { message: 'Internal Server Error', code: 'gateway_internal_error' } });
+    expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(res.headers.get('Cache-Control')).toBe('no-store');
+    expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('unhandled exception on GET /v1/me'), expect.any(TypeError));
   });
 
   it('every code in GATEWAY_ERROR_CODE is driven by at least one case', () => {

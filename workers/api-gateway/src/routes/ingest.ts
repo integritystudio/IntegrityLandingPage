@@ -1,4 +1,4 @@
-import { forbidden, unauthorized, unprocessableEntity, serverError, serviceUnavailable, json } from '../../../lib/http';
+import { forbidden, unauthorized, unprocessableEntity, serviceUnavailable, json } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership } from '../../../lib/types';
@@ -146,7 +146,7 @@ export async function handleIngestEvent(
   });
 
   if (!insertResult.ok) {
-    return serverError('Failed to store usage event', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return serviceUnavailable('Failed to store usage event', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   return applyRateLimitHeaders(
@@ -215,7 +215,7 @@ export async function handleIngestOtel(
   });
 
   if (!insertResult.ok) {
-    return serverError('Failed to store OTEL spans', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return serviceUnavailable('Failed to store OTEL spans', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   return applyRateLimitHeaders(

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeAll, type Mock } from 'vitest';
-import type Stripe from 'stripe';
+import Stripe from 'stripe';
 import { handleListOrgs, handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from './orgs';
 import type { Entitlement, Organization, OrgMembership, OrgRole } from '../../../lib/types';
 import {
@@ -301,6 +301,26 @@ const makePortalOpts = (stripeOverride?: Stripe) => ({
 const stripeWith = (create: Mock): Stripe =>
   ({ billingPortal: { sessions: { create } } }) as unknown as Stripe;
 
+/**
+ * One real Stripe SDK error per § 2 class this Worker sorts them into, built the way the SDK
+ * builds them, and the status and code each must answer. The classes are matched by
+ * `instanceof`, so a stand-in `Error` would not test the sort.
+ */
+const STRIPE_FAILURES: Array<[string, () => Error, number, string]> = [
+  ['a connection error', () => new Stripe.errors.StripeConnectionError({ type: 'api_error', message: 'network down' }), 503, 'gateway_stripe_unavailable'],
+  ['an API error (5xx)', () => new Stripe.errors.StripeAPIError({ type: 'api_error', statusCode: 500 }), 503, 'gateway_stripe_unavailable'],
+  ['a rate limit on our key', () => new Stripe.errors.StripeRateLimitError({ type: 'rate_limit_error', statusCode: 429 }), 503, 'gateway_stripe_unavailable'],
+  ['an authentication error on our key', () => new Stripe.errors.StripeAuthenticationError({ type: 'authentication_error', statusCode: 401 }), 503, 'gateway_stripe_refused'],
+  ['a permission error on our key', () => new Stripe.errors.StripePermissionError({ type: 'invalid_request_error', statusCode: 403 }), 503, 'gateway_stripe_refused'],
+  ['an invalid request this Worker built', () => new Stripe.errors.StripeInvalidRequestError({ type: 'invalid_request_error', statusCode: 400 }), 500, 'gateway_stripe_failed'],
+  ['an idempotency key reused', () => new Stripe.errors.StripeIdempotencyError({ type: 'idempotency_error', statusCode: 400 }), 500, 'gateway_stripe_failed'],
+  ['a non-Stripe exception', () => new Error('Stripe API error'), 500, 'gateway_stripe_failed'],
+];
+
+async function errorCode(res: Response): Promise<unknown> {
+  return ((await res.json()) as { error: { code?: unknown } }).error.code;
+}
+
 const portalRoutes = (
   stripeCustomerId: string | null,
   memberships: OrgMembership[] = [makeMembership()],
@@ -451,6 +471,18 @@ describe('POST /v1/orgs/:id/billing-portal', () => {
     const req = authedRequest(`/v1/orgs/${ORG_ID}/billing-portal`, token, 'POST');
     const res = await handleBillingPortal(req, ORG_ID, makePortalOpts(stripeWith(create)));
     expect(res.status).toBe(500);
+    expect(stub.findAll('POST', 'audit_log')).toHaveLength(0);
+  });
+
+  it.each(STRIPE_FAILURES)('sorts %s by its class: %i %s', async (_label, error, status, code) => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    const stub = stubSupabase(portalRoutes('cus_123'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const create = vi.fn().mockRejectedValue(error());
+
+    const req = authedRequest(`/v1/orgs/${ORG_ID}/billing-portal`, token, 'POST');
+    const res = await handleBillingPortal(req, ORG_ID, makePortalOpts(stripeWith(create)));
+    expect({ status: res.status, code: await errorCode(res) }).toEqual({ status, code });
     expect(stub.findAll('POST', 'audit_log')).toHaveLength(0);
   });
 });
@@ -776,9 +808,10 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
     expect(stub.findAll('POST', 'audit_log')).toHaveLength(0);
   });
 
-  it('returns 500 when Stripe returns a session with no URL', async () => {
+  it('returns 503 when Stripe returns a session with no URL', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     stubSupabase(checkoutRoutes(null));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
     const create = vi.fn().mockResolvedValue({ url: null });
 
     const res = await handleCreateCheckoutSession(
@@ -786,7 +819,70 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
       ORG_ID,
       makeCheckoutOpts(checkoutStripeWith(create)),
     );
-    expect(res.status).toBe(500);
+    expect(res.status).toBe(503);
+    expect(await errorCode(res)).toBe('gateway_stripe_unavailable');
+  });
+
+  it.each(STRIPE_FAILURES)('sorts %s from the session call by its class: %i %s', async (_label, error, status, code) => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    const stub = stubSupabase(checkoutRoutes(null));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const create = vi.fn().mockRejectedValue(error());
+
+    const res = await handleCreateCheckoutSession(checkoutRequest(token), ORG_ID, makeCheckoutOpts(checkoutStripeWith(create)));
+    expect({ status: res.status, code: await errorCode(res) }).toEqual({ status, code });
+    expect(stub.findAll('POST', 'audit_log')).toHaveLength(0);
+  });
+
+  it('sorts a failure creating the customer the same way', async () => {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    stubSupabase(checkoutRoutes(null));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const customersCreate = vi.fn().mockRejectedValue(new Stripe.errors.StripeAuthenticationError({ type: 'authentication_error', statusCode: 401 }));
+
+    const res = await handleCreateCheckoutSession(
+      checkoutRequest(token),
+      ORG_ID,
+      makeCheckoutOpts(checkoutStripeWith(vi.fn(), { customersCreate })),
+    );
+    expect({ status: res.status, code: await errorCode(res) }).toEqual({ status: 503, code: 'gateway_stripe_refused' });
+  });
+
+  describe('when the customer link matched no row', () => {
+    const lostLink = (reread: RouteResponder) => ({
+      ...checkoutRoutes(null),
+      'GET organizations': (() => {
+        let reads = 0;
+        return (request) => {
+          reads += 1;
+          if (reads === 1) return Response.json([{ id: ORG_ID, stripe_customer_id: null, billing_status: 'inactive' }]);
+          return typeof reread === 'function' ? reread(request) : reread.clone();
+        };
+      })() satisfies RouteResponder,
+      'PATCH organizations': updatedRows([]),
+    });
+
+    it('answers 503 gateway_supabase_unavailable when the re-read fails', async () => {
+      const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+      stubSupabase(lostLink(httpError(500)));
+      const res = await handleCreateCheckoutSession(checkoutRequest(token), ORG_ID, makeCheckoutOpts(checkoutStripeWith(vi.fn())));
+      expect({ status: res.status, code: await errorCode(res) }).toEqual({ status: 503, code: 'gateway_supabase_unavailable' });
+    });
+
+    it('answers 404 gateway_org_not_found when the row is gone', async () => {
+      const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+      stubSupabase(lostLink(okRows([])));
+      const res = await handleCreateCheckoutSession(checkoutRequest(token), ORG_ID, makeCheckoutOpts(checkoutStripeWith(vi.fn())));
+      expect({ status: res.status, code: await errorCode(res) }).toEqual({ status: 404, code: 'gateway_org_not_found' });
+    });
+
+    it('answers 500 gateway_internal_error when the row still has no customer (a bug)', async () => {
+      const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+      stubSupabase(lostLink(okRows([{ id: ORG_ID, stripe_customer_id: null, billing_status: 'inactive' }])));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      const res = await handleCreateCheckoutSession(checkoutRequest(token), ORG_ID, makeCheckoutOpts(checkoutStripeWith(vi.fn())));
+      expect({ status: res.status, code: await errorCode(res) }).toEqual({ status: 500, code: 'gateway_internal_error' });
+    });
   });
 });
 

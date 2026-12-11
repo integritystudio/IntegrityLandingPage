@@ -1,4 +1,4 @@
-import { ok, created, forbidden, notFound, serverError, badRequest, serviceUnavailable } from '../../../lib/http';
+import { ok, created, forbidden, notFound, badRequest, serviceUnavailable } from '../../../lib/http';
 import { generateApiKey, hashApiKeySecret } from '../../../lib/api-keys';
 import { safeParseJson, isJsonRequest } from '../../../lib/http/request';
 import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/types/request-bodies';
@@ -127,7 +127,7 @@ export async function handleCreateApiKey(
 
   if (!insertResult.ok || !Array.isArray(insertResult.data) || insertResult.data.length === 0) {
     console.error('Failed to insert api key:', insertResult);
-    return serverError('Failed to create API key', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return serviceUnavailable('Failed to create API key', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
   }
 
   const inserted = insertResult.data[0] as ApiKey;
@@ -152,6 +152,35 @@ export async function handleCreateApiKey(
     // Token shown ONCE — never stored, must be saved by caller
     token,
   });
+}
+
+/** Statuses on which Supabase refused this Worker's service key at the function (§ 2, Dependency refused us). */
+const REVOCATION_KEY_REFUSED = new Set([401, 403]);
+const STATUS_NOT_FOUND = 404;
+
+/**
+ * Whether a non-2xx from `api-keys-revoke` means the dependency refused us (an operator must
+ * act) rather than that it is down (retry). Sorted by status and body shape, never by message:
+ *
+ * - 401 or 403: our service key was refused.
+ * - 404 whose body is not the function's own `{ "error": "..." }` envelope: the function is
+ *   not deployed (the platform answers that 404, not the function).
+ * - Anything else, the function's own 404 included (it answers one when it cannot read the
+ *   key row, which this Worker read a moment earlier), is kept in "down" and retried.
+ */
+function revocationRefusedUs(status: number, bodyText: string): boolean {
+  if (REVOCATION_KEY_REFUSED.has(status)) return true;
+  if (status !== STATUS_NOT_FOUND) return false;
+  return !isFunctionErrorEnvelope(bodyText);
+}
+
+function isFunctionErrorEnvelope(bodyText: string): boolean {
+  try {
+    const body: unknown = JSON.parse(bodyText);
+    return typeof body === 'object' && body !== null && typeof (body as { error?: unknown }).error === 'string';
+  } catch {
+    return false;
+  }
 }
 
 export async function handleRevokeApiKey(
@@ -211,8 +240,13 @@ export async function handleRevokeApiKey(
 
   if (!fnRes?.ok) {
     const errText = fnRes ? await fnRes.text().catch(() => '') : '';
-    console.error(`[api-keys/revoke] edge function returned ${fnRes?.status ?? 'network error'}: ${errText}`);
-    return serverError('Failed to revoke API key', undefined, GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED);
+    const refused = fnRes !== null && revocationRefusedUs(fnRes.status, errText);
+    console.error(`[api-keys/revoke] edge function returned ${fnRes?.status ?? 'network error'} (${refused ? 'refused us' : 'unavailable'}): ${errText}`);
+    return serviceUnavailable(
+      'Failed to revoke API key',
+      undefined,
+      refused ? GATEWAY_ERROR_CODE.KEY_REVOCATION_REFUSED : GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED,
+    );
   }
 
   // The edge function wrote revoked_at; echo the value it wrote so the audit row

@@ -132,7 +132,8 @@ Request → api-gateway
   │
   ├─ [2] Verify
   │   JWT: verifyJwt (workers/lib/auth.ts) — Auth0 JWKS (AUTH0_DOMAIN, 10-min cache,
-  │        one refetch per 30 s for an unknown kid, fail closed), alg allowlist RS256/ES256
+  │        one refetch per 30 s for an unknown kid, fail closed: 503 when no key set can be
+  │        fetched and none is cached within its 1 h grace, 401 for a kid not in the set), alg allowlist RS256/ES256
   │        (no symmetric branch), exp, iss, nbf (30 s skew), aud = AUTH0_AUDIENCE
   │   API key: verifyApiKey — digest or prefix lookup, status, expiry
   │

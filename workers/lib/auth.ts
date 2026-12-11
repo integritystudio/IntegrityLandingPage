@@ -65,8 +65,8 @@ export type JwtVerificationKey = { jwksUrl: string };
  * that 404s — which surfaces as an opaque "Invalid JWT signature".
  */
 function auth0Host(domain: string): string {
-  // An unbound AUTH0_DOMAIN must fail closed, not throw. Returning '' yields a JWKS URL
-  // whose fetch fails and an issuer no token can match, so verification rejects the token
+  // An unbound AUTH0_DOMAIN must fail closed, not throw. Returning '' gives `auth0JwtKey` an
+  // empty JWKS URL and an issuer no token can match, so verification rejects the token
   // — a 401 rather than an unhandled TypeError surfacing as a 500 on every request.
   if (!domain) return '';
   return domain.replace(/^https?:\/\//, '').replace(/\/+$/, '');
@@ -88,7 +88,12 @@ export function auth0IssuerFor(domain: string): string {
  * once argued against no longer exists anywhere — see {@link JwtVerificationKey}.
  */
 export function auth0JwtKey(opts: { auth0Domain: string }): JwtVerificationKey {
-  return { jwksUrl: `https://${auth0Host(opts.auth0Domain)}${AUTH0_JWKS_PATH}` };
+  const host = auth0Host(opts.auth0Domain);
+  // No host, no key set to fetch: an empty `jwksUrl` is refused by `verifySignature` as a
+  // 401, as an unbound AUTH0_DOMAIN always was, rather than reaching a fetch whose failure
+  // would now read as "the key set is unavailable" (a 503 for a dependency outage).
+  if (!host) return { jwksUrl: '' };
+  return { jwksUrl: `https://${host}${AUTH0_JWKS_PATH}` };
 }
 
 interface JwksCacheEntry {
@@ -125,12 +130,30 @@ async function fetchJwks(jwksUrl: string): Promise<JsonWebKey[] | null> {
 }
 
 /**
+ * What `resolveSigningKey` found: the key, no key for this `kid` in a key set it holds
+ * (the token's problem), or no key set at all because none could be fetched and no cached
+ * one is within its grace period (the issuer's problem: a dependency outage).
+ */
+type SigningKeyResult =
+  | { outcome: 'key'; key: CryptoKey }
+  | { outcome: 'unknown_kid' }
+  | { outcome: 'jwks_unavailable' };
+
+const UNKNOWN_KID: SigningKeyResult = { outcome: 'unknown_kid' };
+const JWKS_UNAVAILABLE: SigningKeyResult = { outcome: 'jwks_unavailable' };
+
+/**
  * Resolve the signing key for `kid`, fetching the key set when it is absent or
  * stale. An unrecognised kid triggers at most one refetch per cooldown window,
  * so key rotation is picked up promptly without letting forged kids drive
  * unbounded upstream traffic.
+ *
+ * "No key set" and "kid not in the key set" are told apart: the first is
+ * `jwks_unavailable` (the token cannot be judged, so `verifyJwt` answers 503), the
+ * second `unknown_kid` (401). A kid missing from a held set stays `unknown_kid` even when
+ * its refetch fails, because the set that was read says the kid is not the issuer's.
  */
-async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAlg): Promise<CryptoKey | null> {
+async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAlg): Promise<SigningKeyResult> {
   const now = Date.now();
   let entry = jwksCache.get(jwksUrl);
 
@@ -143,20 +166,20 @@ async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAl
       entry = { keys, fetchedAt: now, lastUnknownKidFetchAt: 0, imported: new Map() };
       jwksCache.set(jwksUrl, entry);
     } else if (!entry) {
-      return null;
+      return JWKS_UNAVAILABLE;
     } else {
       const staleForMs = now - entry.fetchedAt - JWKS_CACHE_TTL_MS;
       if (staleForMs > JWKS_MAX_STALE_MS) {
         console.error('[auth] JWKS refetch still failing and the cached set is past its grace period; dropping it', jwksUrl);
         jwksCache.delete(jwksUrl);
-        return null;
+        return JWKS_UNAVAILABLE;
       }
       console.warn('[auth] JWKS refetch failed; verifying against a stale key set', jwksUrl, { staleForMs });
     }
   }
 
   const cachedKey = entry.imported.get(kid);
-  if (cachedKey) return cachedKey;
+  if (cachedKey) return { outcome: 'key', key: cachedKey };
 
   let jwk = entry.keys.find((k) => (k as { kid?: string }).kid === kid);
 
@@ -171,15 +194,15 @@ async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAl
     }
   }
 
-  if (!jwk) return null;
+  if (!jwk) return UNKNOWN_KID;
 
   try {
     const key = await crypto.subtle.importKey('jwk', jwk, ASYMMETRIC_ALGS[alg].importParams, false, ['verify']);
     entry.imported.set(kid, key);
-    return key;
+    return { outcome: 'key', key };
   } catch (e) {
     console.error('[auth] JWKS key import failed for kid', kid, e);
-    return null;
+    return UNKNOWN_KID;
   }
 }
 
@@ -210,7 +233,7 @@ async function verifySignature(
   header: JwtHeader,
   signingInput: string,
   sigBytes: Uint8Array,
-): Promise<boolean> {
+): Promise<boolean | 'jwks_unavailable'> {
   const alg = header.alg;
   if (!alg) return false;
 
@@ -222,13 +245,14 @@ async function verifySignature(
   if (typeof key !== 'object' || key === null || !key.jwksUrl) return false;
 
   const asymmetricAlg = alg as AsymmetricAlg;
-  const signingKey = await resolveSigningKey(key.jwksUrl, header.kid, asymmetricAlg);
-  if (!signingKey) return false;
+  const resolved = await resolveSigningKey(key.jwksUrl, header.kid, asymmetricAlg);
+  if (resolved.outcome === 'jwks_unavailable') return 'jwks_unavailable';
+  if (resolved.outcome === 'unknown_kid') return false;
 
   try {
     return await crypto.subtle.verify(
       ASYMMETRIC_ALGS[asymmetricAlg].verifyParams,
-      signingKey,
+      resolved.key,
       sigBytes as unknown as BufferSource,
       new TextEncoder().encode(signingInput),
     );
@@ -301,19 +325,35 @@ export interface VerifyJwtOptions {
 }
 
 /**
+ * Why `verifyJwt` answered 503 rather than refusing the token: the audience is not
+ * configured (an operator binds it), or no key set could be fetched and no cached one is
+ * within its grace period (the issuer is down; the token was not judged). Every 401 has
+ * no `reason`. A caller sorts its 503s by this field, never by the message.
+ */
+export type VerifyJwtUnavailableReason = 'audience_unconfigured' | 'jwks_unavailable';
+
+export type VerifyJwtResult =
+  | { ok: true; payload: JwtPayload }
+  | { ok: false; error: Response; reason?: VerifyJwtUnavailableReason };
+
+/**
  * Verify a JWT's signature, expiration, and optional issuer/audience claims.
  *
  * `key` is a JWKS source (see {@link JwtVerificationKey}); build one with
  * {@link auth0JwtKey}. Verification is asymmetric only.
+ *
+ * A key set that cannot be fetched (and has no cached copy within its grace period) answers
+ * 503 with `reason: 'jwks_unavailable'`, not a 401: the token was never judged, and a 401
+ * tells the caller to discard a session that may be valid.
  */
 export async function verifyJwt(
   token: string,
   key: JwtVerificationKey,
   opts: VerifyJwtOptions = {},
-): Promise<{ ok: true; payload: JwtPayload } | { ok: false; error: Response }> {
+): Promise<VerifyJwtResult> {
   if (opts.requireAudience && !opts.audience) {
     console.error('[auth] JWT audience is not configured; refusing to verify without it');
-    return { ok: false, error: serviceUnavailable('Token verification is unavailable') };
+    return { ok: false, error: serviceUnavailable('Token verification is unavailable'), reason: 'audience_unconfigured' };
   }
   const parseResult = parseJwtPayload(token);
   if (!parseResult.ok) {
@@ -335,6 +375,9 @@ export async function verifyJwt(
     return { ok: false, error: unauthorized('Invalid JWT signature') };
   }
   const isValid = await verifySignature(key, header, parts.slice(0, 2).join('.'), sigBytes);
+  if (isValid === 'jwks_unavailable') {
+    return { ok: false, error: serviceUnavailable('Signing keys are unavailable'), reason: 'jwks_unavailable' };
+  }
   if (!isValid) {
     return { ok: false, error: unauthorized('Invalid JWT signature') };
   }

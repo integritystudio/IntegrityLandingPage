@@ -1,4 +1,4 @@
-import { ok, notFound, serverError } from '../../../lib/http';
+import { ok, notFound, serviceUnavailable } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Organization, OrgRole, OrgMembership, Entitlement, UsageBucket, BootstrapResponse } from '../../../lib/types';
 import { effectivePlan } from '../../../lib/billing';
@@ -41,7 +41,7 @@ async function loadOrgContext(
 
   if (!membershipResult.ok) {
     console.error('[bootstrap] Failed to fetch memberships:', membershipResult.error);
-    return { ok: false, error: serverError('Failed to load organizations', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: serviceUnavailable('Failed to load organizations', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   if (membershipResult.data.length === 0) {
@@ -59,7 +59,7 @@ async function loadOrgContext(
 
   if (!orgsResult.ok) {
     console.error('[bootstrap] Failed to fetch organizations:', orgsResult.error);
-    return { ok: false, error: serverError('Failed to load organization details', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: serviceUnavailable('Failed to load organization details', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   }
 
   if (orgsResult.data.length === 0) {
@@ -211,7 +211,7 @@ export async function handleBootstrap(
     contextResult.activeOrgId,
     sb,
   );
-  if (!payload) return serverError('Failed to build bootstrap response', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  if (!payload) return serviceUnavailable('Failed to build bootstrap response', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
 
   return ok(payload);
 }
