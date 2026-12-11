@@ -97,7 +97,11 @@ export async function verifyApiKeyHash(
 
 export type VerifyApiKeyResult =
   | { ok: true; apiKey: ApiKey; userId: string; organizationId: string }
-  | { ok: false; error: Response };
+  /**
+   * `dependencyError` is the Supabase client's `error` text when the read failed (the 503), so a
+   * caller can tell Supabase refusing the service-role key (`HTTP 401: …`) from an outage.
+   */
+  | { ok: false; error: Response; dependencyError?: string };
 
 /**
  * `hmacSecret` is consulted only for the legacy `int_live_` format; an `obtk_`
@@ -132,7 +136,7 @@ export async function verifyApiKey(
   // never as a bad key (401), which a caller takes as final and may act on by discarding it.
   if (!result.ok) {
     console.error('[api-keys] api_keys lookup failed', result.error);
-    return { ok: false, error: serviceUnavailable('API key could not be verified') };
+    return { ok: false, error: serviceUnavailable('API key could not be verified'), dependencyError: result.error };
   }
   if (result.data.length === 0) {
     return { ok: false, error: unauthorized('API key not found') };

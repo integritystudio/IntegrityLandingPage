@@ -5,7 +5,7 @@ import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/type
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, ApiKey, OrgRole } from '../../../lib/types';
 import { resolveJwt, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
-import { codedValidationError } from '../lib/coded-errors';
+import { codedValidationError, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface ApiKeysHandlerOptions extends UserTokenOptions {
@@ -35,17 +35,13 @@ async function assertOrgMembership(
   // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
   if (!result.ok) {
     console.error('[api-keys] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: supabaseUnavailable('Membership query failed') };
+    return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
   }
   if (result.data.length === 0) {
     return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
   }
 
   return { ok: true, membership: result.data[0] };
-}
-
-function supabaseUnavailable(message: string): Response {
-  return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
 }
 
 /** The caller's `users` row: 503 when the read fails, 404 only when no row matches. */
@@ -61,7 +57,7 @@ async function lookupUserByAuth0Id(
 
   if (!result.ok) {
     console.error('[api-keys] users lookup failed for sub', auth0Id, result.error);
-    return { ok: false, error: supabaseUnavailable('User query failed') };
+    return { ok: false, error: supabaseFailure('User query failed', result.error) };
   }
   if (result.data.length === 0) return { ok: false, error: notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
   return { ok: true, user: result.data[0] };
@@ -127,7 +123,7 @@ export async function handleCreateApiKey(
 
   if (!insertResult.ok || !Array.isArray(insertResult.data) || insertResult.data.length === 0) {
     console.error('Failed to insert api key:', insertResult);
-    return serviceUnavailable('Failed to create API key', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return supabaseFailure('Failed to create API key', insertResult.ok ? undefined : insertResult.error);
   }
 
   const inserted = insertResult.data[0] as ApiKey;
@@ -215,7 +211,7 @@ export async function handleRevokeApiKey(
 
   if (!keyResult.ok) {
     console.error('[api-keys] api_keys lookup failed for key', keyId, keyResult.error);
-    return supabaseUnavailable('API key query failed');
+    return supabaseFailure('API key query failed', keyResult.error);
   }
   if (keyResult.data.length === 0) {
     return notFound('API key not found', undefined, GATEWAY_ERROR_CODE.API_KEY_NOT_FOUND);

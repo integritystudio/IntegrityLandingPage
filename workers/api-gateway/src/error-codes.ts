@@ -18,7 +18,7 @@ export const GATEWAY_ERROR_CODE = {
    * expired, not yet valid, wrong issuer or audience, or no `sub`. Sign in again.
    */
   TOKEN_INVALID: 'gateway_token_invalid',
-  /** 503: `AUTH0_AUDIENCE` is not bound, so no JWT can be verified. An operator binds it. */
+  /** 503: `AUTH0_AUDIENCE` or `AUTH0_DOMAIN` is not bound, so no JWT can be verified. An operator binds it. */
   TOKEN_VERIFICATION_UNCONFIGURED: 'gateway_token_verification_unconfigured',
   /** 401: the API key is malformed, unknown, revoked, not active, expired, or its secret does not match. */
   API_KEY_INVALID: 'gateway_api_key_invalid',
@@ -51,6 +51,16 @@ export const GATEWAY_ERROR_CODE = {
    * Some handlers answered it as a 500 until they were moved to 503 with the same code.
    */
   SUPABASE_UNAVAILABLE: 'gateway_supabase_unavailable',
+  /**
+   * 503, no `Retry-After`: Supabase refused this Worker's service-role key (401 or 403), on any
+   * read or write that answers `gateway_supabase_unavailable` otherwise. An operator fixes the key.
+   */
+  SUPABASE_REFUSED: 'gateway_supabase_refused',
+  /**
+   * 503, no `Retry-After`: `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY` is not bound, so no route
+   * that reads the database can run. An operator binds it.
+   */
+  SUPABASE_UNCONFIGURED: 'gateway_supabase_unconfigured',
   /** 404: no such organization. */
   ORG_NOT_FOUND: 'gateway_org_not_found',
   /** 404: `/bootstrap` found no active membership for the caller. */
@@ -84,6 +94,8 @@ export const GATEWAY_ERROR_CODE = {
   STRIPE_UNAVAILABLE: 'gateway_stripe_unavailable',
   /** 503: Stripe refused this Worker's own key (401 or 403). An operator fixes the key or its permissions. */
   STRIPE_REFUSED: 'gateway_stripe_refused',
+  /** 503, no `Retry-After`: `STRIPE_SECRET_KEY` is not bound, so no billing portal or checkout session can be made. An operator binds it. */
+  STRIPE_UNCONFIGURED: 'gateway_stripe_unconfigured',
   /** 404: no API key with that id in this organization. */
   API_KEY_NOT_FOUND: 'gateway_api_key_not_found',
   /**

@@ -1,6 +1,7 @@
-import { notFound, ok, serviceUnavailable } from '../../../lib/http';
+import { notFound, ok } from '../../../lib/http';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { resolveJwtRateLimited, type UserTokenOptions } from '../lib/helpers';
+import { supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface MeHandlerOptions extends UserTokenOptions {
@@ -28,7 +29,7 @@ interface MembershipOrgRow extends Record<string, unknown> {
 type SupabaseClient = ReturnType<typeof createSupabaseClient>;
 
 /** `plan: null` means the user belongs to no organization; `ok: false` means a lookup failed. */
-type OrgPlanResult = { ok: true; plan: string | null } | { ok: false };
+type OrgPlanResult = { ok: true; plan: string | null } | { ok: false; error: string };
 
 const USER_SELECT = 'id, auth0_id, email, name, created_at, default_organization_id';
 const ACTIVE_MEMBERSHIP = 'active';
@@ -64,7 +65,7 @@ async function resolveOrgPlan(sb: SupabaseClient, user: UserRow): Promise<OrgPla
     });
     if (!membership.ok) {
       console.error('[me] membership lookup failed for user', user.id, membership.error);
-      return { ok: false };
+      return { ok: false, error: membership.error };
     }
     if (!membership.data) return { ok: true, plan: null };
     orgId = membership.data.organization_id;
@@ -77,7 +78,7 @@ async function resolveOrgPlan(sb: SupabaseClient, user: UserRow): Promise<OrgPla
   });
   if (!org.ok) {
     console.error('[me] organization lookup failed for org', orgId, org.error);
-    return { ok: false };
+    return { ok: false, error: org.error };
   }
   return { ok: true, plan: org.data?.current_plan ?? null };
 }
@@ -95,7 +96,7 @@ export async function handleMe(request: Request, opts: MeHandlerOptions): Promis
   });
 
   if (!result.ok) {
-    return serviceUnavailable('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return supabaseFailure('Failed to load user profile', result.error);
   }
 
   if (result.data.length === 0) {
@@ -105,7 +106,7 @@ export async function handleMe(request: Request, opts: MeHandlerOptions): Promis
   const user = result.data[0];
   const orgPlan = await resolveOrgPlan(sb, user);
   if (!orgPlan.ok) {
-    return serviceUnavailable('Failed to load user profile', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return supabaseFailure('Failed to load user profile', orgPlan.error);
   }
 
   return ok({

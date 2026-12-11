@@ -66,8 +66,8 @@ export type JwtVerificationKey = { jwksUrl: string };
  */
 function auth0Host(domain: string): string {
   // An unbound AUTH0_DOMAIN must fail closed, not throw. Returning '' gives `auth0JwtKey` an
-  // empty JWKS URL and an issuer no token can match, so verification rejects the token
-  // — a 401 rather than an unhandled TypeError surfacing as a 500 on every request.
+  // empty JWKS URL and an issuer no token can match, which `verifyJwt` answers 503
+  // `issuer_unconfigured` rather than an unhandled TypeError surfacing as a 500 on every request.
   if (!domain) return '';
   return domain.replace(/^https?:\/\//, '').replace(/\/+$/, '');
 }
@@ -89,9 +89,10 @@ export function auth0IssuerFor(domain: string): string {
  */
 export function auth0JwtKey(opts: { auth0Domain: string }): JwtVerificationKey {
   const host = auth0Host(opts.auth0Domain);
-  // No host, no key set to fetch: an empty `jwksUrl` is refused by `verifySignature` as a
-  // 401, as an unbound AUTH0_DOMAIN always was, rather than reaching a fetch whose failure
-  // would now read as "the key set is unavailable" (a 503 for a dependency outage).
+  // No host, no key set to fetch: `verifyJwt` answers an empty `jwksUrl` 503 with
+  // `reason: 'issuer_unconfigured'` (not configured: an operator binds AUTH0_DOMAIN), never a
+  // 401, which tells a caller its token is bad, and never a fetch whose failure would read as
+  // "the key set is unavailable" (a dependency outage that heals by itself).
   if (!host) return { jwksUrl: '' };
   return { jwksUrl: `https://${host}${AUTH0_JWKS_PATH}` };
 }
@@ -326,11 +327,12 @@ export interface VerifyJwtOptions {
 
 /**
  * Why `verifyJwt` answered 503 rather than refusing the token: the audience is not
- * configured (an operator binds it), or no key set could be fetched and no cached one is
- * within its grace period (the issuer is down; the token was not judged). Every 401 has
- * no `reason`. A caller sorts its 503s by this field, never by the message.
+ * configured, or the key has no JWKS URL because the issuer's domain is not configured
+ * (an operator binds either), or no key set could be fetched and no cached one is within
+ * its grace period (the issuer is down; the token was not judged). Every 401 has no
+ * `reason`. A caller sorts its 503s by this field, never by the message.
  */
-export type VerifyJwtUnavailableReason = 'audience_unconfigured' | 'jwks_unavailable';
+export type VerifyJwtUnavailableReason = 'audience_unconfigured' | 'issuer_unconfigured' | 'jwks_unavailable';
 
 export type VerifyJwtResult =
   | { ok: true; payload: JwtPayload }
@@ -354,6 +356,12 @@ export async function verifyJwt(
   if (opts.requireAudience && !opts.audience) {
     console.error('[auth] JWT audience is not configured; refusing to verify without it');
     return { ok: false, error: serviceUnavailable('Token verification is unavailable'), reason: 'audience_unconfigured' };
+  }
+  // An empty JWKS URL is an issuer domain that is not configured (`auth0JwtKey` with an unbound
+  // AUTH0_DOMAIN): no token can verify until an operator binds it, so it is not the token's fault.
+  if (typeof key === 'object' && key !== null && key.jwksUrl === '') {
+    console.error('[auth] JWT issuer domain is not configured; refusing to verify without it');
+    return { ok: false, error: serviceUnavailable('Token verification is unavailable'), reason: 'issuer_unconfigured' };
   }
   const parseResult = parseJwtPayload(token);
   if (!parseResult.ok) {

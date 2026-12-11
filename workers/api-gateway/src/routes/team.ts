@@ -3,6 +3,7 @@ import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase
 import { getDomain } from 'tldts';
 import { isFreeEmailDomain } from '../lib/free-email-domains';
 import { issuerHost, resolveJwtRateLimited, resolveUserId, writeAuditLog, type UserTokenOptions } from '../lib/helpers';
+import { supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 /**
@@ -86,7 +87,7 @@ async function findTeamOrg(sb: SupabaseClient, domain: string): Promise<TeamLook
   });
   if (!result.ok) {
     console.error('[team] team org lookup failed for domain', domain, result.error);
-    return { ok: false, error: serviceUnavailable('Failed to look up team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Failed to look up team', result.error) };
   }
   return { ok: true, team: result.data[0] ?? null };
 }
@@ -104,7 +105,7 @@ async function findMembership(sb: SupabaseClient, orgId: string, userId: string)
   });
   if (!result.ok) {
     console.error('[team] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: serviceUnavailable('Failed to look up membership', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Failed to look up membership', result.error) };
   }
   return { ok: true, membership: result.data[0] ?? null };
 }
@@ -220,7 +221,7 @@ export async function handleJoinTeam(request: Request, opts: TeamHandlerOptions)
   }, MEMBERSHIP_CONFLICT_COLUMNS);
   if (!inserted.ok) {
     console.error('[team] membership insert failed for org', team.id, inserted.error);
-    return serviceUnavailable('Failed to join team', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return supabaseFailure('Failed to join team', inserted.error);
   }
 
   if (inserted.data.length === 0) {

@@ -1,4 +1,4 @@
-import { ok, notFound, noContent, serverError, buildCors } from '../../lib/http';
+import { ok, notFound, noContent, serverError, serviceUnavailable, buildCors } from '../../lib/http';
 import { handleMe } from './routes/me';
 import { handleGetTeam, handleJoinTeam } from './routes/team';
 import { handleListOrgs, handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from './routes/orgs';
@@ -214,14 +214,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // Both are fatal for every JWT-authenticated route. A missing AUTH0_AUDIENCE used to
     // relax `aud` validation; it now refuses every JWT (verifyJwt's requireAudience).
     if (!env.AUTH0_DOMAIN) {
-      console.error('[api-gateway] AUTH0_DOMAIN is not set — every JWT-authenticated route will 401.');
+      console.error('[api-gateway] AUTH0_DOMAIN is not set: every JWT-authenticated route will 503.');
     } else {
       console.error('[api-gateway] AUTH0_AUDIENCE is not set — every JWT-authenticated route will 503.');
     }
     auth0Warned = true;
   }
   if (!stripeKeyWarned && !env.STRIPE_SECRET_KEY) {
-    console.error('[api-gateway] STRIPE_SECRET_KEY is not set — billing portal will fail.');
+    console.error('[api-gateway] STRIPE_SECRET_KEY is not set: billing portal and checkout will 503.');
     stripeKeyWarned = true;
   }
   if (!appUrlWarned && !env.APP_URL) {
@@ -240,6 +240,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       pdKey: env.PAGERDUTY_INTEGRATION_KEY,
       waitUntil: ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined,
     }));
+  }
+
+  // Every route below reads the database. Without its URL or key the client answers each
+  // call as a failure that reads as Supabase being down (an invalid URL) or, for a missing
+  // key, as Supabase refusing us: neither is what happened, so answer "not configured".
+  if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
+    console.error('[api-gateway] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set: every route but /health will 503.');
+    return withSecurityHeaders(serviceUnavailable('Service is not configured', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNCONFIGURED));
   }
 
   const routeOpts = {

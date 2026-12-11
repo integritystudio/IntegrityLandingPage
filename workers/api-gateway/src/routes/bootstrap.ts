@@ -1,8 +1,9 @@
-import { ok, notFound, serviceUnavailable } from '../../../lib/http';
+import { ok, notFound } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Organization, OrgRole, OrgMembership, Entitlement, UsageBucket, BootstrapResponse } from '../../../lib/types';
 import { effectivePlan } from '../../../lib/billing';
 import { resolveJwtRateLimited, resolveUserId, buildEntitlementMap, loadPlan, type UserTokenOptions } from '../lib/helpers';
+import { supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 export interface BootstrapHandlerOptions extends UserTokenOptions {
@@ -41,7 +42,7 @@ async function loadOrgContext(
 
   if (!membershipResult.ok) {
     console.error('[bootstrap] Failed to fetch memberships:', membershipResult.error);
-    return { ok: false, error: serviceUnavailable('Failed to load organizations', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Failed to load organizations', membershipResult.error) };
   }
 
   if (membershipResult.data.length === 0) {
@@ -59,7 +60,7 @@ async function loadOrgContext(
 
   if (!orgsResult.ok) {
     console.error('[bootstrap] Failed to fetch organizations:', orgsResult.error);
-    return { ok: false, error: serviceUnavailable('Failed to load organization details', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Failed to load organization details', orgsResult.error) };
   }
 
   if (orgsResult.data.length === 0) {
@@ -148,7 +149,7 @@ async function buildBootstrapPayload(
   orgs: (Organization & { role: OrgRole })[],
   activeOrgId: string,
   sb: SupabaseClient,
-): Promise<BootstrapResponse | null> {
+): Promise<{ ok: true; payload: BootstrapResponse } | { ok: false; error: string }> {
   // UA01: entitlements are the active org's plan projection overlaid with its rows.
   const activeOrg = orgs.find((org) => org.id === activeOrgId);
   const activePlanKey = activeOrg && effectivePlan(activeOrg.current_plan, activeOrg.billing_status);
@@ -162,10 +163,10 @@ async function buildBootstrapPayload(
 
   if (!entitlementResult.ok) {
     console.error('[bootstrap] Failed to fetch entitlements:', entitlementResult.error);
-    return null;
+    return { ok: false, error: entitlementResult.error };
   }
 
-  return {
+  return { ok: true, payload: {
     // `id` is the internal users.id, matching what GET /v1/me returns for the same user.
     // It deliberately is not the Auth0 sub: two endpoints describing one user must not
     // disagree about which key `id` means — conflating those two is what made an Auth0
@@ -175,7 +176,7 @@ async function buildBootstrapPayload(
     active_org_id: activeOrgId,
     entitlements: buildEntitlementMap(entitlementResult.data, plan),
     usage_snapshot: usage,
-  };
+  } };
 }
 
 export async function handleBootstrap(
@@ -204,14 +205,14 @@ export async function handleBootstrap(
   );
   if (!contextResult.ok) return contextResult.error;
 
-  const payload = await buildBootstrapPayload(
+  const built = await buildBootstrapPayload(
     userResult.userId,
     userResult.email,
     contextResult.orgs,
     contextResult.activeOrgId,
     sb,
   );
-  if (!payload) return serviceUnavailable('Failed to build bootstrap response', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  if (!built.ok) return supabaseFailure('Failed to build bootstrap response', built.error);
 
-  return ok(payload);
+  return ok(built.payload);
 }

@@ -15,12 +15,12 @@
  *   byte (`role` is `null` on billing-status, because a staff caller holds no membership).
  * - One `audit_log` row per org opened, not per poll (`recordAdminOrgView`).
  */
-import { ok, forbidden, notFound, serviceUnavailable } from '../../../lib/http';
+import { ok, forbidden, notFound } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Organization } from '../../../lib/types';
 import { resolveJwtRateLimited, resolveUserId, type LoadResult, type UserTokenOptions } from '../lib/helpers';
-import { requireBearer } from '../lib/coded-errors';
+import { requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { recordAdminOrgView } from '../lib/admin-view-audit';
 import { ADMIN_ORG_ROUTES, type AdminOrgRouteName } from '../lib/org-routes';
@@ -101,7 +101,7 @@ async function orgExists(sb: SupabaseClient, orgId: string): Promise<LoadResult<
     filters: [{ column: 'id', operator: 'eq', value: orgId }],
     limit: 1,
   });
-  if (!result.ok) return { ok: false, error: serviceUnavailable('Organizations query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!result.ok) return { ok: false, error: supabaseFailure('Organizations query failed', result.error) };
   if (result.data.length === 0) return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
   return { ok: true, data: true };
 }
@@ -146,7 +146,7 @@ export async function handleAdminListOrgs(request: Request, opts: AdminRouteOpti
     select: ADMIN_ORG_SELECT,
     order: ADMIN_ORG_ORDER,
   });
-  if (!result.ok) return serviceUnavailable('Organizations query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  if (!result.ok) return supabaseFailure('Organizations query failed', result.error);
 
   return ok({ organizations: result.data });
 }

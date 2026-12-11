@@ -676,19 +676,28 @@ describe('auth0JwtKey', () => {
     expect(() => auth0JwtKey({ auth0Domain: '' })).not.toThrow();
   });
 
-  it('gives an unset domain no JWKS URL, so its tokens stay a 401 and never read as a key-set outage', async () => {
+  it('gives an unset domain no JWKS URL, so its tokens answer 503 issuer_unconfigured, never a 401 or a key-set outage', async () => {
     expect(auth0JwtKey({ auth0Domain: '' })).toEqual({ jwksUrl: '' });
     const fetchSpy = vi.fn();
     vi.stubGlobal('fetch', fetchSpy);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const token = await buildEs256Jwt(futureClaims(), esKey);
     const result = await verifyJwt(token, auth0JwtKey({ auth0Domain: '' }));
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.status).toBe(401);
-      expect(result.reason).toBeUndefined();
-    }
+    expect(result).toMatchObject({ ok: false, reason: 'issuer_unconfigured' });
+    const status = result.ok ? undefined : result.error.status;
+    const retryAfter = result.ok ? undefined : result.error.headers.get('Retry-After');
+    expect(status).toBe(503);
+    expect(retryAfter).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('answers a malformed token 503 too while the domain is unset: no token can verify', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const result = await verifyJwt('not-a-jwt', auth0JwtKey({ auth0Domain: '' }));
+    expect(result).toMatchObject({ ok: false, reason: 'issuer_unconfigured' });
+    vi.restoreAllMocks();
   });
 });
 

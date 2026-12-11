@@ -207,11 +207,20 @@ const CASES: Case[] = [
     name: 'org route: AUTH0_AUDIENCE unset', status: 503, code: GATEWAY_ERROR_CODE.TOKEN_VERIFICATION_UNCONFIGURED, path: orgPath('/dashboard'), token: bearer,
     env: () => ({ AUTH0_AUDIENCE: undefined }),
   },
+  // An unbound AUTH0_DOMAIN gives the key no JWKS URL: no token can verify, so "not configured", not a 401.
+  {
+    name: 'org route: AUTH0_DOMAIN unset', status: 503, code: GATEWAY_ERROR_CODE.TOKEN_VERIFICATION_UNCONFIGURED, path: orgPath('/dashboard'), token: bearer,
+    env: () => ({ AUTH0_DOMAIN: '' }),
+  },
   {
     name: 'org route: API key with API_KEY_HMAC_SECRET unset', status: 503, code: GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED, path: orgPath('/dashboard'),
     token: () => orgKey.token, env: () => ({ API_KEY_HMAC_SECRET: undefined }),
   },
   { name: 'org route: api_keys read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: () => orgKey.token, db: () => ({ 'GET api_keys': fail() }) },
+  // Supabase refusing the service-role key (401 or 403) is "refused us", not down.
+  { name: 'org route: api_keys read refused', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_REFUSED, path: orgPath('/dashboard'), token: () => orgKey.token, db: () => ({ 'GET api_keys': fail(401) }) },
+  { name: 'org route: users read refused', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_REFUSED, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET users': fail(403) }) },
+  { name: 'dashboard: organization read refused', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_REFUSED, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': fail(401) }) },
   { name: 'org route: unknown API key', status: 401, code: GATEWAY_ERROR_CODE.API_KEY_INVALID, path: orgPath('/dashboard'), token: () => orgKey.token, db: () => ({ 'GET api_keys': rows([]) }) },
   { name: 'org route: API key of another org', status: 403, code: GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG, path: orgPath('/dashboard'), token: () => otherOrgKey.token, db: keyRow(() => otherOrgKey) },
   { name: 'org route: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET users': rows([]) }) },
@@ -261,6 +270,17 @@ const CASES: Case[] = [
   { name: 'billing-portal: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
   { name: 'billing-portal: no Stripe customer', status: 404, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_MISSING, method: 'POST', path: orgPath('/billing-portal'), token: bearer },
   { name: 'billing-portal: malformed customer id', status: 500, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_INVALID, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'not-a-customer' }) }) },
+  {
+    name: 'billing-portal: STRIPE_SECRET_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
+    db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }) }), env: () => ({ STRIPE_SECRET_KEY: '' }),
+  },
+  {
+    name: 'checkout-session: STRIPE_SECRET_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, method: 'POST', path: orgPath('/checkout-session'), token: bearer,
+    body: JSON.stringify({ plan: 'growth' }), env: () => ({ STRIPE_SECRET_KEY: '' }),
+  },
+  // Every route but /health reads the database: an unbound URL or key is "not configured".
+  { name: 'any route: SUPABASE_URL unset', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNCONFIGURED, path: '/v1/me', token: bearer, env: () => ({ SUPABASE_URL: '' }) },
+  { name: 'any route: SUPABASE_SERVICE_ROLE_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNCONFIGURED, path: orgPath('/dashboard'), token: bearer, env: () => ({ SUPABASE_SERVICE_ROLE_KEY: '' }) },
   {
     name: 'billing-portal: Stripe refuses our key', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_REFUSED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
     db: () => ({
@@ -507,6 +527,23 @@ describe('every refusal carries a code (step 6)', () => {
     expect(res.headers.get('Cache-Control')).toBe('no-store');
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(origin);
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining('unhandled exception on GET /v1/me'), expect.any(TypeError));
+  });
+
+  // A setting someone must fix, or our credential refused: final to a retrying caller, so no
+  // Retry-After (waiting does not fix it).
+  const NOT_RETRYABLE = [
+    'org route: AUTH0_DOMAIN unset',
+    'org route: api_keys read refused',
+    'org route: users read refused',
+    'dashboard: organization read refused',
+    'billing-portal: STRIPE_SECRET_KEY unset',
+    'checkout-session: STRIPE_SECRET_KEY unset',
+    'any route: SUPABASE_URL unset',
+    'any route: SUPABASE_SERVICE_ROLE_KEY unset',
+  ];
+  it.each(NOT_RETRYABLE)('%s sends no Retry-After', async (name) => {
+    const res = await drive(CASES.find((c) => c.name === name)!);
+    expect(res.headers.get('Retry-After')).toBeNull();
   });
 
   it('every code in GATEWAY_ERROR_CODE is driven by at least one case', () => {

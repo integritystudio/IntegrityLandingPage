@@ -1,4 +1,4 @@
-import { ok, forbidden, unauthorized, serviceUnavailable } from '../../../lib/http';
+import { ok, forbidden, unauthorized } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, Entitlement, UsageBucket as UsageBucketBase } from '../../../lib/types';
@@ -6,7 +6,7 @@ import type { EntitlementMap } from '../../../lib/entitlements';
 import { buildEntitlementMap, loadOrgPlan, auth0VerifyParams, resolveUserId, requireHmacSecret, type UserTokenOptions, type LoadResult } from '../lib/helpers';
 import { getQuotaStatus, type QuotaStatusResponse } from '../lib/quota';
 import type { AuthResult } from '../../../lib/types/handler-options';
-import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt } from '../lib/coded-errors';
+import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 // SupabaseRow requires an index signature; UsageBucketBase does not include one.
@@ -98,7 +98,7 @@ async function assertOrgAccess(
   // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
   if (!result.ok) {
     console.error('[usage] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: serviceUnavailable('Membership query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
   }
   if (result.data.length === 0) {
     return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
@@ -130,7 +130,7 @@ export async function loadUsageSummary(sb: SupabaseClient, orgId: string): Promi
   });
 
   if (!result.ok) {
-    return { ok: false, error: serviceUnavailable('Failed to load usage data', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Failed to load usage data', result.error) };
   }
 
   return { ok: true, data: { org_id: orgId, period_start: monthStart, buckets: result.data } };
@@ -146,7 +146,7 @@ export async function loadEntitlements(sb: SupabaseClient, orgId: string): Promi
   ]);
 
   if (!result.ok) {
-    return { ok: false, error: serviceUnavailable('Failed to load entitlements', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Failed to load entitlements', result.error) };
   }
 
   return { ok: true, data: { org_id: orgId, entitlements: buildEntitlementMap(result.data, plan) } };

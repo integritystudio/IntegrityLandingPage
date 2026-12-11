@@ -10,7 +10,7 @@ import type { ApiKeyTier, BillingStatus } from '../../../lib/types';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
-import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt } from './coded-errors';
+import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from './coded-errors';
 
 export interface AuditLogEntry {
   organization_id?: string;
@@ -193,7 +193,7 @@ export async function preVerifyToken(
     if (!sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
     const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
     const user = await lookUpUser(sub, sb);
-    if (user.outcome === 'unavailable') return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    if (user.outcome === 'unavailable') return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, user.error) };
     if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
     const membership = await sb.query<{ user_id: string }>('organization_memberships', {
       select: 'user_id',
@@ -206,7 +206,7 @@ export async function preVerifyToken(
     });
     if (!membership.ok) {
       console.error('[auth] membership lookup failed for org', opts.orgId, membership.error);
-      return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+      return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, membership.error) };
     }
     if (membership.data.length === 0) {
       return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
@@ -285,7 +285,7 @@ export async function resolveUserId(
   const user = await lookUpUser(auth0Sub, sb);
   // A failed read is a dependency outage: 503, as preVerifyToken answers for the same read.
   // Never a 401, which tells a client to drop a session that is still good.
-  if (user.outcome === 'unavailable') return { ok: false, error: serviceUnavailable('Could not resolve user', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (user.outcome === 'unavailable') return { ok: false, error: supabaseFailure('Could not resolve user', user.error) };
   // Authentic token, but no provisioned row — a signup that half-completed.
   if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
   return { ok: true, userId: user.userId, email: user.email };
@@ -298,7 +298,7 @@ const MEMBERSHIP_UNAVAILABLE_MESSAGE = 'Organization membership could not be ver
 async function lookUpUser(
   auth0Sub: string,
   sb: SupabaseClient,
-): Promise<{ outcome: 'found'; userId: string; email: string } | { outcome: 'none' } | { outcome: 'unavailable' }> {
+): Promise<{ outcome: 'found'; userId: string; email: string } | { outcome: 'none' } | { outcome: 'unavailable'; error: string }> {
   const result = await sb.query<{ id: string; email: string }>('users', {
     // `email` comes along because this row is the only authoritative source for it: an Auth0
     // *access* token carries no `email` claim (OIDC claims go to the ID token / userinfo), so a
@@ -309,7 +309,7 @@ async function lookUpUser(
   });
   if (!result.ok) {
     console.error('[auth] users lookup failed for sub', auth0Sub, result.error);
-    return { outcome: 'unavailable' };
+    return { outcome: 'unavailable', error: result.error };
   }
   if (result.data.length === 0) return { outcome: 'none' };
   return { outcome: 'found', userId: result.data[0].id, email: result.data[0].email };

@@ -7,7 +7,7 @@ import type { Organization, OrgRole, OrgMembership, Entitlement, ApiKeyTier } fr
 import { effectivePlan, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
 import { resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
-import { requireBearer } from '../lib/coded-errors';
+import { requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface OrgsHandlerOptions extends UserTokenOptions {
@@ -108,7 +108,7 @@ async function loadUserMemberships(
       { column: 'status', operator: 'eq', value: 'active' },
     ],
   });
-  if (!result.ok) return { ok: false, error: serviceUnavailable('Membership query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!result.ok) return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
   return { ok: true, data: result.data };
 }
 
@@ -126,7 +126,7 @@ async function loadOrgsForMemberships(
     filters: [{ column: 'id', operator: 'in', value: [...orgIds] }],
   });
 
-  if (!result.ok) return { ok: false, error: serviceUnavailable('Organizations query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!result.ok) return { ok: false, error: supabaseFailure('Organizations query failed', result.error) };
 
   return { ok: true, data: result.data.map((org) => ({ ...org, role: roleByOrgId.get(org.id) as OrgRole })) };
 }
@@ -161,7 +161,7 @@ export async function handleListOrgs(
  */
 function organizationsQueryFailed(orgId: string, error: string): Response {
   console.error('[orgs] organizations lookup failed for org', orgId, error);
-  return serviceUnavailable('Organization query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  return supabaseFailure('Organization query failed', error);
 }
 
 export async function handleOrgDashboard(
@@ -295,6 +295,8 @@ export async function handleBillingPortal(
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
   const auth = await authorizeBillingRequest(request, orgId, opts, sb, 'Billing portal');
   if (!auth.ok) return auth.error;
+  const unconfigured = stripeUnconfigured('billing-portal', opts);
+  if (unconfigured) return unconfigured;
 
   const orgResult = await sb.query<{ id: string; stripe_customer_id: string | null }>(
     'organizations',
@@ -354,6 +356,17 @@ export async function handleBillingPortal(
   return ok({ url: sessionUrl });
 }
 
+/**
+ * 503 `gateway_stripe_unconfigured` when `STRIPE_SECRET_KEY` is not bound (and no test client
+ * stands in for Stripe), else undefined. "Not configured" (§ 2): no `Retry-After`, since waiting
+ * does not bind it. Checked after the caller is authorized, so a stranger learns nothing.
+ */
+function stripeUnconfigured(route: string, opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Response | undefined {
+  if (opts._stripeOverride || opts.stripeSecretKey) return undefined;
+  console.error(`[${route}] STRIPE_SECRET_KEY is not bound; no Stripe session can be made`);
+  return serviceUnavailable('Billing is not configured', undefined, GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED);
+}
+
 /** Which § 2 class a Stripe failure is, read from the SDK's error class and status, never its message. */
 type StripeFailureClass = 'unavailable' | 'refused' | 'failed';
 
@@ -373,8 +386,8 @@ type StripeFailureClass = 'unavailable' | 'refused' | 'failed';
  *   database, the price from `plans`, the URLs from configuration; the caller's `plan` is
  *   checked against the catalogue first), so Stripe refusing the request is this deployment's
  *   fault, not the caller's, and a retry cannot pass. A throw that is not a Stripe error at
- *   all is here too: it includes `new Stripe('')` with `STRIPE_SECRET_KEY` unset, a setting
- *   left for its own change.
+ *   all is here too. An unset `STRIPE_SECRET_KEY` never reaches this: `stripeUnconfigured`
+ *   answers it before a client is built.
  */
 function classifyStripeFailure(e: unknown): StripeFailureClass {
   const errors = Stripe.errors;
@@ -443,7 +456,7 @@ async function ensureStripeCustomer(
       { column: 'stripe_customer_id', operator: 'is', value: null },
     ],
   );
-  if (!link.ok) return { ok: false, error: serviceUnavailable('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!link.ok) return { ok: false, error: supabaseFailure('Failed to link billing account', link.error) };
   if ((link.data?.length ?? 0) > 0) return { ok: true, id: created.id };
 
   const current = await sb.query<{ stripe_customer_id: string | null }>('organizations', {
@@ -451,7 +464,7 @@ async function ensureStripeCustomer(
     filters: [{ column: 'id', operator: 'eq', value: orgId }],
     limit: 1,
   });
-  if (!current.ok) return { ok: false, error: serviceUnavailable('Failed to link billing account', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!current.ok) return { ok: false, error: supabaseFailure('Failed to link billing account', current.error) };
   // An answered read: the row is gone (deleted after the membership check, as
   // `loadBillingStatus` also allows), or it holds no customer although the guarded update
   // matched nothing, which no concurrent writer explains: this deployment's bug.
@@ -505,6 +518,8 @@ export async function handleCreateCheckoutSession(
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
   const auth = await authorizeBillingRequest(request, orgId, opts, sb, 'Checkout');
   if (!auth.ok) return auth.error;
+  const unconfigured = stripeUnconfigured('checkout-session', opts);
+  if (unconfigured) return unconfigured;
 
   const body = await safeParseJson(request);
   const payload =
@@ -546,7 +561,7 @@ export async function handleCreateCheckoutSession(
     limit: 1,
   });
 
-  if (!planResult.ok) return serviceUnavailable('Failed to load plan', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+  if (!planResult.ok) return supabaseFailure('Failed to load plan', planResult.error);
   if (planResult.data.length === 0) return badRequest(`Unknown plan: ${plan}`, undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
 
   /**

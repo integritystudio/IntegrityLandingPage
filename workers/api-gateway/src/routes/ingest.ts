@@ -1,11 +1,11 @@
-import { forbidden, unauthorized, unprocessableEntity, serviceUnavailable, json } from '../../../lib/http';
+import { forbidden, unauthorized, unprocessableEntity, json } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership } from '../../../lib/types';
 import { IngestEventRequestSchema, IngestOtelRequestSchema, type IngestEventRequest } from '../../../lib/types/usage';
 import { auth0VerifyParams, resolveUserId, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
 import { enforceOrgQuota } from '../lib/quota';
-import { parseJsonBody, requireBearer, verifyGatewayApiKey, verifyGatewayJwt } from '../lib/coded-errors';
+import { parseJsonBody, requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 type IngestAuth =
@@ -91,7 +91,7 @@ async function assertOrgAccess(
   // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
   if (!result.ok) {
     console.error('[ingest] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: serviceUnavailable('Membership query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+    return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
   }
   if (result.data.length === 0) {
     return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
@@ -146,7 +146,7 @@ export async function handleIngestEvent(
   });
 
   if (!insertResult.ok) {
-    return serviceUnavailable('Failed to store usage event', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return supabaseFailure('Failed to store usage event', insertResult.error);
   }
 
   return applyRateLimitHeaders(
@@ -215,7 +215,7 @@ export async function handleIngestOtel(
   });
 
   if (!insertResult.ok) {
-    return serviceUnavailable('Failed to store OTEL spans', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+    return supabaseFailure('Failed to store OTEL spans', insertResult.error);
   }
 
   return applyRateLimitHeaders(
