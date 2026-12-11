@@ -65,7 +65,10 @@ export async function verifyGatewayJwt(
   return { ok: false, error: await withErrorCode(result.error, code) };
 }
 
-/** `verifyApiKey`, with `gateway_api_key_invalid` on each of its 401s. */
+/**
+ * `verifyApiKey`, with `gateway_api_key_invalid` on each of its 401s and
+ * `gateway_supabase_unavailable` on its 503 (the only one: the `api_keys` read failed).
+ */
 export async function verifyGatewayApiKey(
   token: string,
   hmacSecret: string,
@@ -73,7 +76,10 @@ export async function verifyGatewayApiKey(
 ): Promise<VerifyApiKeyResult> {
   const result = await verifyApiKey(token, hmacSecret, sb);
   if (result.ok) return result;
-  return { ok: false, error: await withErrorCode(result.error, GATEWAY_ERROR_CODE.API_KEY_INVALID) };
+  const code = result.error.status === STATUS_SERVICE_UNAVAILABLE
+    ? GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE
+    : GATEWAY_ERROR_CODE.API_KEY_INVALID;
+  return { ok: false, error: await withErrorCode(result.error, code) };
 }
 
 /** `safeParseJson`, with `gateway_body_not_json` on its 400. */

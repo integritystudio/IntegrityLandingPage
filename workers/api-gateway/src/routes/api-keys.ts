@@ -1,4 +1,4 @@
-import { ok, created, forbidden, notFound, serverError, badRequest } from '../../../lib/http';
+import { ok, created, forbidden, notFound, serverError, badRequest, serviceUnavailable } from '../../../lib/http';
 import { generateApiKey, hashApiKeySecret } from '../../../lib/api-keys';
 import { safeParseJson, isJsonRequest } from '../../../lib/http/request';
 import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/types/request-bodies';
@@ -32,25 +32,39 @@ async function assertOrgMembership(
     limit: 1,
   });
 
-  if (!result.ok || result.data.length === 0) {
+  // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
+  if (!result.ok) {
+    console.error('[api-keys] membership lookup failed for org', orgId, result.error);
+    return { ok: false, error: supabaseUnavailable('Membership query failed') };
+  }
+  if (result.data.length === 0) {
     return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
   }
 
   return { ok: true, membership: result.data[0] };
 }
 
+function supabaseUnavailable(message: string): Response {
+  return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+}
+
+/** The caller's `users` row: 503 when the read fails, 404 only when no row matches. */
 async function lookupUserByAuth0Id(
   auth0Id: string,
   sb: SupabaseClient,
-): Promise<{ id: string } | null> {
+): Promise<{ ok: true; user: { id: string } } | { ok: false; error: Response }> {
   const result = await sb.query<{ id: string; auth0_id: string }>('users', {
     select: 'id, auth0_id',
     filters: [{ column: 'auth0_id', operator: 'eq', value: auth0Id }],
     limit: 1,
   });
 
-  if (!result.ok || result.data.length === 0) return null;
-  return result.data[0];
+  if (!result.ok) {
+    console.error('[api-keys] users lookup failed for sub', auth0Id, result.error);
+    return { ok: false, error: supabaseUnavailable('User query failed') };
+  }
+  if (result.data.length === 0) return { ok: false, error: notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
+  return { ok: true, user: result.data[0] };
 }
 
 export async function handleCreateApiKey(
@@ -65,8 +79,9 @@ export async function handleCreateApiKey(
 
   // organization_memberships.user_id is the internal uuid, not the Auth0 sub, so the
   // user row has to be resolved before membership can be checked.
-  const user = await lookupUserByAuth0Id(auth.sub, sb);
-  if (!user) return notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND);
+  const userResult = await lookupUserByAuth0Id(auth.sub, sb);
+  if (!userResult.ok) return userResult.error;
+  const { user } = userResult;
 
   const membershipResult = await assertOrgMembership(user.id, orgId, sb);
   if (!membershipResult.ok) return membershipResult.error;
@@ -150,8 +165,9 @@ export async function handleRevokeApiKey(
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
 
-  const user = await lookupUserByAuth0Id(auth.sub, sb);
-  if (!user) return notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND);
+  const userResult = await lookupUserByAuth0Id(auth.sub, sb);
+  if (!userResult.ok) return userResult.error;
+  const { user } = userResult;
 
   const membershipResult = await assertOrgMembership(user.id, orgId, sb);
   if (!membershipResult.ok) return membershipResult.error;
@@ -168,7 +184,11 @@ export async function handleRevokeApiKey(
     limit: 1,
   });
 
-  if (!keyResult.ok || keyResult.data.length === 0) {
+  if (!keyResult.ok) {
+    console.error('[api-keys] api_keys lookup failed for key', keyId, keyResult.error);
+    return supabaseUnavailable('API key query failed');
+  }
+  if (keyResult.data.length === 0) {
     return notFound('API key not found', undefined, GATEWAY_ERROR_CODE.API_KEY_NOT_FOUND);
   }
 

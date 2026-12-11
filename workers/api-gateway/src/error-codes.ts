@@ -30,8 +30,6 @@ export const GATEWAY_ERROR_CODE = {
   USER_SESSION_REQUIRED: 'gateway_user_session_required',
   /** 404: the token is valid but no `users` row matches its subject (a sign-up that did not finish). */
   USER_NOT_FOUND: 'gateway_user_not_found',
-  /** 401 today: the `users` read for the token's subject failed. A dependency outage, not the caller's token. */
-  USER_LOOKUP_UNAVAILABLE: 'gateway_user_lookup_unavailable',
   /** 403: the caller has no active membership in the organization in the path or body. */
   NOT_ORG_MEMBER: 'gateway_not_org_member',
   /** 403: the API key belongs to another organization than the one named. */
@@ -46,7 +44,11 @@ export const GATEWAY_ERROR_CODE = {
   ORG_RATE_LIMITED: 'gateway_org_rate_limited',
   /** 429: the org's plan quota is spent; `reason` says which window (`minute_limit`, `monthly_limit`). */
   ORG_QUOTA_EXCEEDED: 'gateway_org_quota_exceeded',
-  /** 500 or 503: a Supabase read or write failed (no answer, an error status, or an unreadable reply). */
+  /**
+   * 500 or 503: a Supabase read or write failed (no answer, an error status, or an unreadable reply).
+   * A failed `users` read in `resolveUserId` answers it too (503); it had its own 401 code,
+   * `gateway_user_lookup_unavailable`, until that read stopped being reported as a bad token.
+   */
   SUPABASE_UNAVAILABLE: 'gateway_supabase_unavailable',
   /** 404: no such organization. */
   ORG_NOT_FOUND: 'gateway_org_not_found',

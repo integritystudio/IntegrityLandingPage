@@ -283,8 +283,9 @@ export async function resolveUserId(
   sb: SupabaseClient,
 ): Promise<{ ok: true; userId: string; email: string } | { ok: false; error: Response }> {
   const user = await lookUpUser(auth0Sub, sb);
-  // A failed read answers 401 with its own code (step 6.3 in the README's refusal table).
-  if (user.outcome === 'unavailable') return { ok: false, error: unauthorized('Could not resolve user', undefined, GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE) };
+  // A failed read is a dependency outage: 503, as preVerifyToken answers for the same read.
+  // Never a 401, which tells a client to drop a session that is still good.
+  if (user.outcome === 'unavailable') return { ok: false, error: serviceUnavailable('Could not resolve user', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
   // Authentic token, but no provisioned row — a signup that half-completed.
   if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
   return { ok: true, userId: user.userId, email: user.email };

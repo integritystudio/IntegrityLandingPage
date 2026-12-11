@@ -1,4 +1,4 @@
-import { forbidden, unauthorized, unprocessableEntity, serverError, json } from '../../../lib/http';
+import { forbidden, unauthorized, unprocessableEntity, serverError, serviceUnavailable, json } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership } from '../../../lib/types';
@@ -88,7 +88,12 @@ async function assertOrgAccess(
     limit: 1,
   });
 
-  if (!result.ok || result.data.length === 0) {
+  // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
+  if (!result.ok) {
+    console.error('[ingest] membership lookup failed for org', orgId, result.error);
+    return { ok: false, error: serviceUnavailable('Membership query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  }
+  if (result.data.length === 0) {
     return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
   }
 

@@ -1,6 +1,6 @@
 import { hmacSignHex, hmacVerify, sha256Hex } from './crypto';
 import { hexToBytes } from './hex-utils';
-import { unauthorized } from './http';
+import { serviceUnavailable, unauthorized } from './http';
 import type { SupabaseClient } from './supabase';
 import type { ApiKey } from './types';
 
@@ -128,7 +128,13 @@ export async function verifyApiKey(
         limit: 1,
       });
 
-  if (!result.ok || result.data.length === 0) {
+  // A read that failed says nothing about the key: answer it as a dependency outage (503),
+  // never as a bad key (401), which a caller takes as final and may act on by discarding it.
+  if (!result.ok) {
+    console.error('[api-keys] api_keys lookup failed', result.error);
+    return { ok: false, error: serviceUnavailable('API key could not be verified') };
+  }
+  if (result.data.length === 0) {
     return { ok: false, error: unauthorized('API key not found') };
   }
 

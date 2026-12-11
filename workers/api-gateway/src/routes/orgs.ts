@@ -155,6 +155,15 @@ export async function handleListOrgs(
   return ok({ organizations: orgsResult.data });
 }
 
+/**
+ * The answer to an `organizations` read that failed: a dependency outage (503), never
+ * "not found", which a caller takes as final.
+ */
+function organizationsQueryFailed(orgId: string, error: string): Response {
+  console.error('[orgs] organizations lookup failed for org', orgId, error);
+  return serviceUnavailable('Organization query failed', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE);
+}
+
 export async function handleOrgDashboard(
   request: Request,
   orgId: string,
@@ -177,7 +186,8 @@ export async function handleOrgDashboard(
     limit: 1,
   });
 
-  if (!orgResult.ok || orgResult.data.length === 0) {
+  if (!orgResult.ok) return organizationsQueryFailed(orgId, orgResult.error);
+  if (orgResult.data.length === 0) {
     return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
   }
 
@@ -215,8 +225,10 @@ export async function loadBillingStatus(
     limit: 1,
   });
 
-  if (!orgResult.ok || orgResult.data.length === 0) {
-    return { ok: false, error: serverError('Failed to load organization', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE) };
+  if (!orgResult.ok) return { ok: false, error: organizationsQueryFailed(orgId, orgResult.error) };
+  // The caller's membership (or staff check) came first, so no row here is a race with a delete.
+  if (orgResult.data.length === 0) {
+    return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
   }
 
   const org = orgResult.data[0];
@@ -293,7 +305,8 @@ export async function handleBillingPortal(
     },
   );
 
-  if (!orgResult.ok || orgResult.data.length === 0) {
+  if (!orgResult.ok) return organizationsQueryFailed(orgId, orgResult.error);
+  if (orgResult.data.length === 0) {
     return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
   }
 
@@ -454,7 +467,8 @@ export async function handleCreateCheckoutSession(
     },
   );
 
-  if (!orgResult.ok || orgResult.data.length === 0) {
+  if (!orgResult.ok) return organizationsQueryFailed(orgId, orgResult.error);
+  if (orgResult.data.length === 0) {
     return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
   }
 

@@ -198,6 +198,7 @@ const CASES: Case[] = [
     name: 'org route: API key with API_KEY_HMAC_SECRET unset', status: 503, code: GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED, path: orgPath('/dashboard'),
     token: () => orgKey.token, env: () => ({ API_KEY_HMAC_SECRET: undefined }),
   },
+  { name: 'org route: api_keys read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: () => orgKey.token, db: () => ({ 'GET api_keys': fail() }) },
   { name: 'org route: unknown API key', status: 401, code: GATEWAY_ERROR_CODE.API_KEY_INVALID, path: orgPath('/dashboard'), token: () => orgKey.token, db: () => ({ 'GET api_keys': rows([]) }) },
   { name: 'org route: API key of another org', status: 403, code: GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG, path: orgPath('/dashboard'), token: () => otherOrgKey.token, db: keyRow(() => otherOrgKey) },
   { name: 'org route: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET users': rows([]) }) },
@@ -213,7 +214,7 @@ const CASES: Case[] = [
   // GET /v1/orgs/:id/dashboard and /billing-status
   { name: 'dashboard: users re-read finds no row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
   {
-    name: 'dashboard: users re-read fails', status: 401, code: GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer,
+    name: 'dashboard: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer,
     db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }),
   },
   {
@@ -222,16 +223,28 @@ const CASES: Case[] = [
   },
   { name: 'dashboard: membership is for another org', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([memberRow('owner', OTHER_ORG)])) }) },
   { name: 'dashboard: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
-  { name: 'billing-status: organization read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/billing-status'), token: bearer, db: () => ({ 'GET organizations': fail() }) },
+  // A failed read is a dependency outage (503); only an answered read with no row is a 404.
+  { name: 'dashboard: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': fail() }) },
+  { name: 'billing-status: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/billing-status'), token: bearer, db: () => ({ 'GET organizations': fail() }) },
+  { name: 'billing-status: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: orgPath('/billing-status'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
 
   // GET /v1/orgs/:id/usage/summary, /entitlements
   { name: 'usage/summary: buckets read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET usage_buckets_daily': fail() }) },
   { name: 'entitlements: entitlements read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/entitlements'), token: bearer, db: () => ({ 'GET entitlements': fail() }) },
-  { name: 'usage/summary: users re-read fails', status: 401, code: GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }) },
+  {
+    name: 'usage/summary: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer,
+    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
+  },
+  {
+    name: 'usage/summary: handler membership read finds none', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/usage/summary'), token: bearer,
+    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([])) }),
+  },
+  { name: 'usage/summary: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }) },
 
   // POST /v1/orgs/:id/billing-portal
   { name: 'billing-portal: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, method: 'POST', path: orgPath('/billing-portal'), token: () => orgKey.token, db: keyRow(() => orgKey) },
   { name: 'billing-portal: viewer role', status: 403, code: GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organization_memberships': role('viewer') }) },
+  { name: 'billing-portal: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': fail() }) },
   { name: 'billing-portal: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
   { name: 'billing-portal: no Stripe customer', status: 404, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_MISSING, method: 'POST', path: orgPath('/billing-portal'), token: bearer },
   { name: 'billing-portal: malformed customer id', status: 500, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_INVALID, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'not-a-customer' }) }) },
@@ -250,6 +263,8 @@ const CASES: Case[] = [
     name: 'checkout: already billed', status: 409, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_EXISTS, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}',
     db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }) }),
   },
+  { name: 'checkout: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET organizations': fail() }) },
+  { name: 'checkout: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET organizations': rows([]) }) },
   { name: 'checkout: plans read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}', db: () => ({ 'GET plans': fail() }) },
   { name: 'checkout: plan not in catalogue', status: 400, code: GATEWAY_ERROR_CODE.PLAN_INVALID, method: 'POST', path: orgPath('/checkout-session'), token: bearer, body: '{"plan":"growth"}' },
   {
@@ -266,6 +281,14 @@ const CASES: Case[] = [
 
   // POST /v1/orgs/:id/api-keys and /api-keys/:keyId/revoke
   { name: 'create key: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
+  {
+    name: 'create key: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer,
+    db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }),
+  },
+  {
+    name: 'create key: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer,
+    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
+  },
   { name: 'create key: viewer role', status: 403, code: GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'GET organization_memberships': role('viewer') }) },
   {
     name: 'create key: handler membership read finds none', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, method: 'POST', path: orgPath('/api-keys'), token: bearer,
@@ -275,6 +298,16 @@ const CASES: Case[] = [
   { name: 'create key: invalid fields', status: 422, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: orgPath('/api-keys'), token: bearer, body: '{"name":""}' },
   { name: 'create key: API_KEY_HMAC_SECRET unset', status: 503, code: GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED, method: 'POST', path: orgPath('/api-keys'), token: bearer, env: () => ({ API_KEY_HMAC_SECRET: undefined }) },
   { name: 'create key: insert fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'POST api_keys': fail() }) },
+  { name: 'revoke key: api_keys read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET api_keys': fail() }) },
+  { name: 'revoke key: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
+  {
+    name: 'revoke key: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
+    db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }),
+  },
+  {
+    name: 'revoke key: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
+    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
+  },
   { name: 'revoke key: no such key', status: 404, code: GATEWAY_ERROR_CODE.API_KEY_NOT_FOUND, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET api_keys': rows([]) }) },
   {
     name: 'revoke key: edge function fails', status: 500, code: GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
@@ -292,7 +325,7 @@ const CASES: Case[] = [
   { name: 'me: org plan read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me', token: bearer, db: () => ({ 'GET organizations': fail() }) },
 
   // GET and POST /v1/me/team
-  { name: 'team: users read fails', status: 401, code: GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE, path: '/v1/me/team', token: bearer, db: () => ({ 'GET users': fail() }) },
+  { name: 'team: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer, db: () => ({ 'GET users': fail() }) },
   { name: 'team: team lookup fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer, db: () => ({ 'GET organizations': fail() }) },
   {
     name: 'team: membership lookup fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/me/team', token: bearer,
@@ -324,7 +357,7 @@ const CASES: Case[] = [
   // GET /v1/orgs, POST /bootstrap
   { name: 'list orgs: memberships read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/orgs', token: bearer, db: () => ({ 'GET organization_memberships': fail() }) },
   { name: 'list orgs: organizations read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/orgs', token: bearer, db: () => ({ 'GET organizations': fail() }) },
-  { name: 'list orgs: users read fails', status: 401, code: GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE, path: '/v1/orgs', token: bearer, db: () => ({ 'GET users': fail() }) },
+  { name: 'list orgs: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/orgs', token: bearer, db: () => ({ 'GET users': fail() }) },
   { name: 'bootstrap: no memberships', status: 404, code: GATEWAY_ERROR_CODE.NO_ORG_MEMBERSHIP, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organization_memberships': rows([]) }) },
   { name: 'bootstrap: memberships read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organization_memberships': fail() }) },
   { name: 'bootstrap: organizations read fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/bootstrap', token: bearer, db: () => ({ 'GET organizations': fail() }) },
@@ -347,11 +380,13 @@ const CASES: Case[] = [
     token: () => otherOrgKey.token, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: keyRow(() => otherOrgKey),
   },
   { name: 'ingest event: not a member', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'GET organization_memberships': rows([]) }) },
+  { name: 'ingest event: membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'GET organization_memberships': fail() }) },
   { name: 'ingest event: quota spent', status: 429, code: GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), env: () => ({ QUOTA_DO: quotaDo(429, MINUTE_LIMITED) }) },
   { name: 'ingest event: insert fails', status: 500, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: JSON.stringify({ org_id: ORG, metric_key: 'm' }), db: () => ({ 'POST usage_events': fail() }) },
-  { name: 'ingest event: users read fails', status: 401, code: GATEWAY_ERROR_CODE.USER_LOOKUP_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: '{}', db: () => ({ 'GET users': fail() }) },
+  { name: 'ingest event: users read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/events', token: bearer, body: '{}', db: () => ({ 'GET users': fail() }) },
   { name: 'ingest otel: JWT instead of API key', status: 401, code: GATEWAY_ERROR_CODE.API_KEY_REQUIRED, method: 'POST', path: '/v1/ingest/otel', token: bearer, body: '{}' },
   { name: 'ingest otel: unknown API key', status: 401, code: GATEWAY_ERROR_CODE.API_KEY_INVALID, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{}', db: () => ({ 'GET api_keys': rows([]) }) },
+  { name: 'ingest otel: api_keys read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{}', db: () => ({ 'GET api_keys': fail() }) },
   { name: 'ingest otel: API_KEY_HMAC_SECRET unset', status: 503, code: GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{}', env: () => ({ API_KEY_HMAC_SECRET: undefined }) },
   { name: 'ingest otel: body not JSON', status: 400, code: GATEWAY_ERROR_CODE.BODY_NOT_JSON, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{', db: keyRow(() => orgKey) },
   { name: 'ingest otel: invalid fields', status: 422, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: '/v1/ingest/otel', token: () => orgKey.token, body: '{}', db: keyRow(() => orgKey) },

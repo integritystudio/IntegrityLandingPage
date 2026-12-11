@@ -143,6 +143,23 @@ describe('api-keys', () => {
         mockSb as any,
       );
       expect(result.ok).toBe(false);
+      expect(result.ok ? null : result.error.status).toBe(401);
+    });
+
+    it.each([
+      ['an int_live_ key', 'int_live_abc12345_validsecret32charsminimum00000000'],
+      ['an obtk_ key', `obtk_a3b04102${'f'.repeat(56)}`],
+    ])('answers 503, not 401, for %s when the api_keys read fails', async (_label, token) => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const mockSb = {
+        query: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 503: upstream down' }),
+        insert: vi.fn(),
+        update: vi.fn(),
+        rpc: vi.fn(),
+      };
+      const result = await verifyApiKey(token, TEST_HMAC_SECRET, mockSb as any);
+      expect(result.ok ? null : result.error.status).toBe(503);
+      logged.mockRestore();
     });
 
     it('returns error when key is revoked', async () => {
