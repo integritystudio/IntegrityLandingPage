@@ -231,22 +231,28 @@ exports.onExecutePostLogin = async (event, api) => {
     return;
   }
 
-  // 4. Load permissions from user_roles → roles
+  // 4. Load permissions from user_roles → roles. A read that failed is not "no roles": a
+  //    token issued with empty roles and permissions would quietly withhold whatever the user
+  //    holds, the same mistake as a token with no app claims (CR69), so deny the login the
+  //    same way and let the user retry. Only an empty array means the user has no roles.
   const rolesRes = await fetch(
     `${SUPABASE_URL}/rest/v1/user_roles?user_id=eq.${appUserId}&select=roles(name,permissions)`,
     { headers }
   );
-  const roleRows = await rolesRes.json();
+  const roleRows = rolesRes.ok ? await rolesRes.json() : null;
+  if (!Array.isArray(roleRows)) {
+    console.error(`auth/provision-user: roles read failed (${rolesRes.status}); denying login`);
+    api.access.deny('Unable to load account permissions. Please try again.');
+    return;
+  }
 
   const permissions = new Set();
   const roleNames = [];
-  if (Array.isArray(roleRows)) {
-    for (const row of roleRows) {
-      if (!row?.roles) continue;
-      roleNames.push(row.roles.name);
-      for (const perm of (row.roles.permissions ?? [])) {
-        permissions.add(perm);
-      }
+  for (const row of roleRows) {
+    if (!row?.roles) continue;
+    roleNames.push(row.roles.name);
+    for (const perm of (row.roles.permissions ?? [])) {
+      permissions.add(perm);
     }
   }
 

@@ -524,6 +524,32 @@ describe('post-login Action — claims (unchanged from v8)', () => {
     expect(calls.at(-2)?.url.searchParams.get('auth0_id')).toBe(`eq.${AUTH0_ID}`);
   });
 
+  // Review of 2026-12-11: a failed roles read issued a token with empty roles and permissions.
+  it.each([
+    ['answers 500', (): Response => Response.json({ message: 'boom' }, { status: 500 })],
+    ['answers 200 with something that is not a list', (): Response => Response.json({ message: 'unexpected' })],
+  ])('denies login, and sets no claims, when the roles read %s', async (_case, responder: Responder) => {
+    stubFetch({ 'PATCH users?auth0_id': rows([{ id: APP_USER_ID }]), 'GET user_roles': responder });
+    const { api, accessClaims, idClaims, denials } = makeApi();
+
+    await onExecutePostLogin(makeEvent(), api);
+
+    expect(denials).toEqual(['Unable to load account permissions. Please try again.']);
+    expect(accessClaims).toEqual({});
+    expect(idClaims).toEqual({});
+  });
+
+  it('issues empty roles, and no denial, for a user who genuinely has none', async () => {
+    stubFetch({ 'PATCH users?auth0_id': rows([{ id: APP_USER_ID }]), ...noRoles });
+    const { api, accessClaims, denials } = makeApi();
+
+    await onExecutePostLogin(makeEvent(), api);
+
+    expect(denials).toEqual([]);
+    expect(accessClaims[`${CLAIM}roles`]).toEqual([]);
+    expect(accessClaims[`${CLAIM}app_user_id`]).toBe(APP_USER_ID);
+  });
+
   it('denies login when Supabase cannot provision a user row (CR69)', async () => {
     stubFetch({
       'PATCH users?auth0_id': rows([]),

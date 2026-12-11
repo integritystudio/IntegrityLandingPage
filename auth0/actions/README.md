@@ -47,6 +47,13 @@ anyone could sign up with an address they do not own, never verify it, and hold 
 replaces it with the real address on the first login after verification. An identity with no
 address at all still inserts none and is denied. Same deploy: patch `code` only.
 
+**Also not yet deployed (2026-12-11, same review):** a roles read that fails, or answers with
+something that is not a list, denies the login (`Unable to load account permissions`) instead
+of issuing a token with empty roles and permissions, which quietly withheld whatever the user
+holds (the CR69 rule, applied to step 4). A user with no roles still gets empty lists. The app
+keeps its refresh token through this denial (`access_denied` is not a dead grant), so the next
+refresh retries. Same deploy: patch `code` only.
+
 `.cjs` because Actions use CommonJS (`exports.onExecutePostLogin`) and this repo's root package is ESM.
 Every production login runs the post-login Action, so a broken version stops logins: run
 `npm run test:auth0-actions` before deploying, and keep the previous version number for a rollback
