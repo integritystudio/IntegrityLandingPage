@@ -9,8 +9,52 @@ import { QUOTA_MINUTE_WINDOW_SECONDS } from '../durable-objects/quota';
 import { UNITS_PER_REQUEST, USAGE_METRIC_REQUESTS } from './usage-ledger';
 import { recordQuotaFailOpen } from './quota-fail-open';
 
-/** `error.type` of a failed quota call until the failure is classified. */
-export const QUOTA_ERROR_OTHER = '_OTHER';
+/**
+ * `error.type` of a failed quota call (observability-toolkit
+ * docs/reliability/error-and-limit-handling.md step 2), the twin of
+ * `ORG_QUOTA_ERROR_TYPE` in that repo's `services/shared/org-quota.ts`; the two
+ * repos share no code. A non-2xx reply that is not a 429 is its status as a
+ * string instead. This call sets no timeout, so there is no `timeout` class.
+ */
+export const QUOTA_ERROR_TYPE = {
+  /** The object is shedding load (`.overloaded`); never retried. */
+  OVERLOADED: 'do_overloaded',
+  /** Would have passed on a retry (`.retryable`). */
+  TRANSIENT: 'do_transient',
+  /**
+   * Thrown in the object (`.remote`): usually `QuotaDurableObject`'s own code,
+   * outside the handler's catch; an exceeded memory or CPU limit sets it too.
+   */
+  REMOTE_EXCEPTION: 'do_remote_exception',
+  /** A reply that does not parse or does not match the schema. */
+  INVALID_REPLY: 'do_invalid_reply',
+  OTHER: '_OTHER',
+} as const;
+
+/** A reply from the quota object this module cannot use, with its class. */
+export class QuotaReplyError extends Error {
+  constructor(readonly errorType: string, message: string) {
+    super(message);
+    this.name = 'QuotaReplyError';
+  }
+}
+
+/** The flags Cloudflare sets on an error a Durable Object call throws. */
+type DurableObjectErrorFlags = { overloaded?: unknown; retryable?: unknown; remote?: unknown };
+
+/**
+ * The class of an error a quota call threw. Tested in this order, so an
+ * overloaded error, which can also be retryable, is never read as transient.
+ */
+export function classifyQuotaError(error: unknown): string {
+  if (error instanceof QuotaReplyError) return error.errorType;
+  if (typeof error !== 'object' || error === null) return QUOTA_ERROR_TYPE.OTHER;
+  const flags = error as DurableObjectErrorFlags;
+  if (flags.overloaded === true) return QUOTA_ERROR_TYPE.OVERLOADED;
+  if (flags.retryable === true) return QUOTA_ERROR_TYPE.TRANSIENT;
+  if (flags.remote === true) return QUOTA_ERROR_TYPE.REMOTE_EXCEPTION;
+  return QUOTA_ERROR_TYPE.OTHER;
+}
 import {
   QuotaCheckResponseSchema,
   QuotaStatusResponseSchema,
@@ -54,15 +98,17 @@ export async function checkAndReserve(
     }),
   );
 
-  const raw = await response.json();
+  const raw: unknown = await response.json().catch(() => undefined);
 
   if (!response.ok && response.status !== 429) {
     // 429 falls through to parse: the DO always returns a full QuotaCheckResponse body
     // on rate-limit rejections (allowed: false, reason, remainingMinute/remainingMonthly).
-    throw new Error(`Quota check failed: ${extractErrorMessage(raw, response.statusText)}`);
+    throw new QuotaReplyError(String(response.status), `Quota check failed: ${extractErrorMessage(raw, response.statusText)}`);
   }
 
-  return QuotaCheckResponseSchema.parse(raw);
+  const parsed = QuotaCheckResponseSchema.safeParse(raw);
+  if (!parsed.success) throw new QuotaReplyError(QUOTA_ERROR_TYPE.INVALID_REPLY, `Quota check reply ${response.status} does not match the schema`);
+  return parsed.data;
 }
 
 export async function getQuotaStatus(
@@ -181,9 +227,9 @@ export async function enforceOrgQuota(
       quotaVersion,
       chargeMonthly,
     });
-  } catch {
+  } catch (error) {
     // Fail-open: if DO is unavailable, allow request through with no rate limit headers, and say so.
-    recordQuotaFailOpen({ orgId, errorType: QUOTA_ERROR_OTHER, rateLimitKvBound: opts.rateLimitKvBound === true });
+    recordQuotaFailOpen({ orgId, errorType: classifyQuotaError(error), rateLimitKvBound: opts.rateLimitKvBound === true });
     return { ok: true, rateLimitHeaders: {} };
   }
 

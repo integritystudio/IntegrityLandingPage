@@ -9,7 +9,9 @@ import {
   secondsToMonthReset,
   buildRateLimitPolicyHeader,
   buildRateLimitHeader,
-  QUOTA_ERROR_OTHER,
+  QUOTA_ERROR_TYPE,
+  classifyQuotaError,
+  QuotaReplyError,
 } from './quota';
 import { _resetQuotaFailOpenLog, MAX_QUOTA_FAIL_OPEN_ORGS, QUOTA_FAIL_OPEN_INTERVAL_MS, recordQuotaFailOpen } from './quota-fail-open';
 import {
@@ -104,7 +106,7 @@ describe('enforceOrgQuota — fail-open (TS04)', () => {
     const result = await enforceOrgQuota(ORG_ID, { ...makeOpts(ns), rateLimitKvBound: true });
 
     expect(result.ok).toBe(true);
-    expect(lines()).toEqual([{ orgId: ORG_ID, 'error.type': QUOTA_ERROR_OTHER, rateLimitKvBound: true, suppressedSinceLast: 0 }]);
+    expect(lines()).toEqual([{ orgId: ORG_ID, 'error.type': QUOTA_ERROR_TYPE.OTHER, rateLimitKvBound: true, suppressedSinceLast: 0 }]);
   });
 
   it('writes nothing when the DO answers', async () => {
@@ -118,8 +120,53 @@ describe('enforceOrgQuota — fail-open (TS04)', () => {
   });
 });
 
+describe('classifyQuotaError — step 2', () => {
+  /** An error carrying the flags Cloudflare sets on a failed Durable Object call. */
+  const flagged = (flags: Record<string, boolean>): Error => Object.assign(new Error('durable object error'), flags);
+
+  it.each([
+    ['overloaded, even when also retryable', flagged({ overloaded: true, retryable: true }), QUOTA_ERROR_TYPE.OVERLOADED],
+    ['retryable', flagged({ retryable: true }), QUOTA_ERROR_TYPE.TRANSIENT],
+    ['remote', flagged({ remote: true }), QUOTA_ERROR_TYPE.REMOTE_EXCEPTION],
+    ['retryable and remote', flagged({ retryable: true, remote: true }), QUOTA_ERROR_TYPE.TRANSIENT],
+    ['a reply error', new QuotaReplyError('503', 'down'), '503'],
+    ['a plain error', new Error('network'), QUOTA_ERROR_TYPE.OTHER],
+    ['not an error at all', 'oops', QUOTA_ERROR_TYPE.OTHER],
+  ])('classifies a thrown error that is %s', (_label, error, errorType) => {
+    expect(classifyQuotaError(error)).toBe(errorType);
+  });
+
+  it.each([
+    ['an overloaded object', () => flagged({ overloaded: true }), QUOTA_ERROR_TYPE.OVERLOADED],
+    ['a 500 with an error body', reply({ error: 'boom' }, 500), '500'],
+    ['a 400 that is not JSON', () => new Response('bad', { status: 400 }), '400'],
+    ['a 200 that is not JSON', () => new Response('ok', { status: 200 }), QUOTA_ERROR_TYPE.INVALID_REPLY],
+    ['a 200 that does not match the schema', reply({ hello: 'world' }), QUOTA_ERROR_TYPE.INVALID_REPLY],
+  ])('puts the class of %s on the fail-open record', async (_label, answer, errorType) => {
+    stubOrgFetch();
+    const lines = failOpenLines();
+    const { ns } = fakeQuotaDO(answer);
+
+    const result = await enforceOrgQuota(ORG_ID, makeOpts(ns));
+
+    expect(result.ok).toBe(true);
+    expect(lines().map(line => line['error.type'])).toEqual([errorType]);
+  });
+
+  it('makes a new stub for the call after an exception', async () => {
+    stubOrgFetch();
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const { ns } = fakeQuotaDO(() => flagged({ retryable: true }));
+
+    await enforceOrgQuota(ORG_ID, makeOpts(ns));
+    await enforceOrgQuota(ORG_ID, makeOpts(ns));
+
+    expect(vi.mocked(ns.get)).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('recordQuotaFailOpen — bounded volume', () => {
-  const record = { orgId: ORG_ID, errorType: QUOTA_ERROR_OTHER, rateLimitKvBound: false };
+  const record = { orgId: ORG_ID, errorType: QUOTA_ERROR_TYPE.OTHER, rateLimitKvBound: false };
 
   it('writes one line per org per interval, then reports how many it suppressed', () => {
     const lines = failOpenLines();
