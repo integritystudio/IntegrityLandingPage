@@ -997,6 +997,22 @@ describe('Sender Worker', () => {
       expect(text).not.toContain('not-an-email');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
     });
+    it('describes an inactive organization membership as something a retry cannot fix', async () => {
+      mockReceiverFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'your membership of this organization is not active; no key was created', code: 'ORG_MEMBERSHIP_INACTIVE' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(response.status).toBe(403);
+      const data = await response.json() as Record<string, unknown>;
+      expect(data['description']).toContain('membership of that organization is not active');
+      expect(data['description']).toContain('repeating the request cannot help');
+    });
+
 
     // Each of the sender's own failures reaches Sentry once, by type, with nothing from the body.
     it('reports its own failures to Sentry by type, and not the receiver\'s', async () => {

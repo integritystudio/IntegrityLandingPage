@@ -51,6 +51,7 @@ abstract final class ProvisioningErrorCode {
   static const String emailMismatch = 'EMAIL_MISMATCH';
   static const String emailUnavailable = 'EMAIL_UNAVAILABLE';
   static const String userNotFound = 'USER_NOT_FOUND';
+  static const String orgMembershipInactive = 'ORG_MEMBERSHIP_INACTIVE';
   static const String invalidEmailDomain = 'INVALID_EMAIL_DOMAIN';
   static const String invalidEmail = 'INVALID_EMAIL';
   static const String provisionRetryable = 'PROVISION_RETRYABLE';
@@ -142,6 +143,8 @@ String? _messageForCode(String? code, ProvisioningErrorDetails details) {
       return 'Your account has no email address we can use. Sign in with an account that has one.';
     case ProvisioningErrorCode.userNotFound:
       return 'Your account setup is not finished. Sign out and sign in again.';
+    case ProvisioningErrorCode.orgMembershipInactive:
+      return 'Your membership of this organization is not active, so no key was created. Ask the organization\'s owner to restore it.';
     case ProvisioningErrorCode.invalidEmailDomain:
     case ProvisioningErrorCode.invalidEmail:
       return 'Your email address does not look valid. Check it and try again.';

@@ -69,6 +69,13 @@ void main() {
       expect(message(code: 'INVALID_AUTH'), 'Your session has expired. Sign in again.');
     });
 
+    test('an inactive membership names the organization owner and does not say try again', () {
+      final copy = message(code: 'ORG_MEMBERSHIP_INACTIVE');
+      expect(copy, contains('membership of this organization is not active'));
+      expect(copy, contains("organization's owner"));
+      expect(copy.toLowerCase(), isNot(contains('try again')));
+    });
+
     test('an operator fault does not ask the user to retry', () {
       for (final reason in ['signing_key_unresolved', 'receiver_binding_missing', 'receiver_misconfigured']) {
         expect(message(code: 'INTERNAL_ERROR', reason: reason), contains('contact support'));

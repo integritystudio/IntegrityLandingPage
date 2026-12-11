@@ -42,6 +42,7 @@ export const ERROR_CODE = {
   RECEIVER_INVALID_TOKEN: "INVALID_TOKEN",
   RECEIVER_EMAIL_MISMATCH: "EMAIL_MISMATCH",
   RECEIVER_USER_NOT_FOUND: "USER_NOT_FOUND",
+  RECEIVER_ORG_MEMBERSHIP_INACTIVE: "ORG_MEMBERSHIP_INACTIVE",
   RECEIVER_EMAIL_UNAVAILABLE: "EMAIL_UNAVAILABLE",
   RECEIVER_PROVISION_ERROR: "PROVISION_ERROR",
   RECEIVER_PROVISION_RETRYABLE: "PROVISION_RETRYABLE",
@@ -86,6 +87,8 @@ export const ERROR_DESCRIPTIONS: Partial<Record<ErrorCode, string>> = {
     "The email in the request is not the email of the signed-in Auth0 account. Send the account's own address.",
   [ERROR_CODE.RECEIVER_USER_NOT_FOUND]:
     "No users row exists for this Auth0 account: the post-login Action has not written it. Sign out and sign in again; if it persists, check the Action's logs.",
+  [ERROR_CODE.RECEIVER_ORG_MEMBERSHIP_INACTIVE]:
+    "The account has no organization it can hold a key in, or its membership of that organization is not active. No key was created and repeating the request cannot help; the organization's owner or an operator must restore the membership.",
   [ERROR_CODE.RECEIVER_EMAIL_UNAVAILABLE]:
     "Auth0 accepted the token but its profile has no usable email address (no email scope, or a connection that supplies none). Signing in again returns the same profile; use an account that has an email.",
   [ERROR_CODE.RECEIVER_PROVISION_ERROR]:
