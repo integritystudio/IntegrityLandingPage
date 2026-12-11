@@ -190,13 +190,12 @@ export default {
 
 async function route(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
   if (!auth0Warned && (!env.AUTH0_DOMAIN || !env.AUTH0_AUDIENCE)) {
-    // AUTH0_DOMAIN is fatal for every authenticated route, so it is an error, not a warning.
-    // A missing AUTH0_AUDIENCE only relaxes `aud` validation, which fails open — hence the
-    // separate message, since a silent relaxation is the harder problem to notice.
+    // Both are fatal for every JWT-authenticated route. A missing AUTH0_AUDIENCE used to
+    // relax `aud` validation; it now refuses every JWT (verifyJwt's requireAudience).
     if (!env.AUTH0_DOMAIN) {
       console.error('[api-gateway] AUTH0_DOMAIN is not set — every JWT-authenticated route will 401.');
     } else {
-      console.warn('[api-gateway] AUTH0_AUDIENCE is not set — JWT aud claim validation is disabled.');
+      console.error('[api-gateway] AUTH0_AUDIENCE is not set — every JWT-authenticated route will 503.');
     }
     auth0Warned = true;
   }

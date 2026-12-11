@@ -58,7 +58,7 @@ async function resolveAuth(
   }
 
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience });
+  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
   if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
   // usage_events.user_id is a uuid FK, so the sub must be translated before it is written.

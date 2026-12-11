@@ -1,4 +1,4 @@
-import { unauthorized } from './http';
+import { serviceUnavailable, unauthorized } from './http';
 
 /** Seconds of clock-skew tolerance applied to the `nbf` (Not Before) check. */
 const NBF_CLOCK_SKEW_SECONDS = 30;
@@ -294,6 +294,10 @@ export interface VerifyJwtOptions {
    *  are rejected — prevents tokens issued for one service from being replayed
    *  against another. Set to your API identifier, e.g. https://api.example.com */
   audience?: string;
+  /** Refuse every token with a 503 while `audience` is unset, instead of skipping the `aud`
+   *  check. For a caller whose audience comes from configuration: an unset variable must
+   *  stop verification, not quietly accept tokens issued for any API of the tenant. */
+  requireAudience?: boolean;
 }
 
 /**
@@ -307,6 +311,10 @@ export async function verifyJwt(
   key: JwtVerificationKey,
   opts: VerifyJwtOptions = {},
 ): Promise<{ ok: true; payload: JwtPayload } | { ok: false; error: Response }> {
+  if (opts.requireAudience && !opts.audience) {
+    console.error('[auth] JWT audience is not configured; refusing to verify without it');
+    return { ok: false, error: serviceUnavailable('Token verification is unavailable') };
+  }
   const parseResult = parseJwtPayload(token);
   if (!parseResult.ok) {
     return { ok: false, error: unauthorized('Invalid JWT format') };

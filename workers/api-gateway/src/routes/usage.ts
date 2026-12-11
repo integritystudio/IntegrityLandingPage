@@ -62,7 +62,7 @@ async function resolveAuth(
 
   // Otherwise treat as JWT
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience });
+  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
   if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
   // Resolve to the internal users.id here so both auth branches expose a UUID and the

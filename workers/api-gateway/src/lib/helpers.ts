@@ -64,7 +64,7 @@ export interface UserTokenOptions {
    * Omit where the tenant has no custom domain (dev).
    */
   auth0CustomDomain?: string;
-  /** Auth0 API identifier the token must be scoped to. Omit to skip `aud` validation. */
+  /** Auth0 API identifier the token must be scoped to. Unset, every JWT is refused with a 503: the `aud` check is never skipped. */
   auth0Audience?: string;
   /**
    * KV namespace backing the per-identity throttle on the routes that carry no org quota.
@@ -181,7 +181,7 @@ export async function preVerifyToken(
   }
 
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience });
+  const jwtResult = await verifyJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
 
   // UA08: for JWT callers, verify org membership before the quota DO is touched.
@@ -251,6 +251,7 @@ export async function resolveJwt(
   const jwtResult = await verifyJwt(tokenResult.token, params.key, {
     issuerUrl: params.issuerUrl,
     audience: params.audience,
+    requireAudience: true,
   });
   if (!jwtResult.ok) return jwtResult;
   if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim') };

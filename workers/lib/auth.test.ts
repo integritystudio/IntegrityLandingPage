@@ -865,6 +865,50 @@ describe('verifyJwt — JWKS unknown-kid cooldown', () => {
 });
 
 // ---------------------------------------------------------------------------
+// Auth review F2: an audience the caller requires but has not configured refuses
+// every token, instead of skipping the `aud` check.
+// ---------------------------------------------------------------------------
+
+describe('verifyJwt — requireAudience', () => {
+  let privateKey: CryptoKey;
+  let jwk: TestJwk;
+
+  beforeAll(async () => {
+    const pair = await generateEs256KeyPair();
+    privateKey = pair.privateKey;
+    jwk = { ...pair.jwk, kid: TEST_KID, alg: 'ES256', use: 'sig' };
+  });
+
+  beforeEach(() => {
+    resetJwksCache();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }));
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it.each([undefined, ''])('answers 503 to a valid token when the audience is %j', async (audience) => {
+    const token = await buildEs256Jwt(futureClaims(), privateKey);
+
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL }, { audience, requireAudience: true });
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.status).toBe(503);
+  });
+
+  it('verifies as before when the audience is configured', async () => {
+    const token = await buildEs256Jwt({ ...futureClaims(), aud: 'https://api.example.test' }, privateKey);
+
+    const result = await verifyJwt(token, { jwksUrl: JWKS_URL }, { audience: 'https://api.example.test', requireAudience: true });
+
+    expect(result.ok).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Auth review F3: a key set that cannot be refreshed keeps verifying for a bounded
 // grace period past its TTL (JWKS_MAX_STALE_MS, 1 hour), then is dropped.
 // ---------------------------------------------------------------------------

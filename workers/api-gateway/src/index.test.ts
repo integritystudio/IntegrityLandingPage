@@ -1138,8 +1138,8 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
   });
 });
 
-// Auth review F4: an unreadable membership refuses the request before any handler runs,
-// so safety does not rest on each handler repeating a check.
+// Auth review F2 and F4: a missing audience and an unreadable membership both refuse the
+// request before any handler runs, so safety does not rest on each handler repeating a check.
 describe('org routes fail closed', () => {
   const ORG = 'org-fail-closed';
   const EVERY_ORG_ROUTE = [
@@ -1164,13 +1164,13 @@ describe('org routes fail closed', () => {
     vi.unstubAllGlobals();
   });
 
-  function call(route: { method: string; subPath: string }): Promise<Response> {
+  function call(route: { method: string; subPath: string }, env: Env = makeEnv()): Promise<Response> {
     return worker.fetch(
       makeRequest(route.method, `/v1/orgs/${ORG}${route.subPath}`, {
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         ...(route.method === 'POST' && { body: '{}' }),
       }),
-      makeEnv(),
+      env,
     );
   }
 
@@ -1198,6 +1198,17 @@ describe('org routes fail closed', () => {
       expect(res.status).toBe(503);
       expect(enforceOrgQuota).not.toHaveBeenCalled();
     });
+
+    it('answers 503 to a valid token while AUTH0_AUDIENCE is unset, and reads nothing', async () => {
+      const stub = createSupabaseFetchStub({});
+      vi.stubGlobal('fetch', jwt.wrap(stub.fetch as typeof fetch));
+
+      const res = await call(route, makeEnv({ AUTH0_AUDIENCE: undefined }));
+
+      expect(res.status).toBe(503);
+      expect(enforceOrgQuota).not.toHaveBeenCalled();
+      expect(stub.requests).toEqual([]);
+    });
   });
 
   it('answers 404 before the quota when the token has no user row', async () => {
@@ -1208,5 +1219,16 @@ describe('org routes fail closed', () => {
 
     expect(res.status).toBe(404);
     expect(enforceOrgQuota).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 on an identity route while AUTH0_AUDIENCE is unset', async () => {
+    vi.stubGlobal('fetch', jwt.wrap(createSupabaseFetchStub({}).fetch as typeof fetch));
+
+    const res = await worker.fetch(
+      makeRequest('GET', '/v1/orgs', { headers: { Authorization: `Bearer ${token}` } }),
+      makeEnv({ AUTH0_AUDIENCE: undefined }),
+    );
+
+    expect(res.status).toBe(503);
   });
 });
