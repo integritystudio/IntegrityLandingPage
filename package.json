@@ -32,5 +32,10 @@
     "check:workflows-active": "bash scripts/check-workflows-active.sh",
     "check:api-routing": "bash scripts/check-api-routing.sh",
     "dashboard:workers": "bash scripts/worker-dashboard.sh"
+  },
+  "allowScripts": {
+    "workerd@1.20261207.1": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true
   }
 }
