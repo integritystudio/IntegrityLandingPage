@@ -185,29 +185,31 @@ export async function preVerifyToken(
   if (!jwtResult.ok) return jwtResult;
 
   // UA08: for JWT callers, verify org membership before the quota DO is touched.
-  // Fails open on DB errors — the handler re-checks membership and still refuses unauthorized
-  // callers (403, or 503 on the CR53 org routes), but only after the quota unit is consumed.
+  // Fails closed: a user or membership read that fails answers 503 here, so no handler,
+  // present or future, is relied on to repeat the check during a database outage.
   if (opts.orgId !== undefined) {
     const sub = jwtResult.payload.sub;
     if (!sub) return { ok: false, error: unauthorized('JWT missing sub claim') };
     const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-    const user = await resolveUserId(sub, sb);
-    if (user.ok) {
-      const membership = await sb.query<{ user_id: string }>('organization_memberships', {
-        select: 'user_id',
-        filters: [
-          { column: 'user_id', operator: 'eq', value: user.userId },
-          { column: 'organization_id', operator: 'eq', value: opts.orgId },
-          { column: 'status', operator: 'eq', value: 'active' },
-        ],
-        limit: 1,
-      });
-      if (membership.ok && membership.data.length === 0) {
-        return { ok: false, error: forbidden('Not a member of this organization') };
-      }
-      // membership.ok false (DB error) → fail open; the handler re-checks (403, or 503 on CR53 routes).
+    const user = await lookUpUser(sub, sb);
+    if (user.outcome === 'unavailable') return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE) };
+    if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE) };
+    const membership = await sb.query<{ user_id: string }>('organization_memberships', {
+      select: 'user_id',
+      filters: [
+        { column: 'user_id', operator: 'eq', value: user.userId },
+        { column: 'organization_id', operator: 'eq', value: opts.orgId },
+        { column: 'status', operator: 'eq', value: 'active' },
+      ],
+      limit: 1,
+    });
+    if (!membership.ok) {
+      console.error('[auth] membership lookup failed for org', opts.orgId, membership.error);
+      return { ok: false, error: serviceUnavailable(MEMBERSHIP_UNAVAILABLE_MESSAGE) };
     }
-    // user.ok false (DB error) → fail open.
+    if (membership.data.length === 0) {
+      return { ok: false, error: forbidden('Not a member of this organization') };
+    }
   }
 
   return { ok: true };
@@ -278,6 +280,21 @@ export async function resolveUserId(
   auth0Sub: string,
   sb: SupabaseClient,
 ): Promise<{ ok: true; userId: string; email: string } | { ok: false; error: Response }> {
+  const user = await lookUpUser(auth0Sub, sb);
+  if (user.outcome === 'unavailable') return { ok: false, error: unauthorized('Could not resolve user') };
+  // Authentic token, but no provisioned row — a signup that half-completed.
+  if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE) };
+  return { ok: true, userId: user.userId, email: user.email };
+}
+
+const NO_USER_RECORD_MESSAGE = 'No user record for this identity';
+const MEMBERSHIP_UNAVAILABLE_MESSAGE = 'Organization membership could not be verified';
+
+/** The `users` row for an Auth0 subject, telling "no such row" apart from a read that failed. */
+async function lookUpUser(
+  auth0Sub: string,
+  sb: SupabaseClient,
+): Promise<{ outcome: 'found'; userId: string; email: string } | { outcome: 'none' } | { outcome: 'unavailable' }> {
   const result = await sb.query<{ id: string; email: string }>('users', {
     // `email` comes along because this row is the only authoritative source for it: an Auth0
     // *access* token carries no `email` claim (OIDC claims go to the ID token / userinfo), so a
@@ -288,13 +305,10 @@ export async function resolveUserId(
   });
   if (!result.ok) {
     console.error('[auth] users lookup failed for sub', auth0Sub, result.error);
-    return { ok: false, error: unauthorized('Could not resolve user') };
+    return { outcome: 'unavailable' };
   }
-  if (result.data.length === 0) {
-    // Authentic token, but no provisioned row — a signup that half-completed.
-    return { ok: false, error: notFound('No user record for this identity') };
-  }
-  return { ok: true, userId: result.data[0].id, email: result.data[0].email };
+  if (result.data.length === 0) return { outcome: 'none' };
+  return { outcome: 'found', userId: result.data[0].id, email: result.data[0].email };
 }
 
 // Plan projection + row overlay live in the shared lib (UA01); re-exported so the

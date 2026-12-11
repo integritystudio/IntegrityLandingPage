@@ -8,7 +8,7 @@ import { MockStorage, stubDurableObjectState } from '../../lib/test-helpers/dura
 import { QuotaDurableObject } from './durable-objects/quota';
 import { ORG_RATE_LIMIT_MAX, ORG_RATE_LIMIT_WINDOW_SECONDS, resetIdentityRateLimit, resetOrgRateLimit } from './lib/rate-limit';
 import { resetAdminViewAudit } from './lib/admin-view-audit';
-import { ADMIN_ORG_ROUTES } from './lib/org-routes';
+import { ADMIN_ORG_ROUTES, ORG_ROUTES } from './lib/org-routes';
 
 
 const makeEnv = (overrides: Partial<Env> = {}): Env => ({
@@ -27,6 +27,25 @@ let jwt: Auth0JwtFixture;
 beforeAll(async () => {
   jwt = await createAuth0JwtFixture();
 });
+
+const PRE_CHECK_USER_ID = 'user-pre-check';
+
+/**
+ * The two reads `preVerifyToken` makes for a JWT caller on an org route (the user's row and
+ * their membership), answered as a member. The pre-check fails closed, so a test about what
+ * happens after it must let it pass.
+ */
+function preCheckRead(input: RequestInfo | URL, init?: RequestInit): Response | undefined {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+  if ((init?.method ?? 'GET') !== 'GET') return undefined;
+  if (url.includes('/rest/v1/users')) return Response.json([{ id: PRE_CHECK_USER_ID, email: 'user@example.com' }]);
+  if (url.includes('/rest/v1/organization_memberships') && url.includes('select=user_id')) return Response.json([{ user_id: PRE_CHECK_USER_ID }]);
+  return undefined;
+}
+
+/** Supabase unreachable for everything after the membership pre-check. */
+const supabaseDownPastThePreCheck = (async (input: RequestInfo | URL, init?: RequestInit) =>
+  preCheckRead(input, init) ?? new Response('unavailable', { status: 503 })) as unknown as typeof fetch;
 
 function makeRequest(method: string, path: string, init: RequestInit = {}): Request {
   return new Request(`https://api.integritystudio.ai${path}`, { method, ...init });
@@ -203,7 +222,7 @@ describe('api-gateway', () => {
       // A signed token only verifies if the tenant's key set is reachable, so serve JWKS
       // locally. Everything else answers 503, standing in for unreachable Supabase — these
       // tests assert on quota behaviour, not on what the route handler ultimately returns.
-      vi.stubGlobal('fetch', jwt.wrap((async () => new Response('unavailable', { status: 503 })) as unknown as typeof fetch));
+      vi.stubGlobal('fetch', jwt.wrap(supabaseDownPastThePreCheck));
     });
 
     afterEach(() => {
@@ -354,6 +373,8 @@ describe('usage ledger on org routes', () => {
     errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     // usage_events inserts succeed; everything else stands in for unreachable Supabase.
     vi.stubGlobal('fetch', jwt.wrap((async (input: RequestInfo | URL, init?: RequestInit) => {
+      const preCheck = preCheckRead(input, init);
+      if (preCheck) return preCheck;
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       if (url.includes('/rest/v1/usage_events') && init?.method === 'POST') {
         const parsed: unknown = JSON.parse(String(init.body));
@@ -433,7 +454,7 @@ describe('usage ledger on org routes', () => {
   // A ledger failure must never surface to the caller: it is logged and the response is unchanged.
   it('keeps the response when the ledger insert fails', async () => {
     vi.spyOn(quotaLib, 'enforceOrgQuota').mockResolvedValue({ ok: true, rateLimitHeaders: {} });
-    vi.stubGlobal('fetch', jwt.wrap((async () => new Response('unavailable', { status: 503 })) as unknown as typeof fetch));
+    vi.stubGlobal('fetch', jwt.wrap(supabaseDownPastThePreCheck));
     const token = await jwt.sign({ sub: 'auth0|user-123', email: 'user@example.com' });
 
     const res = await worker.fetch(
@@ -1114,5 +1135,78 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
     expect(refused.status).toBe(403);
     expect(refused.headers.get('Access-Control-Allow-Origin')).toBe(origin);
     expect(refused.headers.get('Cache-Control')).toBe('no-store');
+  });
+});
+
+// Auth review F4: an unreadable membership refuses the request before any handler runs,
+// so safety does not rest on each handler repeating a check.
+describe('org routes fail closed', () => {
+  const ORG = 'org-fail-closed';
+  const EVERY_ORG_ROUTE = [
+    ...Object.values(ORG_ROUTES).map(({ method, subPath }) => ({ method, subPath })),
+    { method: 'POST', subPath: '/api-keys/key-1/revoke' },
+  ];
+  let token: string;
+  let enforceOrgQuota: ReturnType<typeof vi.spyOn>;
+
+  beforeAll(async () => {
+    token = await jwt.sign({ sub: 'auth0|fail-closed', email: 'user@example.com' });
+  });
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    resetOrgRateLimit();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    enforceOrgQuota = vi.spyOn(quotaLib, 'enforceOrgQuota').mockResolvedValue({ ok: true, rateLimitHeaders: {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function call(route: { method: string; subPath: string }): Promise<Response> {
+    return worker.fetch(
+      makeRequest(route.method, `/v1/orgs/${ORG}${route.subPath}`, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        ...(route.method === 'POST' && { body: '{}' }),
+      }),
+      makeEnv(),
+    );
+  }
+
+  describe.each(EVERY_ORG_ROUTE)('$method /v1/orgs/:id$subPath', (route) => {
+    it('answers 503 and spends no quota when the membership read fails', async () => {
+      const stub = createSupabaseFetchStub({
+        'GET users': okRows([{ id: 'user-fail-closed', email: 'user@example.com' }]),
+        'GET organization_memberships': new Response('unavailable', { status: 503 }),
+      });
+      vi.stubGlobal('fetch', jwt.wrap(stub.fetch as typeof fetch));
+
+      const res = await call(route);
+
+      expect(res.status).toBe(503);
+      expect(enforceOrgQuota).not.toHaveBeenCalled();
+      expect(stub.requests.map((r) => r.table)).toEqual(['users', 'organization_memberships']);
+    });
+
+    it('answers 503 and spends no quota when the user read fails', async () => {
+      const stub = createSupabaseFetchStub({ 'GET users': new Response('unavailable', { status: 503 }) });
+      vi.stubGlobal('fetch', jwt.wrap(stub.fetch as typeof fetch));
+
+      const res = await call(route);
+
+      expect(res.status).toBe(503);
+      expect(enforceOrgQuota).not.toHaveBeenCalled();
+    });
+  });
+
+  it('answers 404 before the quota when the token has no user row', async () => {
+    const stub = createSupabaseFetchStub({ 'GET users': okRows([]) });
+    vi.stubGlobal('fetch', jwt.wrap(stub.fetch as typeof fetch));
+
+    const res = await call(EVERY_ORG_ROUTE[0]);
+
+    expect(res.status).toBe(404);
+    expect(enforceOrgQuota).not.toHaveBeenCalled();
   });
 });
