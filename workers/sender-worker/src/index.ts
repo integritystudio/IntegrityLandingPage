@@ -55,6 +55,21 @@ function senderCors(origin: string | null, env: Env) {
 // This sender never signs with a key the operator did not choose, and never signs keylessly:
 // any ACTIVE_KEY_ID/SIGNING_KEYS configuration that does not resolve fails with a 500 instead of
 // downgrading to SHARED_SECRET. See resolveOutboundSigningKey and BACKLOG.md CR29.
+type LogLevel = "error" | "warning" | "info";
+
+/**
+ * One JSON line for Workers Logs and the OTel export behind them: the copy of an event
+ * that can be counted beside the request logs. Never the body, the JWT or the email.
+ */
+function logEvent(level: LogLevel, fields: Record<string, unknown>): void {
+  const write = { error: console.error, warning: console.warn, info: console.log }[level];
+  try {
+    write(JSON.stringify({ ...fields, level }));
+  } catch {
+    // Telemetry must never change the answer.
+  }
+}
+
 /**
  * Reports one of the sender's own failures to Sentry and returns its response: one event
  * per failure type, named `sender.<reason or code>`. Only the code, reason, status and
@@ -66,9 +81,11 @@ function senderCors(origin: string | null, env: Env) {
 function reported(response: Response, code: string, extras: ErrorExtras = {}): Response {
   const kind = extras.reason ?? code.toLowerCase();
   const fields = extras.details?.fields;
+  const level = response.status >= HTTP_STATUS.INTERNAL_SERVER_ERROR ? "error" : "warning";
+  logEvent(level, { event: `sender.${kind}`, code, status: response.status, ...(Array.isArray(fields) && { fields }) });
   try {
     Sentry.captureMessage(`sender.${kind}`, {
-      level: response.status >= HTTP_STATUS.INTERNAL_SERVER_ERROR ? "error" : "warning",
+      level,
       fingerprint: ["sender-failure", kind],
       tags: { failure: kind, code, status: String(response.status) },
       ...(Array.isArray(fields) && { extra: { fields } }),
@@ -121,6 +138,10 @@ async function forwardToReceiver(
     body: bodyStr,
   });
   const receiverBody = await receiverRes.text();
+  // The sender checks a token's shape only, so this line is the record of what it signed:
+  // each forward, the key it signed with and what the receiver answered. The receiver
+  // raises the Sentry event for its own answer.
+  logEvent("info", { event: "sender.forwarded", action: payload.action, keyId, receiverStatus: receiverRes.status });
   const contentType = receiverRes.headers.get(HEADER_NAMES.CONTENT_TYPE) ?? CONTENT_TYPES.JSON;
   const enrichedBody = enrichReceiverErrorBody(receiverRes.status, receiverBody, contentType);
   return new Response(enrichedBody, {

@@ -370,6 +370,47 @@ describe('Sender Worker', () => {
     });
   });
 
+  // Sentry holds the failures; these lines are the copy Workers Logs and the OTel export carry.
+  describe('POST /send — structured log lines', () => {
+    afterEach(() => {
+      mockReceiverFetch.mockReset();
+      vi.restoreAllMocks();
+    });
+
+    const linesOf = (spy: { mock: { calls: unknown[][] } }): Array<Record<string, unknown>> =>
+      spy.mock.calls.map(([line]) => JSON.parse(line as string) as Record<string, unknown>);
+
+    it('records each forward with the key it signed with and what the receiver answered', async () => {
+      const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      mockReceiverResponse(validApiKeyResponse, 201);
+
+      await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(linesOf(info)).toEqual([
+        { event: 'sender.forwarded', level: 'info', action: 'provision_api_key', keyId: TEST_KEY_ID, receiverStatus: 201 },
+      ]);
+    });
+
+    it('records one of its own refusals as a warning, with no body, token or email', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+      await worker.fetch(new Request('https://worker.test/send', { method: 'POST', body: 'not valid json {' }), mockEnv);
+
+      expect(linesOf(warn)).toEqual([{ event: 'sender.json_parse_error', level: 'warning', code: 'JSON_PARSE_ERROR', status: 400 }]);
+    });
+
+    it('keeps the token and the email out of the forward line', async () => {
+      const info = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      mockReceiverResponse(validApiKeyResponse, 201);
+
+      await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      const line = info.mock.calls.map(([text]) => text as string).join('\n');
+      expect(line).not.toContain(validSendPayload.jwt);
+      expect(line).not.toContain(validSendPayload.email);
+    });
+  });
+
   describe('POST /send — invalid JSON body', () => {
     it('returns 400 with invalid json error when body is not valid JSON', async () => {
       const body = 'not valid json {';
@@ -956,6 +997,22 @@ describe('Sender Worker', () => {
       expect((data['description'] as string).length).toBeGreaterThan(0);
     });
 
+    it('describes an inactive organization membership as something a retry cannot fix', async () => {
+      mockReceiverFetch.mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: 'your membership of this organization is not active; no key was created', code: 'ORG_MEMBERSHIP_INACTIVE' }), {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(response.status).toBe(403);
+      const data = await response.json() as Record<string, unknown>;
+      expect(data['description']).toContain('membership of that organization is not active');
+      expect(data['description']).toContain('repeating the request cannot help');
+    });
+
     it('prefers the description of the reason over the code\'s, and relays reason and details', async () => {
       const receiverBody = {
         error: 'too many API key requests for this account; try again in about 12 minutes',
@@ -997,22 +1054,6 @@ describe('Sender Worker', () => {
       expect(text).not.toContain('not-an-email');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
     });
-    it('describes an inactive organization membership as something a retry cannot fix', async () => {
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'your membership of this organization is not active; no key was created', code: 'ORG_MEMBERSHIP_INACTIVE' }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-
-      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
-
-      expect(response.status).toBe(403);
-      const data = await response.json() as Record<string, unknown>;
-      expect(data['description']).toContain('membership of that organization is not active');
-      expect(data['description']).toContain('repeating the request cannot help');
-    });
-
 
     // Each of the sender's own failures reaches Sentry once, by type, with nothing from the body.
     it('reports its own failures to Sentry by type, and not the receiver\'s', async () => {
