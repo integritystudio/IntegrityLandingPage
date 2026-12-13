@@ -17,6 +17,17 @@
  * Order matters: the new key is created and synced to KV before the old one is revoked, so a
  * failure at any step before the revoke leaves the old key working.
  */
+import { activeDigestsOfKey, KEY_BINDING_ONE_TO_ONE, type KeyBinding, readKeyBindingPolicy, syncAccountsRecord } from "../_shared/provider-accounts.ts";
+import {
+  API_KEY_KV_PREFIX,
+  deleteKvRecord,
+  KV_DELETE_ATTEMPTS,
+  kvValueUrl,
+  MISSING_CLOUDFLARE_CREDENTIALS,
+  PROVIDER_ACCOUNTS_KV_PREFIX,
+  readKvConfig,
+  withKvRetries,
+} from "../_shared/kv.ts";
 
 export interface HandlerDeps {
   env: (name: string) => string | undefined;
@@ -34,10 +45,9 @@ const CORS_HEADERS = {
 const TOKEN_PREFIX = "obtk_";
 const TOKEN_BYTES = 32;
 const KEY_PREFIX_CHARS = 8;
-const KV_KEY_PREFIX = "apikey:";
 const HEX_RADIX = 16;
-const KV_DELETE_ATTEMPTS = 2;
 const OLD_KEY_NOT_REVOKED = "New key issued, but the previous key could not be revoked and still works; revoke previousKeyId";
+const BINDINGS_NOT_MOVED = "Failed to move the key's provider-account bindings to the new key. Old key is unchanged.";
 const OLD_KEY_STILL_AUTHENTICATES = "New key issued and the previous key revoked, but its auth-cache record remains, so it still works; revoke previousKeyId again";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -82,16 +92,6 @@ async function isServiceCredential(fetchFn: typeof fetch, supabaseUrl: string, p
     return res.status === 200;
   } catch {
     return false;
-  }
-}
-
-/** DELETE a KV record; returns why it failed, or null on success. 404 means already gone. */
-async function deleteKvRecord(fetchFn: typeof fetch, url: string, cfApiToken: string): Promise<string | null> {
-  try {
-    const res = await fetchFn(url, { method: "DELETE", headers: { Authorization: `Bearer ${cfApiToken}` } });
-    return res.ok || res.status === 404 ? null : await res.text();
-  } catch (err) {
-    return err instanceof Error ? err.message : String(err);
   }
 }
 
@@ -141,14 +141,10 @@ export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) =>
       return errorResponse("Key not found or already revoked", 404);
     }
 
-    const cfAccountId = deps.env("CLOUDFLARE_ACCOUNT_ID");
-    const cfApiToken = deps.env("CLOUDFLARE_API_TOKEN");
-    const kvNamespaceId = deps.env("KV_NAMESPACE_ID");
-    if (!cfAccountId || !cfApiToken || !kvNamespaceId) {
-      return errorResponse("Server misconfigured: missing Cloudflare credentials", 500);
+    const kv = readKvConfig(deps.env);
+    if (!kv) {
+      return errorResponse(MISSING_CLOUDFLARE_CREDENTIALS, 500);
     }
-    const kvUrl = (key: string) =>
-      `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/storage/kv/namespaces/${kvNamespaceId}/values/${key}`;
 
     // Create the new key BEFORE revoking the old one, so any failure here leaves the old key working.
     const token = generateToken();
@@ -175,9 +171,10 @@ export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) =>
     // Sync the new key to KV, also before the revoke. Same record shape as api-keys-create:
     // obtool-ingest and obtool-api resolve the key's org from `organizationId` and reject a
     // record without it.
-    const kvRes = await deps.fetch(kvUrl(`${KV_KEY_PREFIX}${hash}`), {
+    const newKvKey = `${API_KEY_KV_PREFIX}${hash}`;
+    const kvRes = await deps.fetch(kvValueUrl(kv, newKvKey), {
       method: "PUT",
-      headers: { Authorization: `Bearer ${cfApiToken}`, "Content-Type": "text/plain" },
+      headers: { Authorization: `Bearer ${kv.apiToken}`, "Content-Type": "text/plain" },
       body: JSON.stringify({
         tier: oldKey.tier,
         status: "active",
@@ -187,13 +184,16 @@ export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) =>
         organizationId: oldKey.organization_id,
       }),
     }).catch(() => null);
-    if (!kvRes?.ok) {
-      // Roll back the new row; the old key is still active.
-      console.error(`KV sync failed for new key: ${kvRes ? await kvRes.text() : "network error"}`);
+    // Roll back the new row, and any KV record already written for it; the old key is still
+    // active. An active row with no KV record would hold a quota slot for a key nobody holds,
+    // so a row that cannot be deleted is revoked instead.
+    const rollBackNewKey = async (kvKeys: string[]) => {
+      for (const key of kvKeys) {
+        const failure = await deleteKvRecord(deps.fetch, kv, key);
+        if (failure) console.error(`Failed to delete ${key} of unissued key ${newKey.id}, delete by hand: ${failure}`);
+      }
       const { error: rollbackError } = await supabase.from("api_keys").delete().eq("id", newKey.id);
       if (rollbackError) {
-        // An active row with no KV record would hold a quota slot for a key nobody holds.
-        // Revoked, it holds none and matches its (absent) KV record.
         console.error(`Failed to roll back new key ${newKey.id}: ${rollbackError.message}`);
         const { error: revokeNewError } = await supabase
           .from("api_keys")
@@ -201,7 +201,52 @@ export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) =>
           .eq("id", newKey.id);
         if (revokeNewError) console.error(`Failed to revoke unrolled-back key ${newKey.id}, revoke by hand: ${revokeNewError.message}`);
       }
+    };
+
+    if (!kvRes?.ok) {
+      console.error(`KV sync failed for new key: ${kvRes ? await kvRes.text() : "network error"}`);
+      await rollBackNewKey([]);
       return errorResponse("Failed to sync new key to auth cache. Old key is unchanged.", 500);
+    }
+
+    // Move the old key's provider-account bindings to the new key, still before the revoke:
+    // the accounts record under the new hash first, then the rows. Revoking the old key with
+    // its rows in place would revoke them too (20261213000000).
+    const newAccountsKvKey = `${PROVIDER_ACCOUNTS_KV_PREFIX}${hash}`;
+    let boundDigests: string[];
+    let keyBinding: KeyBinding = KEY_BINDING_ONE_TO_ONE;
+    try {
+      boundDigests = await activeDigestsOfKey(supabase, oldKey.id);
+      if (boundDigests.length > 0) keyBinding = await readKeyBindingPolicy(supabase, oldKey.organization_id);
+    } catch (err) {
+      console.error(`Reading the bindings of ${oldKey.id} failed: ${err instanceof Error ? err.message : String(err)}`);
+      await rollBackNewKey([newKvKey]);
+      return errorResponse(BINDINGS_NOT_MOVED, 500);
+    }
+    if (boundDigests.length > 0) {
+      const accountsFailure = await syncAccountsRecord(deps.fetch, kv, hash, keyBinding, boundDigests);
+      if (accountsFailure !== null) {
+        console.error(`Accounts record for new key ${newKey.id} failed: ${accountsFailure}`);
+        await rollBackNewKey([newKvKey, newAccountsKvKey]);
+        return errorResponse(BINDINGS_NOT_MOVED, 500);
+      }
+      const { data: movedRows, error: moveError } = await supabase
+        .from("provider_accounts")
+        .update({ api_key_id: newKey.id })
+        .eq("api_key_id", oldKey.id)
+        .is("revoked_at", null)
+        .select("account_ref_digest");
+      if (moveError) {
+        console.error(`Moving the bindings of ${oldKey.id} failed: ${moveError.message}`);
+        await rollBackNewKey([newKvKey, newAccountsKvKey]);
+        return errorResponse(BINDINGS_NOT_MOVED, 500);
+      }
+      // A share or unbind between the read and the move changed the set: record what moved.
+      const moved = (movedRows ?? []).map((row: { account_ref_digest: string }) => row.account_ref_digest);
+      if (moved.length !== boundDigests.length || moved.some((digest: string) => !boundDigests.includes(digest))) {
+        const resyncFailure = await syncAccountsRecord(deps.fetch, kv, hash, keyBinding, moved);
+        if (resyncFailure !== null) console.error(`Accounts record for new key ${newKey.id} is stale: ${resyncFailure}`);
+      }
     }
 
     // The new key is live. Now revoke the old one. Its KV record goes only once the row says
@@ -218,14 +263,16 @@ export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) =>
       console.error(`Failed to revoke old key ${oldKey.id}: ${revokeError.message}`);
       warning = OLD_KEY_NOT_REVOKED;
     } else {
-      let deleteFailure: string | null = null;
-      for (let attempt = 0; attempt < KV_DELETE_ATTEMPTS; attempt += 1) {
-        deleteFailure = await deleteKvRecord(deps.fetch, kvUrl(`${KV_KEY_PREFIX}${oldKey.hash}`), cfApiToken);
-        if (deleteFailure === null) break;
-      }
+      const oldKvKey = `${API_KEY_KV_PREFIX}${oldKey.hash}`;
+      const deleteFailure = await withKvRetries(KV_DELETE_ATTEMPTS, () => deleteKvRecord(deps.fetch, kv, oldKvKey));
       if (deleteFailure !== null) {
         console.error(`Failed to delete old KV entry for key ${oldKey.id}: ${deleteFailure}`);
         warning = OLD_KEY_STILL_AUTHENTICATES;
+      }
+      if (boundDigests.length > 0) {
+        const accountsKey = `${PROVIDER_ACCOUNTS_KV_PREFIX}${oldKey.hash}`;
+        const accountsFailure = await withKvRetries(KV_DELETE_ATTEMPTS, () => deleteKvRecord(deps.fetch, kv, accountsKey));
+        if (accountsFailure !== null) console.error(`Failed to delete ${accountsKey}, delete by hand: ${accountsFailure}`);
       }
     }
 

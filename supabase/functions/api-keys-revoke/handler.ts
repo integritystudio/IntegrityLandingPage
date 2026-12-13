@@ -5,6 +5,7 @@
  * verifies org membership; this function verifies only that the key exists
  * and is active before revoking it and deleting its AUTH KV record.
  */
+import { API_KEY_KV_PREFIX, PROVIDER_ACCOUNTS_KV_PREFIX } from "../_shared/kv.ts";
 
 export interface HandlerDeps {
   env: (name: string) => string | undefined;
@@ -18,8 +19,6 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-
-const KV_KEY_PREFIX = "apikey:";
 
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -130,21 +129,23 @@ export function createApiKeysRevokeHandler(
       }
     }
 
-    // Delete the AUTH KV record so telemetry workers stop accepting this key immediately.
-    const kvKey = `${KV_KEY_PREFIX}${key.hash}`;
-    const kvUrl = `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/storage/kv/namespaces/${kvNamespaceId}/values/${encodeURIComponent(kvKey)}`;
-    const kvRes = await deps.fetch(kvUrl, {
-      method: "DELETE",
-      headers: { Authorization: `Bearer ${cfApiToken}` },
-    }).catch(() => null);
+    // Delete the AUTH KV record so telemetry workers stop accepting this key immediately,
+    // then the key's provider-accounts record, which nothing reads once the key is gone.
+    for (const kvKey of [`${API_KEY_KV_PREFIX}${key.hash}`, `${PROVIDER_ACCOUNTS_KV_PREFIX}${key.hash}`]) {
+      const kvUrl = `https://api.cloudflare.com/client/v4/accounts/${cfAccountId}/storage/kv/namespaces/${kvNamespaceId}/values/${encodeURIComponent(kvKey)}`;
+      const kvRes = await deps.fetch(kvUrl, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${cfApiToken}` },
+      }).catch(() => null);
 
-    // 404 means the record is already gone (expired, or a retry): the goal state.
-    if (!kvRes || (!kvRes.ok && kvRes.status !== 404)) {
-      const body = kvRes ? await kvRes.text().catch(() => "") : "network error";
-      console.error(`api-keys-revoke: KV delete failed for ${keyId}: ${body}`);
-      // 500 on purpose: the row says revoked but the key still authenticates, and the
-      // caller must not report success. Re-calling with the same keyId retries the delete.
-      return errorResponse("Key revoked in database but its KV record could not be deleted; retry", 500);
+      // 404 means the record is already gone (expired, or a retry): the goal state.
+      if (!kvRes || (!kvRes.ok && kvRes.status !== 404)) {
+        const body = kvRes ? await kvRes.text().catch(() => "") : "network error";
+        console.error(`api-keys-revoke: KV delete of ${kvKey} failed for ${keyId}: ${body}`);
+        // 500 on purpose: the row says revoked but a record remains, and the caller must not
+        // report success. Re-calling with the same keyId retries both deletes.
+        return errorResponse("Key revoked in database but its KV record could not be deleted; retry", 500);
+      }
     }
 
     return jsonResponse({ revoked: true, keyId: key.id, revokedAt });
