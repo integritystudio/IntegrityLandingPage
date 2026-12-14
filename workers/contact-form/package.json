@@ -1,6 +1,7 @@
 {
   "name": "integrity-studio-contact",
   "version": "1.0.0",
+  "packageManager": "pnpm@12.29.0",
   "private": true,
   "type": "module",
   "scripts": {

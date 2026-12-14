@@ -37,6 +37,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      - name: Set up pnpm
+        if: matrix.worker == 'contact-form'
+        uses: pnpm/action-setup@v4
+        with:
+          package_json_file: workers/contact-form/package.json
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -46,18 +52,23 @@ jobs:
       # dependencies (zod) resolve from workers/lib/node_modules.
       - name: Install workers/lib dependencies
         working-directory: workers/lib
-        run: npm install
+        run: npm ci
 
       - name: Install worker dependencies
-        if: matrix.worker != 'lib'
+        if: matrix.worker != 'lib' && matrix.worker != 'contact-form'
         working-directory: workers/${{ matrix.worker }}
-        run: npm install
+        run: npm ci
+
+      - name: Install contact-form dependencies
+        if: matrix.worker == 'contact-form'
+        working-directory: workers/contact-form
+        run: pnpm install --frozen-lockfile
 
       # deploy-environments.test.ts imports stripe-webhook's entry point.
       - name: Install stripe-webhook dependencies for the lib suite
         if: matrix.worker == 'lib'
         working-directory: workers/stripe-webhook
-        run: npm install
+        run: npm ci
 
       - name: Run vitest suite
         working-directory: workers/${{ matrix.worker }}
