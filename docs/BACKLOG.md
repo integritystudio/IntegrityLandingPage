@@ -740,7 +740,8 @@ The contract tests load `test/fixtures/provisioning_contract/provision-responses
 **Priority:** P2 | `test/services/provisioning_service_contract_test.dart:39,66,93,112,134,157,227,300,319`, `test/pages/provision_page_test.dart:98,207`
 Fixtures use `sk-test123`/`isk_` tokens and a `received` field the receiver never sends, omit `tier` and the error `code`, and cite the gateway's response helper. `ProvisioningSuccess.received` is never read in `lib/`. **Fix:** golden JSON exported from the receiver (success shape and the `error-messages.ts` responses), checked against its schemas there and loaded by the Dart tests; drop `received`.
 
-### TA04: error copy disagrees with the receiver on a few answers
+### ✅ TA04 — done (2026-12-14): error copy disagrees with the receiver on a few answers
+`DEPENDENCY_REFUSED` outranks the reason, the two orphaned-key reasons and the four uncovered codes have copy, and the copy test runs every answer in the golden file (branch `fix/provisioning-audit`).
 **Priority:** P3 | `lib/services/provisioning_error_messages.dart`
 `key_cleanup_failed` shows "Try again to finish" also for `DEPENDENCY_REFUSED`, where the receiver says an operator must remove the key. `key_cleanup_failed_no_request_id` falls back to the `PROVISION_RETRYABLE` copy, "nothing was left behind". `DEPENDENCY_REFUSED`, `DEPENDENCY_UNAVAILABLE`, `MISSING_FIELDS` and `REPLAY_DETECTED` have no copy. **Fix:** reason- and code-specific copy, and drive `provisioning_error_messages_test.dart` from the shared fixture list in TA03.
 
