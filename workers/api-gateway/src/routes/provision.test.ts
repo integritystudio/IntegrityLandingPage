@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { handleProvision, PROVISION_ROUTE } from './provision';
+import { handleProvision, PROVISION_ROUTE, unverifiedPlaceholderEmail } from './provision';
 import {
   createSupabaseFetchStub,
   httpError,
@@ -19,7 +19,7 @@ const APP_USER_ID = '00000000-0000-4000-8000-000000000001';
 const NEW_APP_USER_ID = '00000000-0000-4000-8000-000000000002';
 // A pre-Auth0 subject (a Supabase Auth uuid): the only kind of auth0_id the email re-link may claim (CR65).
 const PLACEHOLDER_SUBJECT = '00000000-0000-4000-8000-0000000000aa';
-const PLACEHOLDER_EMAIL = 'unverified+auth0-user-1@invalid';
+const PLACEHOLDER_EMAIL = 'unverified+auth0-7cuser-2d1@invalid';
 const LOGINS_COUNT = 7;
 const LAST_LOGIN = '2026-09-30T05:02:20.000Z';
 const USERS = 'users';
@@ -308,6 +308,18 @@ describe('handleProvision — step 2: email re-link (CR51, CR65)', () => {
     }
 
     expect(new Set(placeholders).size).toBe(2);
+  });
+
+  it.each([
+    ['samlp|acme|john.doe', 'samlp|acme|john-doe'],
+    ['auth0|a-b', 'auth0|a|b'],
+    ['oidc|ü', 'oidc|-c3-bc'],
+  ])('gives %s and %s different placeholders', (first, second) => {
+    expect(unverifiedPlaceholderEmail(first)).not.toBe(unverifiedPlaceholderEmail(second));
+  });
+
+  it('keeps a placeholder on the reserved domain with an alphanumeric-and-hyphen local part', () => {
+    expect(unverifiedPlaceholderEmail('samlp|acme|john.doe')).toMatch(/^unverified\+[A-Za-z0-9-]+@invalid$/);
   });
 
   it.each(['google-oauth2', 'github', 'samlp', 'windowslive', 'oidc'])(

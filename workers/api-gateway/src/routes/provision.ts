@@ -48,10 +48,26 @@ function isAuth0Subject(value: unknown): boolean {
  */
 const UNVERIFIED_EMAIL_DOMAIN = 'invalid';
 const UNVERIFIED_EMAIL_LOCAL_PREFIX = 'unverified+';
-const NON_ALPHANUMERIC = /[^A-Za-z0-9]/g;
+const NON_ALPHANUMERIC = /[^A-Za-z0-9]/gu;
+const BYTE_ESCAPE = '-';
+const HEX_RADIX = 16;
+const HEX_DIGITS_PER_BYTE = 2;
+const utf8 = new TextEncoder();
 
+/** Each UTF-8 byte as `-` and two hex digits: every escape has one width, so the encoding is reversible. */
+function escapeBytes(char: string): string {
+  return [...utf8.encode(char)]
+    .map((byte) => BYTE_ESCAPE + byte.toString(HEX_RADIX).padStart(HEX_DIGITS_PER_BYTE, '0'))
+    .join('');
+}
+
+/**
+ * The local part keeps letters and digits and escapes every other character, `-` included, so
+ * two Auth0 ids never share a placeholder (`samlp|acme|john.doe` and `samlp|acme|john-doe` did
+ * when both mapped to `-`, and the second identity's first login hit `users_email_key`).
+ */
 export function unverifiedPlaceholderEmail(auth0Id: string): string {
-  return `${UNVERIFIED_EMAIL_LOCAL_PREFIX}${auth0Id.replace(NON_ALPHANUMERIC, '-')}@${UNVERIFIED_EMAIL_DOMAIN}`;
+  return `${UNVERIFIED_EMAIL_LOCAL_PREFIX}${auth0Id.replace(NON_ALPHANUMERIC, escapeBytes)}@${UNVERIFIED_EMAIL_DOMAIN}`;
 }
 
 const SERVER_ERROR_PREFIX = '5';
