@@ -385,6 +385,31 @@ describe('api-keys-rotate: provider-account bindings', () => {
     expect(JSON.parse(kvValue(OLD_ACCOUNTS_KV_KEY) ?? 'null')).toEqual(ACCOUNTS_VALUE);
   });
 
+  it('keeps the moved bindings and finishes the rotation when the move landed but its answer was lost', async () => {
+    const { post, backend, keyRow, keyIdOf } = boundSetup();
+    backend.loseAnswer((method, url) => method === 'PATCH' && url.pathname.endsWith('/provider_accounts'));
+
+    const res = await post(VALID_BODY);
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(keyIdOf('pa-1')).toBe(body.keyId);
+    expect(keyRow(body.keyId)?.status).toBe('active');
+    expect(keyRow(OLD_KEY_ID)?.status).toBe('revoked');
+    expect(backend.rows('provider_accounts').filter((row) => !row.revoked_at)).toHaveLength(2);
+  });
+
+  it('deletes a new KV record whose write landed but whose answer was lost', async () => {
+    const { post, backend } = setup();
+    backend.loseAnswer((method, url) => method === 'PUT' && decodeURIComponent(url.pathname).includes('/values/apikey:'));
+
+    const res = await post(VALID_BODY);
+
+    expect(res.status).toBe(500);
+    expect([...backend.kv.keys()].map((key) => key.split('/').pop())).toEqual([OLD_KV_KEY]);
+    expect(backend.rows('api_keys')).toHaveLength(1);
+  });
+
   it('rolls back the new key when its accounts record cannot be written', async () => {
     const { post, backend, keyRow, keyIdOf } = boundSetup();
     backend.onKvPut = (key) => {

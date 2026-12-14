@@ -187,8 +187,28 @@ export class FakeBackend {
     this.kv.set(`${accountId}/${namespaceId}/${key}`, { value, contentType: 'text/plain' });
   }
 
+  private lostAnswers: Array<{ match: (method: string, url: URL) => boolean; remaining: number }> = [];
+
+  /**
+   * Let the next `times` requests that `match` take effect, then lose their answer: the caller
+   * sees a network error for a write that landed.
+   */
+  loseAnswer(match: (method: string, url: URL) => boolean, times = 1): void {
+    this.lostAnswers.push({ match, remaining: times });
+  }
+
   /** A `fetch` that routes to this backend. Pass it wherever the code under test takes one. */
   readonly fetch: typeof fetch = async (input, init) => {
+    const method = new Request(input, init).method;
+    const url = new URL(new Request(input, init).url);
+    const response = await this.route(input, init);
+    const lost = this.lostAnswers.find((entry) => entry.remaining > 0 && entry.match(method, url));
+    if (!lost) return response;
+    lost.remaining -= 1;
+    throw NETWORK_ERROR(`${method} ${url.pathname}`);
+  };
+
+  private async route(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const request = new Request(input, init);
     const url = new URL(request.url);
 
@@ -207,7 +227,7 @@ export class FakeBackend {
       return this.handleKvList(request, url, kvListMatch[1], kvListMatch[2]);
     }
     throw new Error(`fake backend: unexpected request ${request.method} ${request.url}`);
-  };
+  }
 
   /** GoTrue admin API: 200 only when the caller presents a service-level key. */
   private handleAuthAdmin(request: Request): Response {
@@ -295,7 +315,7 @@ export class FakeBackend {
   /**
    * PostgREST `POST /rpc/<fn>` for the SQL functions the edge functions call, with the
    * semantics their migrations define (20261010000000_api_key_requests,
-   * 20261213000000_provider_accounts). A scalar result
+   * 20261213000000_provider_accounts, 20261214000000_key_binding_policy_change). A scalar result
    * is answered as bare JSON; a `raise exception` as PostgREST's 400 with code P0001.
    */
   private async handleRpc(request: Request, fn: string): Promise<Response> {
@@ -345,6 +365,8 @@ export class FakeBackend {
     }
 
     if (fn === 'bind_provider_account') return this.bindProviderAccount(args);
+    if (fn === 'set_key_binding_policy') return this.setKeyBindingPolicy(args);
+    if (fn === 'move_provider_accounts') return this.moveProviderAccounts(args);
 
     throw new Error(`fake backend: unsupported RPC ${fn}`);
   }
@@ -380,6 +402,43 @@ export class FakeBackend {
     if (violation) return violation;
     this.tables.set('provider_accounts', [...this.rows('provider_accounts'), account]);
     return json(200, account.id);
+  }
+
+  /** set_key_binding_policy (20261214000000): an active owner or admin; one-to-one only with no shared key. */
+  private setKeyBindingPolicy(args: Row): Response {
+    const raise = (message: string) => json(400, { code: 'P0001', details: null, hint: null, message });
+    if (args.p_policy !== 'one-to-one' && args.p_policy !== 'many-to-one') return raise('key_binding_policy_invalid');
+    const admin = this.rows('organization_memberships').some((row) =>
+      row.organization_id === args.p_organization_id && row.user_id === args.p_user_id
+      && row.status === 'active' && (row.role === 'owner' || row.role === 'admin'));
+    if (!admin) return raise('key_binding_policy_forbidden');
+    if (args.p_policy === 'one-to-one') {
+      const keys = this.rows('provider_accounts')
+        .filter((row) => !row.revoked_at && row.organization_id === args.p_organization_id)
+        .map((row) => row.api_key_id);
+      if (new Set(keys).size !== keys.length) return raise('key_binding_policy_key_shared');
+    }
+    const org = this.rows('organizations').find((row) => row.id === args.p_organization_id);
+    if (org) org.key_binding_policy = args.p_policy;
+    return json(200, null);
+  }
+
+  /** move_provider_accounts (20261214000000): every move or none, each checked as the trigger checks it. */
+  private moveProviderAccounts(args: Row): Response {
+    const raise = (message: string) => json(400, { code: 'P0001', details: null, hint: null, message });
+    const moves = args.p_moves as Array<{ accountRefDigest: string; apiKeyId: string }>;
+    const planned: Array<[Row, string]> = [];
+    for (const move of moves) {
+      const row = this.rows('provider_accounts').find((candidate) =>
+        !candidate.revoked_at && candidate.account_ref_digest === move.accountRefDigest && candidate.user_id === args.p_user_id);
+      if (!row) return raise('provider_account_not_found');
+      const key = this.rows('api_keys').find((candidate) => candidate.id === move.apiKeyId);
+      if (!key || key.status !== 'active' || key.revoked_at) return raise('provider_account_key_not_active');
+      if (key.user_id !== row.user_id || key.organization_id !== row.organization_id) return raise('provider_account_key_mismatch');
+      planned.push([row, move.apiKeyId]);
+    }
+    for (const [row, keyId] of planned) row.api_key_id = keyId;
+    return json(200, null);
   }
 
   /** Apply the `eq` filters, `order` and `limit` a PostgREST GET carries. */

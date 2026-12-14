@@ -7,6 +7,11 @@
  *   share   bind the digest to the key already bound to `shareKeyOf` (many-to-one orgs only)
  *   list    the user's active bindings
  *   unbind  revoke the binding, rewrite the accounts record, optionally revoke the emptied key
+ *   rotate      replace the key bound to the digest (as api-keys-rotate does); every binding on it moves
+ *   set_policy  an org owner or admin sets the org's key_binding_policy, then every bound key's
+ *               accounts record is rewritten with it
+ *   split       keep the oldest binding on the digest's key and move each other one to a key
+ *               minted for it, so the org can return to one-to-one
  *
  * Server-to-server only: api-provisioning-receiver authenticates the user through Auth0 and
  * calls here with a service key, checked as api-keys-create checks it. The table's trigger
@@ -21,6 +26,7 @@ import {
   refuseUnlessServiceCaller,
   type SupabaseClient,
 } from "../_shared/edge.ts";
+import { rotateApiKey } from "../_shared/api-key-rotate.ts";
 import { keyName, mintApiKey, type MintedKey, mintFieldsProblem, readMintFields, revokeKeyRow } from "../_shared/api-key-mint.ts";
 import {
   API_KEY_KV_PREFIX,
@@ -33,6 +39,7 @@ import {
 import {
   activeDigestsOfKey,
   DatabaseUnavailable,
+  KEY_BINDING_MANY_TO_ONE,
   KEY_BINDING_ONE_TO_ONE,
   type KeyBinding,
   readKeyBindingPolicy,
@@ -42,7 +49,7 @@ import {
 export type { HandlerDeps } from "../_shared/edge.ts";
 
 const LOG_PREFIX = "provider-accounts";
-const ACTIONS = ["enrol", "share", "list", "unbind"] as const;
+const ACTIONS = ["enrol", "share", "list", "unbind", "rotate", "set_policy", "split"] as const;
 type Action = typeof ACTIONS[number];
 const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_LABEL_LENGTH = 100;
@@ -53,6 +60,13 @@ export const KEY_ALREADY_BOUND = "provider_account_key_already_bound";
 export const KEY_NOT_ACTIVE = "provider_account_key_not_active";
 export const ACCOUNT_NOT_FOUND = "provider_account_not_found";
 const CONFLICT_CODES = [ACCOUNT_ALREADY_BOUND, KEY_ALREADY_BOUND, KEY_NOT_ACTIVE];
+
+// Raised by set_key_binding_policy (20261214000000), answered as `code`.
+export const POLICY_FORBIDDEN = "key_binding_policy_forbidden";
+export const POLICY_KEY_SHARED = "key_binding_policy_key_shared";
+const KEY_BINDINGS: readonly string[] = [KEY_BINDING_ONE_TO_ONE, KEY_BINDING_MANY_TO_ONE];
+const SPLIT_MOVE_UNKNOWN = "Whether the bindings moved is unknown; check with list, and rotate any account whose key you do not hold";
+const SPLIT_ACCOUNTS_STALE = "Bindings moved, but some accounts records could not be rewritten; ingest accepts the moved accounts meanwhile";
 
 const ACCOUNTS_SYNC_FAILED = "Provider accounts could not be synced to the auth cache; retry";
 
@@ -336,6 +350,164 @@ async function unbind(deps: HandlerDeps, supabase: SupabaseClient, userId: strin
   return jsonResponse({ unbound: true, accountRefDigest: digest, keyId, keyRevoked });
 }
 
+/**
+ * Rotates the key bound to the digest. Under many-to-one every account on that key moves to
+ * the new one, so the response lists them; the new token is returned once.
+ */
+async function rotate(deps: HandlerDeps, supabase: SupabaseClient, userId: string, body: Record<string, unknown>): Promise<Response> {
+  const digest = body.accountRefDigest as string;
+  const digestError = digestProblem("accountRefDigest", digest);
+  if (digestError) return errorResponse(digestError, 400);
+
+  const binding = await activeBindingOf(supabase, digest);
+  if (!binding || binding.user_id !== userId) {
+    return failure("Provider account is not bound to a key of this user", 404, ACCOUNT_NOT_FOUND);
+  }
+  const rotated = await rotateApiKey(deps, supabase, binding.api_key_id, userId);
+  if (rotated.status !== 201) return rotated;
+  return jsonResponse({ ...await rotated.json(), accountRefDigest: digest }, 201);
+}
+
+/**
+ * Sets the org's policy, then rewrites the accounts record of every key in the org that carries a
+ * binding, since ingest reads the policy from there. Repeating the call after a 503 redoes both.
+ */
+async function setPolicy(deps: HandlerDeps, supabase: SupabaseClient, userId: string, body: Record<string, unknown>): Promise<Response> {
+  const organizationId = body.organizationId;
+  const keyBinding = body.keyBinding;
+  if (!organizationId || typeof organizationId !== "string") return errorResponse("organizationId is required", 400);
+  if (typeof keyBinding !== "string" || !KEY_BINDINGS.includes(keyBinding)) {
+    return errorResponse(`keyBinding must be one of ${KEY_BINDINGS.join(", ")}`, 400);
+  }
+  const kv = readKvConfig(deps.env);
+  if (!kv) return errorResponse(MISSING_CLOUDFLARE_CREDENTIALS, 500);
+
+  const { error } = await supabase.rpc("set_key_binding_policy", {
+    p_user_id: userId,
+    p_organization_id: organizationId,
+    p_policy: keyBinding,
+  });
+  if (error) {
+    const message = String(error.message ?? "");
+    if (message.includes(POLICY_FORBIDDEN)) return failure("Only an active owner or admin of the organization may change its policy", 403, POLICY_FORBIDDEN);
+    if (message.includes(POLICY_KEY_SHARED)) return failure("A key in the organization carries several provider accounts; split it first", 409, POLICY_KEY_SHARED);
+    throw new DatabaseUnavailable(`setting the policy of ${organizationId}: ${message}`);
+  }
+
+  const { data: rows, error: rowsError } = await supabase
+    .from("provider_accounts")
+    .select("api_key_id, account_ref_digest")
+    .eq("organization_id", organizationId)
+    .is("revoked_at", null);
+  if (rowsError) throw new DatabaseUnavailable(`reading the bindings of ${organizationId}: ${rowsError.message}`);
+  const digestsByKey = new Map<string, string[]>();
+  for (const row of (rows ?? []) as Array<{ api_key_id: string; account_ref_digest: string }>) {
+    digestsByKey.set(row.api_key_id, [...(digestsByKey.get(row.api_key_id) ?? []), row.account_ref_digest]);
+  }
+  for (const [keyId, digests] of digestsByKey) {
+    const key = await bindingKey(supabase, keyId);
+    const kvFailure = await syncAccountsRecord(deps.fetch, kv, key.hash, keyBinding as KeyBinding, digests);
+    if (kvFailure !== null) {
+      console.error(`${LOG_PREFIX}: accounts record for ${keyId} under the new policy failed: ${kvFailure}`);
+      return errorResponse(ACCOUNTS_SYNC_FAILED, 503);
+    }
+  }
+  return jsonResponse({ organizationId, keyBinding, keysSynced: digestsByKey.size });
+}
+
+/**
+ * Takes the digest's key apart: the oldest binding stays on it, every other one gets a key minted
+ * for it, and all move in one transaction (move_provider_accounts). A mint or the move failing
+ * takes every minted key down again, so nothing changes. Once the move commits the tokens are
+ * returned whatever happens to the accounts records. A key carrying one binding answers 200 with
+ * nothing minted, so a retry after a lost answer is harmless, though the keys it minted are lost:
+ * rotate each moved account to recover them.
+ */
+async function split(deps: HandlerDeps, supabase: SupabaseClient, userId: string, body: Record<string, unknown>): Promise<Response> {
+  const digest = body.accountRefDigest as string;
+  const digestError = digestProblem("accountRefDigest", digest);
+  if (digestError) return errorResponse(digestError, 400);
+  const fields = readMintFields({ ...body, requestId: undefined });
+  if (fields.keyLimitInvalid) return errorResponse("keyLimit must be a non-negative integer", 400);
+  const kv = readKvConfig(deps.env);
+  if (!kv) return errorResponse(MISSING_CLOUDFLARE_CREDENTIALS, 500);
+
+  const binding = await activeBindingOf(supabase, digest);
+  if (!binding || binding.user_id !== userId) {
+    return failure("Provider account is not bound to a key of this user", 404, ACCOUNT_NOT_FOUND);
+  }
+  const { data: rows, error: rowsError } = await supabase
+    .from("provider_accounts")
+    .select(BINDING_COLUMNS)
+    .eq("api_key_id", binding.api_key_id)
+    .is("revoked_at", null)
+    .order("created_at", { ascending: true });
+  if (rowsError) throw new DatabaseUnavailable(`reading the bindings of ${binding.api_key_id}: ${rowsError.message}`);
+  const [kept, ...others] = (rows ?? []) as BindingRow[];
+  if (!kept) return failure("Provider account is not bound to a key of this user", 404, ACCOUNT_NOT_FOUND);
+  const oldKey = await bindingKey(supabase, binding.api_key_id);
+  if (others.length === 0) {
+    return jsonResponse({ keyId: kept.api_key_id, prefix: oldKey.prefix, organizationId: kept.organization_id, accountRefDigest: kept.account_ref_digest, keys: [] });
+  }
+
+  const minted: Array<{ row: BindingRow; key: MintedKey }> = [];
+  const abandonAll = async () => {
+    for (const { key } of minted) await abandonMintedKey(deps, supabase, key, null);
+  };
+  for (const row of others) {
+    const outcome = await mintApiKey(deps, supabase, {
+      userId,
+      organizationId: kept.organization_id,
+      name: keyName(row.label),
+      requestId: fields.keyLimit === null ? null : crypto.randomUUID(),
+      keyLimit: fields.keyLimit,
+    }, LOG_PREFIX);
+    if (!outcome.ok) {
+      await abandonAll();
+      return outcome.response;
+    }
+    minted.push({ row, key: outcome.key });
+  }
+
+  const { error: moveError } = await supabase.rpc("move_provider_accounts", {
+    p_user_id: userId,
+    p_moves: minted.map(({ row, key }) => ({ accountRefDigest: row.account_ref_digest, apiKeyId: key.keyId })),
+  });
+  if (moveError) {
+    console.error(`${LOG_PREFIX}: moving the bindings of ${kept.api_key_id} failed: ${moveError.message}`);
+    // A move whose answer was lost may have committed, and revoking a minted key would then
+    // revoke the binding just moved onto it. Abandon only once no minted key carries one.
+    let moved: number;
+    try {
+      moved = (await Promise.all(minted.map(({ key }) => activeDigestsOfKey(supabase, key.keyId)))).flat().length;
+    } catch (err) {
+      console.error(`${LOG_PREFIX}: whether ${minted.map(({ key }) => key.keyId).join(", ")} carry bindings is unknown: ${errorMessage(err)}`);
+      return errorResponse(SPLIT_MOVE_UNKNOWN, 503);
+    }
+    if (moved === 0) {
+      await abandonAll();
+      return errorResponse("Failed to move the bindings; nothing changed", 503);
+    }
+  }
+
+  // The key was shared, so the org allowed many-to-one; that is the best guess if the read fails.
+  const keyBinding = await readKeyBindingPolicy(supabase, kept.organization_id).catch((): KeyBinding => KEY_BINDING_MANY_TO_ONE);
+  const syncFailures = [
+    await syncAccountsRecord(deps.fetch, kv, oldKey.hash, keyBinding, [kept.account_ref_digest]),
+    ...await Promise.all(minted.map(({ row, key }) => syncAccountsRecord(deps.fetch, kv, key.hash, keyBinding, [row.account_ref_digest]))),
+  ].filter((kvFailure) => kvFailure !== null);
+  if (syncFailures.length > 0) console.error(`${LOG_PREFIX}: accounts records after splitting ${kept.api_key_id}: ${syncFailures.join("; ")}`);
+
+  return jsonResponse({
+    keyId: kept.api_key_id,
+    prefix: oldKey.prefix,
+    organizationId: kept.organization_id,
+    accountRefDigest: kept.account_ref_digest,
+    keys: minted.map(({ row, key }) => ({ accountRefDigest: row.account_ref_digest, token: key.token, keyId: key.keyId, prefix: key.prefix, tier: key.tier })),
+    ...(syncFailures.length > 0 ? { warning: SPLIT_ACCOUNTS_STALE } : {}),
+  }, 201);
+}
+
 export function createProviderAccountsHandler(deps: HandlerDeps): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") {
@@ -374,6 +546,12 @@ export function createProviderAccountsHandler(deps: HandlerDeps): (req: Request)
           return await list(supabase, userId);
         case "unbind":
           return await unbind(deps, supabase, userId, body);
+        case "rotate":
+          return await rotate(deps, supabase, userId, body);
+        case "set_policy":
+          return await setPolicy(deps, supabase, userId, body);
+        case "split":
+          return await split(deps, supabase, userId, body);
       }
     } catch (err) {
       if (!(err instanceof DatabaseUnavailable)) throw err;
