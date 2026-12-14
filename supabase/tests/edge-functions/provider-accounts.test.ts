@@ -130,7 +130,7 @@ describe('provider-accounts: trust boundary and request shape', () => {
 
   it.each([
     ['invalid JSON', '{not json', 'Invalid JSON body'],
-    ['an unknown action', { action: 'rebind', userId: USER_ID }, 'action must be one of enrol, share, list, unbind'],
+    ['an unknown action', { action: 'rebind', userId: USER_ID }, 'action must be one of enrol, share, list, unbind, rotate'],
     ['a missing userId', { action: 'list' }, 'userId is required'],
     ['an uppercase digest', { action: 'enrol', userId: USER_ID, accountRefDigest: PERSONAL.toUpperCase() },
       'accountRefDigest must be 64 lowercase hex characters'],
@@ -426,5 +426,77 @@ describe('provider-accounts: unbind', () => {
     expect(res.status).toBe(503);
     expect(activeBindings()).toHaveLength(2);
     expect(accountsRecord(enrolled.token)).toEqual({ keyBinding: MANY_TO_ONE, accountDigests: [PERSONAL, WORK] });
+  });
+});
+
+describe('provider-accounts: rotate', () => {
+  it('replaces the bound key, moves the binding and retires the old key everywhere', async () => {
+    const { post, enrol, accountsRecord, authRecord, keyRow, activeBindings } = setup();
+    const { body: enrolled } = await enrol();
+
+    const res = await post({ action: 'rotate', userId: USER_ID, accountRefDigest: PERSONAL });
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body).toMatchObject({
+      previousKeyId: enrolled.keyId,
+      organizationId: SOLO_ORG,
+      accountRefDigest: PERSONAL,
+      accountRefDigests: [PERSONAL],
+      keyBinding: ONE_TO_ONE,
+    });
+    expect(body.token).toMatch(TOKEN_PATTERN);
+    expect(body.warning).toBeUndefined();
+    expect(activeBindings().map((row) => row.api_key_id)).toEqual([body.keyId]);
+    expect(keyRow(enrolled.keyId)?.status).toBe('revoked');
+    expect(authRecord(enrolled.token)).toBeUndefined();
+    expect(accountsRecord(enrolled.token)).toBeUndefined();
+    expect(authRecord(body.token)).toMatchObject({ organizationId: SOLO_ORG, keyId: body.keyId });
+    expect(accountsRecord(body.token)).toEqual({ keyBinding: ONE_TO_ONE, accountDigests: [PERSONAL] });
+  });
+
+  it('moves every account sharing the key under many-to-one', async () => {
+    const { post, enrol, accountsRecord, activeBindings } = setup();
+    await enrol({ organizationId: SHARED_ORG });
+    await post({ action: 'share', userId: USER_ID, accountRefDigest: WORK, shareKeyOf: PERSONAL });
+
+    const res = await post({ action: 'rotate', userId: USER_ID, accountRefDigest: WORK });
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.accountRefDigests).toEqual([PERSONAL, WORK]);
+    expect(body.keyBinding).toBe(MANY_TO_ONE);
+    expect(activeBindings().map((row) => row.api_key_id)).toEqual([body.keyId, body.keyId]);
+    expect(accountsRecord(body.token)).toEqual({ keyBinding: MANY_TO_ONE, accountDigests: [PERSONAL, WORK] });
+  });
+
+  it.each([
+    ['another user', OTHER_USER_ID, PERSONAL],
+    ['an unbound digest', USER_ID, THIRD],
+  ])('answers 404 for %s and changes nothing', async (_label, userId, digest) => {
+    const { post, enrol, keyRow, activeBindings } = setup();
+    const { body: enrolled } = await enrol();
+
+    const res = await post({ action: 'rotate', userId, accountRefDigest: digest });
+
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe(ACCOUNT_NOT_FOUND);
+    expect(keyRow(enrolled.keyId)?.status).toBe('active');
+    expect(activeBindings().map((row) => row.api_key_id)).toEqual([enrolled.keyId]);
+  });
+
+  it('leaves the old key and its binding working when the binding cannot be moved', async () => {
+    const { post, enrol, backend, authRecord, keyRow, activeBindings } = setup();
+    const { body: enrolled } = await enrol();
+    backend.fail('update:provider_accounts', { kind: 'http', status: 500, body: { message: 'db down' } });
+
+    const res = await post({ action: 'rotate', userId: USER_ID, accountRefDigest: PERSONAL });
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).token).toBeUndefined();
+    expect(keyRow(enrolled.keyId)?.status).toBe('active');
+    expect(authRecord(enrolled.token)).toBeDefined();
+    expect(activeBindings().map((row) => row.api_key_id)).toEqual([enrolled.keyId]);
+    expect(backend.rows('api_keys').filter((row) => row.status === 'active')).toHaveLength(1);
   });
 });

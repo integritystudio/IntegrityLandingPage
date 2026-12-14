@@ -7,6 +7,7 @@
  *   share   bind the digest to the key already bound to `shareKeyOf` (many-to-one orgs only)
  *   list    the user's active bindings
  *   unbind  revoke the binding, rewrite the accounts record, optionally revoke the emptied key
+ *   rotate  replace the key bound to the digest (as api-keys-rotate does); every binding on it moves
  *
  * Server-to-server only: api-provisioning-receiver authenticates the user through Auth0 and
  * calls here with a service key, checked as api-keys-create checks it. The table's trigger
@@ -21,6 +22,7 @@ import {
   refuseUnlessServiceCaller,
   type SupabaseClient,
 } from "../_shared/edge.ts";
+import { rotateApiKey } from "../_shared/api-key-rotate.ts";
 import { keyName, mintApiKey, type MintedKey, mintFieldsProblem, readMintFields, revokeKeyRow } from "../_shared/api-key-mint.ts";
 import {
   API_KEY_KV_PREFIX,
@@ -42,7 +44,7 @@ import {
 export type { HandlerDeps } from "../_shared/edge.ts";
 
 const LOG_PREFIX = "provider-accounts";
-const ACTIONS = ["enrol", "share", "list", "unbind"] as const;
+const ACTIONS = ["enrol", "share", "list", "unbind", "rotate"] as const;
 type Action = typeof ACTIONS[number];
 const DIGEST_PATTERN = /^[0-9a-f]{64}$/;
 const MAX_LABEL_LENGTH = 100;
@@ -336,6 +338,24 @@ async function unbind(deps: HandlerDeps, supabase: SupabaseClient, userId: strin
   return jsonResponse({ unbound: true, accountRefDigest: digest, keyId, keyRevoked });
 }
 
+/**
+ * Rotates the key bound to the digest. Under many-to-one every account on that key moves to
+ * the new one, so the response lists them; the new token is returned once.
+ */
+async function rotate(deps: HandlerDeps, supabase: SupabaseClient, userId: string, body: Record<string, unknown>): Promise<Response> {
+  const digest = body.accountRefDigest as string;
+  const digestError = digestProblem("accountRefDigest", digest);
+  if (digestError) return errorResponse(digestError, 400);
+
+  const binding = await activeBindingOf(supabase, digest);
+  if (!binding || binding.user_id !== userId) {
+    return failure("Provider account is not bound to a key of this user", 404, ACCOUNT_NOT_FOUND);
+  }
+  const rotated = await rotateApiKey(deps, supabase, binding.api_key_id, userId);
+  if (rotated.status !== 201) return rotated;
+  return jsonResponse({ ...await rotated.json(), accountRefDigest: digest }, 201);
+}
+
 export function createProviderAccountsHandler(deps: HandlerDeps): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") {
@@ -374,6 +394,8 @@ export function createProviderAccountsHandler(deps: HandlerDeps): (req: Request)
           return await list(supabase, userId);
         case "unbind":
           return await unbind(deps, supabase, userId, body);
+        case "rotate":
+          return await rotate(deps, supabase, userId, body);
       }
     } catch (err) {
       if (!(err instanceof DatabaseUnavailable)) throw err;
