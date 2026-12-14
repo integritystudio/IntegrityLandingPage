@@ -159,6 +159,53 @@ void main() {
       expect(error.outcomeUnknown, isTrue);
     });
 
+    // The receiver's orphanKeyResponse: a key may be live and only a retry with the same
+    // request_id revokes it, so the caller must keep the id (observability-toolkit
+    // api-provisioning-receiver error-messages.ts).
+    test('a 503 saying a key may be live is marked outcome-unknown', () async {
+      mockDio.mockPostResponse(
+        {
+          'error': 'a key may have been created that could not be removed; '
+              'try again to remove it and get a new one',
+          'code': 'PROVISION_RETRYABLE',
+          'reason': 'key_cleanup_failed',
+        },
+        statusCode: 503,
+      );
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      final error = result as ProvisioningError;
+      expect(error.outcomeUnknown, isTrue);
+      expect(error.reason, 'key_cleanup_failed');
+      expect(error.error, 'Something went wrong while creating your key. Try again to finish.');
+    });
+
+    test('a 503 saying nothing was left behind is settled', () async {
+      mockDio.mockPostResponse(
+        {
+          'error': 'the key service did not confirm the key, and none was left behind; try again',
+          'code': 'PROVISION_RETRYABLE',
+          'reason': 'key_outcome_unknown',
+        },
+        statusCode: 503,
+      );
+      final event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'user-123',
+        email: 'user@example.com',
+      );
+
+      final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+      expect((result as ProvisioningError).outcomeUnknown, isFalse);
+    });
+
     test('a refusal carries its details and the copy built from them', () async {
       mockDio.mockPostResponse(
         {

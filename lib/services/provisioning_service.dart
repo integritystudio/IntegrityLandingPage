@@ -45,7 +45,8 @@ class ProvisioningError extends ProvisioningResponse {
   final String error;
 
   /// True when no answer arrived (timeout, dropped connection, a 5xx on the last
-  /// attempt), so the server may have minted a key this client never saw. The
+  /// attempt) or the answer says a key may be live (`key_cleanup_failed`), so the
+  /// server may have minted a key this client never saw. The
   /// caller must reuse the same request id on its next try, which is what lets the
   /// receiver revoke that key (sign-up review S8).
   final bool outcomeUnknown;
@@ -227,6 +228,11 @@ class ProvisioningService {
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
+  /// The receiver could not remove a key it may have minted (a 503 when the cleanup's
+  /// dependency was down). Only a retry with the same request id revokes it.
+  static bool _saysKeyMayBeLive(Map<String, dynamic> body) =>
+      body['reason'] == ProvisioningErrorReason.keyCleanupFailed;
+
   /// Send a provisioning event to the Sender Worker.
   ///
   /// Retries up to [_maxRetries] times with exponential backoff (1s, 2s) on a 500,
@@ -305,7 +311,9 @@ class ProvisioningService {
 
         // Non-retryable: client error or unexpected status
         return await _reported(
-            ProvisioningError.fromBody(data, fallback: _errorUnexpected),
+            ProvisioningError.fromBody(data,
+                fallback: _errorUnexpected,
+                outcomeUnknown: _saysKeyMayBeLive(data)),
             response.statusCode);
       } on DioException catch (e) {
         // Not receiveTimeout: see the doc comment (S8).

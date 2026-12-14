@@ -368,6 +368,30 @@ void main() {
       expect(ids[1], equals(ids[0]));
     });
 
+    testWidgets('a click after a 503 saying a key may be live repeats the request id',
+        (tester) async {
+      adapter.stubJson(
+          'POST',
+          {
+            'error': 'a key may have been created that could not be removed; '
+                'try again to remove it and get a new one',
+            'code': 'PROVISION_RETRYABLE',
+            'reason': 'key_cleanup_failed',
+          },
+          statusCode: 503,
+          path: '/send');
+      await pumpProvisionPage(tester);
+      await generateKey(tester);
+
+      stubProvisionSuccess(apiKey: 'isk_retry_ok');
+      stubBootstrapSuccess();
+      await generateKey(tester);
+
+      final ids = sentRequestIds();
+      expect(ids, hasLength(2));
+      expect(ids[1], equals(ids[0]));
+    });
+
     testWidgets('a click after a settled refusal sends a new request id',
         (tester) async {
       adapter.stubJson('POST', {'error': 'No organization found'},
