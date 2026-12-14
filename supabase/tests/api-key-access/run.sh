@@ -15,6 +15,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATION="$HERE/../../migrations/20261209010000_api_key_access.sql"
 PORT=55444
 RUN_PREFIX=apikeyaccess
+# K8 asserts what a reader role executes in production: after the PUBLIC revoke that followed.
+FOLLOWUPS=("$HERE/../../migrations/20261209020000_revoke_public_function_execute.sql")
 
 # shellcheck source=../_lib/pg-harness.sh
 source "$HERE/../_lib/pg-harness.sh" "$@"

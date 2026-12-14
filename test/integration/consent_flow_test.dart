@@ -4,7 +4,6 @@ import 'package:integrity_studio_ai/routing/cookie_shell.dart';
 import 'package:integrity_studio_ai/pages/landing_page.dart';
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
 /// Integration tests for the cookie consent flow.
 ///
@@ -18,7 +17,6 @@ void main() {
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
     cookieBannerNotifier.value = false;
   });
 

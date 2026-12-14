@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/pricing_page.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
-// test_helpers imported via integration_test_helpers.dart
+import 'package:integrity_studio_ai/services/auth0_service.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import '../helpers/fake_auth0_browser.dart';
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
 /// Integration tests for pricing to signup flow.
 ///
@@ -16,13 +18,32 @@ import 'helpers/mock_services.dart';
 /// 3. Click tier CTA
 /// 4. Verify correct tier passed to signup
 void main() {
+  final pricingTiers = AppContent.pricing.tiers;
+  late FakeAuth0Browser browser;
+
+  Finder pricingCardFor(PricingTierContent tier) => find.byWidgetPredicate(
+        (widget) => widget is PricingCard && widget.tier == tier.name,
+      );
+
+  Future<void> tapTierCta(WidgetTester tester, PricingTierContent tier) async {
+    final cta = find.descendant(
+      of: pricingCardFor(tier),
+      matching: find.text(tier.ctaText),
+    );
+    await tester.ensureVisible(cta);
+    await tester.pumpAndSettle();
+    await tester.tap(cta);
+    await tester.pumpAndSettle();
+  }
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
+    browser = FakeAuth0Browser();
+    Auth0Service.setForTesting(browser: browser);
   });
 
   tearDown(() {
+    Auth0Service.resetForTesting();
     restoreErrorHandler();
   });
 
@@ -43,7 +64,8 @@ void main() {
       expect(find.byType(PricingPage), findsOneWidget);
     });
 
-    testWidgets('pricing tiers are visible', (tester) async {
+    testWidgets('every pricing tier renders its name and annual price from content',
+        (tester) async {
       setDesktopSize(tester);
 
       await tester.pumpWidget(
@@ -56,25 +78,21 @@ void main() {
       );
       await pumpFrames(tester, frames: 20);
 
-      // Look for pricing tier indicators
-      final tierIndicators = [
-        find.textContaining('Starter'),
-        find.textContaining('Growth'),
-        find.textContaining('Scale'),
-        find.textContaining('Enterprise'),
-        find.textContaining('month'),
-        find.textContaining('Free'),
-      ];
-
-      var foundTier = false;
-      for (final indicator in tierIndicators) {
-        if (indicator.evaluate().isNotEmpty) {
-          foundTier = true;
-          break;
-        }
+      expect(find.byType(PricingCard), findsNWidgets(pricingTiers.length));
+      for (final tier in pricingTiers) {
+        final card = pricingCardFor(tier);
+        expect(card, findsOneWidget, reason: tier.name);
+        expect(
+          find.descendant(of: card, matching: find.text(tier.name)),
+          findsOneWidget,
+          reason: tier.name,
+        );
+        expect(
+          find.descendant(of: card, matching: find.text(tier.annualPrice)),
+          findsOneWidget,
+          reason: tier.name,
+        );
       }
-
-      expect(foundTier, isTrue, reason: 'Pricing tiers should be visible');
     });
 
     testWidgets('pricing page is scrollable', (tester) async {
@@ -139,75 +157,24 @@ void main() {
   });
 
   group('Pricing to Signup Navigation', () {
-    testWidgets('tier CTA navigates to signup with tier parameter',
-        (tester) async {
-      setDesktopSize(tester);
+    for (final tier in pricingTiers) {
+      testWidgets('${tier.name} CTA on the real PricingPage opens signup for that tier',
+          (tester) async {
+        final expectedTier = tier.name.toLowerCase();
+        expect(SignupTiers.all, contains(expectedTier));
 
-      String? navigatedTier;
+        final router = await pumpAppRouterAt(tester, Routes.pricing);
+        await tapTierCta(tester, tier);
 
-      final router = GoRouter(
-        initialLocation: '/pricing',
-        routes: [
-          GoRoute(
-            path: '/pricing',
-            builder: (context, state) => Scaffold(
-              body: Column(
-                children: [
-                  const Text('Pricing'),
-                  ElevatedButton(
-                    onPressed: () {
-                      navigatedTier = 'growth';
-                      context.go('/signup?tier=growth');
-                    },
-                    child: const Text('Get Started'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          GoRoute(
-            path: '/signup',
-            builder: (context, state) {
-              final tier = state.uri.queryParameters['tier'];
-              return SignupPage(tier: tier ?? 'starter', onBack: () {});
-            },
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await pumpFrames(tester, frames: 10);
-
-      // Tap Get Started
-      await tester.tap(find.text(CTAText.getStarted));
-      await pumpFrames(tester, frames: 15);
-
-      expect(navigatedTier, equals('growth'));
-      expect(find.text('Growth Plan'), findsOneWidget);
-    });
-
-    testWidgets('enterprise tier passes correct parameter', (tester) async {
-      setDesktopSize(tester);
-
-      final router = GoRouter(
-        initialLocation: '/signup?tier=enterprise',
-        routes: [
-          GoRoute(
-            path: '/signup',
-            builder: (context, state) {
-              final tier = state.uri.queryParameters['tier'] ?? 'starter';
-              return SignupPage(tier: tier, onBack: () {});
-            },
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await pumpFrames(tester, frames: 20);
-
-      expect(find.text('Enterprise Plan'), findsOneWidget);
-    });
-
+        expect(currentLocation(router).path, Routes.signup);
+        expect(
+          SignupTiers.normalize(currentLocation(router).queryParameters['tier']),
+          expectedTier,
+        );
+        expect(tester.widget<SignupPage>(find.byType(SignupPage)).tier, expectedTier);
+        expect(find.text(ContentLoader.signupDescription(expectedTier)), findsOneWidget);
+      });
+    }
   });
 
   group('Signup Form After Tier Selection', () {
@@ -225,27 +192,30 @@ void main() {
       expect(find.textContaining('growing teams'), findsOneWidget);
     });
 
-    testWidgets('signup form is functional after tier selection',
+    testWidgets('Growth CTA through signup submit hands Auth0 the growth tier',
         (tester) async {
-      setDesktopSize(tester);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SignupPage(tier: 'growth', onBack: () {}),
-        ),
+      final growth = pricingTiers.firstWhere(
+        (tier) => tier.name.toLowerCase() == SignupTiers.growth,
       );
-      await pumpFrames(tester, frames: 20);
 
-      // Fill form: the email is the only field; the password is set on Auth0.
-      await tester.enterText(find.byType(TextField), 'test@company.com');
-      await pumpFrames(tester, frames: 2);
+      await pumpAppRouterAt(tester, Routes.pricing);
+      await tapTierCta(tester, growth);
 
-      // Check terms
+      await tester.enterText(find.byType(TextFormField), 'test@company.com');
       await tester.tap(find.byType(Checkbox));
-      await pumpFrames(tester, frames: 2);
+      await tester.pump();
+      await tester.ensureVisible(find.byType(GradientButton));
+      await tester.tap(find.byType(GradientButton));
+      await tester.pump();
 
-      // Verify input
-      expect(find.text('test@company.com'), findsWidgets);
+      final url = browser.lastNavigation!;
+      expect(url.queryParameters['screen_hint'], 'signup');
+      expect(url.queryParameters['login_hint'], 'test@company.com');
+      final intent = browser.stores[BrowserStore.session]!.values
+          .map(SignupIntent.tryDecode)
+          .whereType<SignupIntent>()
+          .single;
+      expect(intent.tier, SignupTiers.growth);
     });
   });
 
@@ -266,7 +236,7 @@ void main() {
       expect(find.byType(PricingPage), findsOneWidget);
     });
 
-    testWidgets('pricing cards stack on mobile', (tester) async {
+    testWidgets('pricing cards stack in one column on mobile', (tester) async {
       setMobileSize(tester);
 
       await tester.pumpWidget(
@@ -279,12 +249,14 @@ void main() {
       );
       await pumpFrames(tester, frames: 20);
 
-      // Scroll to see cards
-      final scrollables = find.byType(Scrollable);
-      await tester.fling(scrollables.first, const Offset(0, -300), 1000);
-      await pumpFrames(tester, frames: 10);
-
-      expect(find.byType(PricingPage), findsOneWidget);
+      final origins = [
+        for (final tier in pricingTiers) tester.getTopLeft(pricingCardFor(tier)),
+      ];
+      expect(origins, hasLength(greaterThan(1)));
+      for (var i = 1; i < origins.length; i++) {
+        expect(origins[i].dx, origins.first.dx, reason: pricingTiers[i].name);
+        expect(origins[i].dy, greaterThan(origins[i - 1].dy), reason: pricingTiers[i].name);
+      }
     });
   });
 }

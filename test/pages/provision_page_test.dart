@@ -95,7 +95,7 @@ void main() {
   void stubProvisionSuccess({String apiKey = 'isk_test_key_123'}) {
     adapter.stubJson(
       'POST',
-      {'ok': true, 'token': apiKey, 'received': 'ack'},
+      {'ok': true, 'token': apiKey},
       path: '/send',
     );
   }
@@ -204,7 +204,7 @@ void main() {
       // Gate the response so the request is observably in flight, then release
       // it — stubNever would leave dio's timeout Timer pending at teardown.
       final gate = adapter.stubDelayedJson(
-          'POST', {'ok': true, 'token': 'isk_gated', 'received': 'ack'});
+          'POST', {'ok': true, 'token': 'isk_gated'});
       await pumpProvisionPage(tester);
 
       await tester.tap(find.byType(GradientButton));
@@ -356,6 +356,30 @@ void main() {
         (tester) async {
       // A 200 with no token: a key was minted and its token never arrived.
       adapter.stubJson('POST', {'ok': true}, path: '/send');
+      await pumpProvisionPage(tester);
+      await generateKey(tester);
+
+      stubProvisionSuccess(apiKey: 'isk_retry_ok');
+      stubBootstrapSuccess();
+      await generateKey(tester);
+
+      final ids = sentRequestIds();
+      expect(ids, hasLength(2));
+      expect(ids[1], equals(ids[0]));
+    });
+
+    testWidgets('a click after a 503 saying a key may be live repeats the request id',
+        (tester) async {
+      adapter.stubJson(
+          'POST',
+          {
+            'error': 'a key may have been created that could not be removed; '
+                'try again to remove it and get a new one',
+            'code': 'PROVISION_RETRYABLE',
+            'reason': 'key_cleanup_failed',
+          },
+          statusCode: 503,
+          path: '/send');
       await pumpProvisionPage(tester);
       await generateKey(tester);
 

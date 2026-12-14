@@ -103,12 +103,13 @@ select assert_eq('A2c entitlements',
   (select string_agg(feature_key, ',') from public.entitlements), 'feat-a');
 select assert_eq('A2d usage_events',
   (select string_agg(metric_key, ',') from public.usage_events), 'ue-a');
+-- ub-a is seeded; ue-a is the bucket the ledger trigger rolled up from org-a's usage event.
 select assert_eq('A2e usage_buckets_daily',
-  (select string_agg(metric_key, ',') from public.usage_buckets_daily), 'ub-a');
+  (select string_agg(metric_key, ',' order by metric_key) from public.usage_buckets_daily), 'ub-a,ue-a');
 select assert_eq('A2f audit_log: an owner reads it',
   (select string_agg(action, ',') from public.audit_log), 'al-a');
 select assert_eq('A2g billing_event_log: an owner reads it',
-  (select string_agg(event_type, ',') from public.billing_event_log), 'bl-a');
+  (select string_agg(stripe_event_id, ',') from public.billing_event_log), 'evt_a');
 rollback;
 
 -- A3 role narrowing: an admin reads audit_log but not billing_event_log; a member neither
@@ -169,8 +170,8 @@ select assert_eq('A6a a stranger reads no private row on any table',
   (select count(*) from public.audit_log)::text || (select count(*) from public.billing_event_log)::text ||
   (select count(*) from public.auth_user_links)::text, '0000000000000');
 select assert_eq('A6b and still the public plans and roles',
-  (select string_agg(key, ',') from public.plans) || ' ' || (select string_agg(name, ',') from public.roles),
-  'starter provisioned-dashboard-viewer');
+  (select string_agg(key, ',' order by key) from public.plans) || ' ' || (select string_agg(name, ',' order by name) from public.roles),
+  'enterprise,free,growth provisioned-dashboard-viewer');
 rollback;
 
 -- A7 anon: no claims, the public reads only, and the resolvers are not callable
@@ -182,7 +183,7 @@ select assert_eq('A7a anon reads no users row',
 select assert_eq('A7b anon reads no organizations row',
   (select count(*)::text from public.organizations), '0');
 select assert_eq('A7c anon reads plans',
-  (select string_agg(key, ',') from public.plans), 'starter');
+  (select string_agg(key, ',' order by key) from public.plans), 'enterprise,free,growth');
 select assert_no_execute('A7d anon cannot call current_app_user_id()',
   'select public.current_app_user_id()');
 select assert_no_execute('A7e anon cannot call current_user_org_ids()',
@@ -198,8 +199,8 @@ select act_as('auth0|customer');
 select assert_blocked('A8a an Auth0 subject cannot update its users row',
   $$update public.users set email = 'taken@test' where id = '00000000-0000-0000-0000-000000000002'$$);
 select assert_blocked('A8b nor insert a key row',
-  $$insert into public.api_keys (user_id, organization_id, hash)
-    values ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a', 'hash-forged')$$);
+  $$insert into public.api_keys (user_id, organization_id, prefix, hash)
+    values ('00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-00000000000a', 'forged00', 'hash-forged')$$);
 select assert_blocked('A8c nor promote its suspended membership',
   $$update public.organization_memberships set status = 'active', role = 'owner'
     where user_id = '00000000-0000-0000-0000-000000000002' and organization_id = '00000000-0000-0000-0000-00000000000b'$$);
@@ -222,12 +223,14 @@ select assert_eq('C1b no function in public calls auth.uid()',
   (select count(*)::text from pg_proc
     where pronamespace = 'public'::regnamespace and prosrc like '%auth.uid()%'), '0');
 
--- C2 every private read policy is to authenticated; the public reads stay public
+-- C2 every private read policy is to authenticated; the public reads stay public.
+-- auth0_logs_service_select (20260817000000) names no role but matches only a service_role
+-- claim, which no client token carries.
 select assert_eq('C2 select policies not restricted to authenticated are exactly the public reads',
   (select string_agg(tablename || '.' || policyname, ', ' order by tablename, policyname)
      from pg_policies
     where schemaname = 'public' and cmd = 'SELECT' and roles <> '{authenticated}'),
-  'plans.plans_public_read, roles.Anyone can view roles');
+  'auth0_logs.auth0_logs_service_select, plans.plans_public_read, roles.Anyone can view roles');
 
 -- C3 the CR61 invariant: no write policy usable by a non-service caller
 select assert_eq('C3 no write policy usable by a non-service caller',
@@ -239,7 +242,9 @@ select assert_eq('C3 no write policy usable by a non-service caller',
       and coalesce(qual, '') <> 'false'), '<none>');
 
 -- C4 the resolvers are security definer with an empty search_path, executable by the API
---    roles that reach a policy and by nobody else
+--    roles that reach a policy. user_ancestor_org_ids keeps anon from the hosted default
+--    privileges until 20261209020000 (revoke-public-execute R5a); with no claims it
+--    resolves nobody.
 select assert_eq('C4 resolver definitions',
   (select string_agg(proname || ':' || prosecdef::text || ':' || array_to_string(proconfig, ';') || ':' ||
             coalesce((select string_agg(grantee, '+' order by grantee)
@@ -252,7 +257,7 @@ select assert_eq('C4 resolver definitions',
       and proname in ('current_app_user_id', 'current_user_org_ids', 'user_ancestor_org_ids')),
   'current_app_user_id:true:search_path="":authenticated+service_role, ' ||
   'current_user_org_ids:true:search_path="":authenticated+service_role, ' ||
-  'user_ancestor_org_ids:true:search_path="":PUBLIC');
+  'user_ancestor_org_ids:true:search_path="":anon+authenticated+service_role');
 
 -- Z1 at rest, after every block above: nothing was added or changed
 select assert_eq('Z1 the seeded rows are all that exist',

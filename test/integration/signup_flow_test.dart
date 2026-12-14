@@ -1,27 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
 import 'package:integrity_studio_ai/pages/pricing_page.dart';
-// test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
-/// Integration tests for the signup flow.
+/// Integration tests for the signup page and the app's /signup route.
 ///
-/// Tests the complete user journey:
-/// 1. Navigate to /pricing
-/// 2. Select a tier
-/// 3. Click "Get Started" -> navigates to /signup?tier=X
-/// 4. Fill signup form
-/// 5. Submit and verify confirmation
+/// Covers:
+/// 1. SignupPage rendering per tier (badge, description, features)
+/// 2. Local validation of email and terms before any redirect
+/// 3. /signup?tier=X through the app router, including unknown tiers
+///
+/// The pricing CTA -> signup -> Auth0 hand-off journey is in
+/// pricing_signup_flow_test.dart.
 void main() {
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
   });
 
   tearDown(() {
@@ -152,31 +150,6 @@ void main() {
       expect(find.textContaining('agree to'), findsWidgets);
     });
 
-    testWidgets('signup form accepts valid input', (tester) async {
-      setDesktopSize(tester);
-
-      await tester.pumpWidget(
-        MaterialApp(
-          home: SignupPage(
-            tier: 'growth',
-            onBack: () {},
-          ),
-        ),
-      );
-      await pumpFrames(tester, frames: 20);
-
-      // Fill the email
-      await tester.enterText(find.byType(TextField), 'john@example.com');
-      await pumpFrames(tester, frames: 2);
-
-      // Check terms
-      await tester.tap(find.byType(Checkbox));
-      await pumpFrames(tester, frames: 2);
-
-      // Verify input is captured
-      expect(find.text('john@example.com'), findsWidgets);
-    });
-
     testWidgets('different tiers show correct descriptions', (tester) async {
       setDesktopSize(tester);
 
@@ -224,60 +197,43 @@ void main() {
     });
   });
 
-  group('Signup Navigation Flow', () {
-    testWidgets('signup receives tier from query parameter', (tester) async {
-      setDesktopSize(tester);
+  group('Signup Route (app router)', () {
+    SignupPage pageAt(WidgetTester tester) =>
+        tester.widget<SignupPage>(find.byType(SignupPage));
 
-      String? receivedTier;
+    testWidgets('?tier=growth opens signup for growth', (tester) async {
+      await pumpAppRouterAt(tester, '${Routes.signup}?tier=${SignupTiers.growth}');
 
-      final router = GoRouter(
-        initialLocation: '/signup?tier=growth',
-        routes: [
-          GoRoute(
-            path: '/signup',
-            builder: (context, state) {
-              receivedTier = state.uri.queryParameters['tier'];
-              return SignupPage(
-                tier: receivedTier ?? 'starter',
-                onBack: () {},
-              );
-            },
-          ),
-        ],
-      );
-
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await pumpFrames(tester, frames: 20);
-
-      expect(receivedTier, equals('growth'));
-      expect(find.text('Growth Plan'), findsOneWidget);
+      expect(pageAt(tester).tier, SignupTiers.growth);
       expect(
-        find.textContaining(ContentLoader.signupDescription('growth')),
+        find.text(ContentLoader.signupDescription(SignupTiers.growth)),
         findsOneWidget,
       );
     });
 
-    testWidgets('signup defaults to starter when no tier specified',
-        (tester) async {
-      setDesktopSize(tester);
+    testWidgets('an unknown tier falls back to the default tier', (tester) async {
+      await pumpAppRouterAt(tester, '${Routes.signup}?tier=bogus');
 
-      final router = GoRouter(
-        initialLocation: '/signup',
-        routes: [
-          GoRoute(
-            path: '/signup',
-            builder: (context, state) {
-              final tier = state.uri.queryParameters['tier'] ?? 'starter';
-              return SignupPage(tier: tier, onBack: () {});
-            },
-          ),
-        ],
+      expect(pageAt(tester).tier, SignupTiers.defaultTier);
+      expect(
+        find.text(ContentLoader.signupDescription(SignupTiers.defaultTier)),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a mixed-case tier is normalized', (tester) async {
+      await pumpAppRouterAt(
+        tester,
+        '${Routes.signup}?tier=${SignupTiers.enterprise.toUpperCase()}',
       );
 
-      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
-      await pumpFrames(tester, frames: 20);
+      expect(pageAt(tester).tier, SignupTiers.enterprise);
+    });
 
-      expect(find.text('Starter Plan'), findsOneWidget);
+    testWidgets('no tier defaults to the default tier', (tester) async {
+      await pumpAppRouterAt(tester, Routes.signup);
+
+      expect(pageAt(tester).tier, SignupTiers.defaultTier);
     });
   });
 

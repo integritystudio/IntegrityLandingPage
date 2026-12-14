@@ -1,55 +1,24 @@
--- Fixture for the default-org-from-membership migration test (CR50).
---
--- The slice the migration touches: users' default_organization_id, memberships,
--- and the UA04 tier triggers it hands off to (applied from the real migration, so
--- the suite proves `tier` follows once a default exists). Rows are seeded BEFORE
--- the CR50 migration runs so its backfill is exercised.
+-- Seed rows for the default-org-from-membership migration test (CR50). The schema, the UA04
+-- tier triggers it hands off to included, comes from the migrations before it
+-- (pg-harness.sh), so the suite proves `tier` follows once a default exists.
+-- Rows are seeded BEFORE the CR50 migration runs so its backfill is exercised.
 
-create type public.api_key_tier as enum ('starter', 'growth', 'enterprise');
+insert into public.organizations (id, slug, name, current_plan) values
+  ('00000000-0000-0000-0000-00000000000a', 'growth-org',     'Growth',     'growth'),
+  ('00000000-0000-0000-0000-00000000000b', 'free-org',       'Free',       'free'),
+  ('00000000-0000-0000-0000-00000000000c', 'enterprise-org', 'Enterprise', 'enterprise');
 
-create table public.organizations (
-  id uuid primary key,
-  slug text unique not null,
-  current_plan text not null default 'starter'
-);
-
-create table public.users (
-  id uuid primary key,
-  email text unique not null,
-  tier public.api_key_tier not null default 'starter',
-  -- No delete action, as in production (users_default_organization_id_fkey,
-  -- 20260803000000_baseline_deferred_constraints.sql): deleting a default org is refused.
-  default_organization_id uuid references public.organizations(id)
-);
-
-create table public.organization_memberships (
-  id uuid primary key default gen_random_uuid(),
-  organization_id uuid not null references public.organizations(id) on delete cascade,
-  user_id uuid not null references public.users(id) on delete cascade,
-  role text not null check (role in ('owner','admin','member','billing_admin','viewer')),
-  status text not null default 'active' check (status in ('active','invited','suspended')),
-  created_at timestamptz not null default now(),
-  unique (organization_id, user_id)
-);
-
-\ir ../../migrations/20260927000000_derive_users_tier_from_default_org.sql
-
-insert into public.organizations (id, slug, current_plan) values
-  ('00000000-0000-0000-0000-00000000000a', 'growth-org',     'growth'),
-  ('00000000-0000-0000-0000-00000000000b', 'free-org',       'free'),
-  ('00000000-0000-0000-0000-00000000000c', 'enterprise-org', 'enterprise');
-
-insert into public.users (id, email, default_organization_id) values
+insert into public.users (id, auth0_id, email, default_organization_id) values
   -- The CR50 shape: memberships, no default. The OLDER membership is a plain
   -- member of growth-org, so the backfill must take age over role.
-  ('00000000-0000-0000-0000-000000000001', 'nodefault@test', null),
-  ('00000000-0000-0000-0000-000000000002', 'chosen@test',    '00000000-0000-0000-0000-00000000000c'),
-  ('00000000-0000-0000-0000-000000000003', 'invited@test',   null),
-  ('00000000-0000-0000-0000-000000000004', 'orphan@test',    null),
+  ('00000000-0000-0000-0000-000000000001', 'auth0|nodefault@test', 'nodefault@test', null),
+  ('00000000-0000-0000-0000-000000000002', 'auth0|chosen@test', 'chosen@test',    '00000000-0000-0000-0000-00000000000c'),
+  ('00000000-0000-0000-0000-000000000003', 'auth0|invited@test', 'invited@test',   null),
+  ('00000000-0000-0000-0000-000000000004', 'auth0|orphan@test', 'orphan@test',    null),
   -- Two memberships each with one created_at, as a single transaction's now() gives:
   -- the backfill must break the tie by membership id, whatever order they arrive in.
-  ('00000000-0000-0000-0000-000000000005', 'tie-a@test',     null),
-  ('00000000-0000-0000-0000-000000000006', 'tie-b@test',     null);
+  ('00000000-0000-0000-0000-000000000005', 'auth0|tie-a@test', 'tie-a@test',     null),
+  ('00000000-0000-0000-0000-000000000006', 'auth0|tie-b@test', 'tie-b@test',     null);
 
 insert into public.organization_memberships (organization_id, user_id, role, status, created_at) values
   ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-000000000001', 'member', 'active',  '2026-09-01'),
@@ -68,6 +37,7 @@ insert into public.organization_memberships (id, organization_id, user_id, role,
 -- A writer that may write memberships but has no grant on users, like a
 -- provisioning path — proves the trigger does not depend on the caller's
 -- privileges on users.
-create role membership_writer nologin;
+-- It bypasses RLS as the real writer, service_role, does.
+create role membership_writer nologin bypassrls;
 grant usage on schema public to membership_writer;
 grant select, insert, update on public.organization_memberships to membership_writer;

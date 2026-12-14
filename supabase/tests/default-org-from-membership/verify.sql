@@ -45,7 +45,7 @@ select assert_eq('T1g backfill: a created_at tie goes to the lower membership id
 
 -- T2 a new user's first active membership sets the default, and tier follows it
 begin;
-insert into public.users (id, email) values ('00000000-0000-0000-0000-000000000009', 'new@test');
+insert into public.users (id, auth0_id, email) values ('00000000-0000-0000-0000-000000000009', 'auth0|new@test', 'new@test');
 select assert_eq('T2a harness: new user starts with no default', default_org_of('new@test'), null);
 insert into public.organization_memberships (organization_id, user_id, role)
 values ('00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-000000000009', 'owner');

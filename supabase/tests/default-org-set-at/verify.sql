@@ -31,7 +31,7 @@ select assert_eq('S1 existing rows stay null',
 
 -- S2 a default set by the CR50 trigger carries the membership's created_at
 begin;
-insert into public.users (id, email) values ('00000000-0000-0000-0000-000000000009', 'new@test');
+insert into public.users (id, auth0_id, email) values ('00000000-0000-0000-0000-000000000009', 'auth0|new@test', 'new@test');
 select assert_eq('S2a a new user with no default has no stamp', stamp_of('new@test'), null);
 insert into public.organization_memberships (organization_id, user_id, role)
 values ('00000000-0000-0000-0000-00000000000c', '00000000-0000-0000-0000-000000000009', 'owner');
@@ -70,9 +70,9 @@ rollback;
 
 -- S6 on INSERT the stamp follows the default, whatever the writer supplies
 begin;
-insert into public.users (id, email, default_organization_id, default_organization_set_at) values
-  ('00000000-0000-0000-0000-000000000010', 'insert-default@test', '00000000-0000-0000-0000-00000000000a', '2000-01-01'),
-  ('00000000-0000-0000-0000-000000000011', 'insert-none@test',    null,                                    '2000-01-01');
+insert into public.users (id, auth0_id, email, default_organization_id, default_organization_set_at) values
+  ('00000000-0000-0000-0000-000000000010', 'auth0|insert-default@test', 'insert-default@test', '00000000-0000-0000-0000-00000000000a', '2000-01-01'),
+  ('00000000-0000-0000-0000-000000000011', 'auth0|insert-none@test', 'insert-none@test',    null,                                    '2000-01-01');
 select assert_eq('S6a an insert with a default is stamped now', stamp_of('insert-default@test'), now()::text);
 select assert_eq('S6b an insert with no default has no stamp', stamp_of('insert-none@test'), null);
 rollback;

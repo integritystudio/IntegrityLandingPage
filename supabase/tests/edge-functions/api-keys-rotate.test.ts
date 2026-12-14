@@ -131,13 +131,14 @@ describe('api-keys-rotate: trust boundary', () => {
     expect(res.status).toBe(201);
   });
 
-  it('answers 401 when the credential check cannot reach the Auth admin API', async () => {
+  // 503, not 401: a 401 reads as the caller's own key having been revoked and is not retried.
+  it('answers 503 when the credential check cannot reach the Auth admin API', async () => {
     const { post, backend, keyRow } = setup();
     backend.fail('auth', { kind: 'network' });
 
     const res = await post(VALID_BODY);
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(503);
     expect(keyRow(OLD_KEY_ID)?.status).toBe('active');
   });
 });

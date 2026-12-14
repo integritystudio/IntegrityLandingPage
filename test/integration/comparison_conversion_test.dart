@@ -6,7 +6,6 @@ import 'package:integrity_studio_ai/pages/comparison_page.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
 /// Integration tests for comparison page conversion.
 ///
@@ -19,7 +18,6 @@ void main() {
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
   });
 
   tearDown(() {

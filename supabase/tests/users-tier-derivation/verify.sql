@@ -23,8 +23,8 @@ select assert_eq('T1c backfill: plan ''free'' maps to starter', tier_of('free@te
 
 -- T2 insert derives from the default org, ignoring the supplied tier
 begin;
-insert into public.users (id, email, tier, default_organization_id)
-values ('00000000-0000-0000-0000-000000000009', 'new@test', 'starter', '00000000-0000-0000-0000-00000000000c');
+insert into public.users (id, auth0_id, email, tier, default_organization_id)
+values ('00000000-0000-0000-0000-000000000009', 'auth0|new@test', 'new@test', 'starter', '00000000-0000-0000-0000-00000000000c');
 select assert_eq('T2 insert: supplied tier overridden by org plan', tier_of('new@test'), 'enterprise');
 rollback;
 

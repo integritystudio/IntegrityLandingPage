@@ -262,13 +262,13 @@ test/                 # Unit + widget tests (~94% coverage)
 ## Testing Strategy
 
 **Hybrid Testing for ProvisioningService** — Three layers without duplicating test maintenance:
-1. **Unit Tests** (48 tests) — Mock HTTP via `MockProvisioningDio`, test retry logic and error handling
+1. **Unit Tests** (48 tests) — Real Dio over `MockHttpAdapter` (only the transport is faked), test retry logic and error handling
 2. **Contract Tests** (25 tests) — Verify Dart shapes match TypeScript Zod schemas, no live calls, runs in standard CI
 3. **Live Integration Tests** (10 tests) — Real HTTP calls to staging, guarded by `LIVE_TESTS` dart-define, optional CI job
 
-**Key Pattern**: Extract mock to `test/helpers/mock_provisioning_dio.dart` for reuse across unit + contract tests. Type preservation: always create `Response<dynamic>` before casting to `Response<T>` to preserve runtime type info (fixes CI environment issues).
+**Key Pattern**: `test/helpers/mock_http_adapter.dart` fakes only the HTTP wire, so `validateStatus`, timeouts and JSON decoding run as in production. Queue per-attempt answers with `enqueueJson`/`enqueueError` for retry tests; `stubText` sends a non-JSON body.
 
-**Mock Dependency Injection**: Use `setDioForTesting()` seam to inject test Dio instance (see provisioning_service.dart:~230).
+**Mock Dependency Injection**: Use `setDioForTesting(dioWithMockAdapter(adapter))` to inject the test Dio (see provisioning_service.dart:~230).
 
 ## Flutter Canvas Limitations (E2E Testing)
 

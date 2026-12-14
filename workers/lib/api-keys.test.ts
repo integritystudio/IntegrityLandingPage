@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   API_KEY_PREFIX,
   API_KEY_REGEX,
@@ -8,10 +8,56 @@ import {
   verifyApiKeyHash,
   verifyApiKey,
   generateApiKey,
+  type VerifyApiKeyResult,
 } from './api-keys';
+import { createSupabaseClient } from './supabase';
+import {
+  createSupabaseFetchStub,
+  httpError,
+  type RecordedRequest,
+  type RouteResponder,
+  TEST_SERVICE_ROLE_KEY,
+  TEST_SUPABASE_URL,
+} from './test-helpers/supabase-fetch-stub';
 import type { ApiKey } from './types';
 
 const TEST_HMAC_SECRET = 'test-hmac-secret-32-chars-minimum';
+const API_KEYS = 'api_keys';
+const STATUS = { UNAUTHORIZED: 401, UNAVAILABLE: 503 } as const;
+const EQ_PREFIX = 'eq.';
+const RESERVED_PARAMS = new Set(['select', 'limit']);
+
+/**
+ * The real Supabase client over an `api_keys` table that applies the request's `eq`
+ * filters and `limit` as PostgREST does, so a lookup on the wrong column finds nothing.
+ */
+function apiKeysTable(rows: ApiKey[]) {
+  const answer = ({ url }: RecordedRequest): Response => {
+    const filters = [...url.searchParams].filter(([column]) => !RESERVED_PARAMS.has(column));
+    const matches = rows.filter((row) => filters.every(([column, filter]) =>
+      filter === `${EQ_PREFIX}${String(row[column as keyof ApiKey])}`));
+    const limit = Number(url.searchParams.get('limit') ?? matches.length);
+    return new Response(JSON.stringify(matches.slice(0, limit)), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  return tableAnswering(answer);
+}
+
+function tableAnswering(answer: RouteResponder) {
+  const stub = createSupabaseFetchStub({ [`GET ${API_KEYS}`]: answer });
+  vi.stubGlobal('fetch', stub.fetch);
+  return { stub, sb: createSupabaseClient(TEST_SUPABASE_URL, TEST_SERVICE_ROLE_KEY) };
+}
+
+/** The refusal's status and body text; fails the test on a success. */
+async function refusal(result: VerifyApiKeyResult) {
+  if (result.ok) throw new Error('expected a refusal, got ok');
+  return { status: result.error.status, text: await result.error.text() };
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe('api-keys', () => {
   describe('parseApiKey', () => {
@@ -82,12 +128,16 @@ describe('api-keys', () => {
   });
 
   describe('verifyApiKey', () => {
-    const makeApiKey = (overrides: Partial<ApiKey> = {}): ApiKey => ({
+    const PREFIX = 'abc12345';
+    const SECRET = 'validsecret32charsminimum00000000';
+    const TOKEN = `int_live_${PREFIX}_${SECRET}`;
+
+    const makeApiKey = async (overrides: Partial<ApiKey> = {}): Promise<ApiKey> => ({
       id: 'key-id-1',
       user_id: 'user-id-1',
       organization_id: 'org-id-1',
-      prefix: 'abc12345',
-      hash: '',
+      prefix: PREFIX,
+      hash: await hashApiKeySecret(SECRET, TEST_HMAC_SECRET),
       name: 'Default',
       tier: 'starter',
       status: 'active',
@@ -99,22 +149,9 @@ describe('api-keys', () => {
     });
 
     it('returns ok when token is valid and active', async () => {
-      const secret = 'validsecret32charsminimum00000000';
-      const hash = await hashApiKeySecret(secret, TEST_HMAC_SECRET);
-      const apiKey = makeApiKey({ hash });
+      const { sb } = apiKeysTable([await makeApiKey()]);
 
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: true, data: [apiKey] }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-
-      const result = await verifyApiKey(
-        `int_live_abc12345_${secret}`,
-        TEST_HMAC_SECRET,
-        mockSb as any,
-      );
+      const result = await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -124,121 +161,69 @@ describe('api-keys', () => {
       }
     });
 
-    it('returns error for invalid key format', async () => {
-      const mockSb = { query: vi.fn(), insert: vi.fn(), update: vi.fn(), rpc: vi.fn() };
-      const result = await verifyApiKey('badtoken', TEST_HMAC_SECRET, mockSb as any);
-      expect(result.ok).toBe(false);
+    it('looks a legacy key up by its prefix, so another prefix finds nothing', async () => {
+      const { sb } = apiKeysTable([await makeApiKey({ prefix: 'zzz99999' })]);
+
+      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key not found') });
     });
 
-    it('returns error when key not found in db', async () => {
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: true, data: [] }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-      const result = await verifyApiKey(
-        'int_live_notfound_secret32charsminimum000',
-        TEST_HMAC_SECRET,
-        mockSb as any,
-      );
-      expect(result.ok).toBe(false);
-      expect(result.ok ? null : result.error.status).toBe(401);
+    it('refuses an invalid format without reading the table', async () => {
+      const { sb, stub } = apiKeysTable([]);
+
+      expect(await refusal(await verifyApiKey('badtoken', TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('Invalid API key format') });
+      expect(stub.requests).toHaveLength(0);
+    });
+
+    it('returns 401 when key not found in db', async () => {
+      const { sb } = apiKeysTable([]);
+
+      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key not found') });
     });
 
     it.each([
-      ['an int_live_ key', 'int_live_abc12345_validsecret32charsminimum00000000'],
+      ['an int_live_ key', TOKEN],
       ['an obtk_ key', `obtk_a3b04102${'f'.repeat(56)}`],
     ])('answers 503, not 401, for %s when the api_keys read fails', async (_label, token) => {
-      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 503: upstream down' }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-      const result = await verifyApiKey(token, TEST_HMAC_SECRET, mockSb as any);
-      expect(result.ok ? null : result.error.status).toBe(503);
-      logged.mockRestore();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const { sb } = tableAnswering(httpError(STATUS.UNAVAILABLE, 'upstream down'));
+
+      expect((await refusal(await verifyApiKey(token, TEST_HMAC_SECRET, sb))).status).toBe(STATUS.UNAVAILABLE);
     });
 
-    it('returns error when key is revoked', async () => {
-      const secret = 'validsecret32charsminimum00000000';
-      const hash = await hashApiKeySecret(secret, TEST_HMAC_SECRET);
-      const apiKey = makeApiKey({ hash, status: 'revoked', revoked_at: '2026-01-01T00:00:00Z' });
+    it.each([
+      ['status revoked', { status: 'revoked' as const, revoked_at: '2026-01-01T00:00:00Z' }],
+      // Only `revoked_at` says so: the status update lagged. The first check alone refuses it.
+      ['revoked_at set while status is still active', { revoked_at: '2026-01-01T00:00:00Z' }],
+    ])('refuses a revoked key (%s)', async (_label, overrides) => {
+      const { sb } = apiKeysTable([await makeApiKey(overrides)]);
 
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: true, data: [apiKey] }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-
-      const result = await verifyApiKey(
-        `int_live_abc12345_${secret}`,
-        TEST_HMAC_SECRET,
-        mockSb as any,
-      );
-      expect(result.ok).toBe(false);
+      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key is revoked') });
     });
 
     it('refuses an inactive key and says so', async () => {
-      const secret = 'validsecret32charsminimum00000000';
-      const hash = await hashApiKeySecret(secret, TEST_HMAC_SECRET);
-      const apiKey = makeApiKey({ hash, status: 'inactive' });
+      const { sb } = apiKeysTable([await makeApiKey({ status: 'inactive' })]);
 
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: true, data: [apiKey] }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-
-      const result = await verifyApiKey(
-        `int_live_abc12345_${secret}`,
-        TEST_HMAC_SECRET,
-        mockSb as any,
-      );
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(await result.error.text()).toContain('API key is inactive');
+      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key is inactive') });
     });
 
-    it('returns error when key is expired', async () => {
-      const secret = 'validsecret32charsminimum00000000';
-      const hash = await hashApiKeySecret(secret, TEST_HMAC_SECRET);
-      const apiKey = makeApiKey({ hash, expires_at: '2020-01-01T00:00:00Z' });
+    it('refuses an expired key', async () => {
+      const { sb } = apiKeysTable([await makeApiKey({ expires_at: '2020-01-01T00:00:00Z' })]);
 
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: true, data: [apiKey] }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-
-      const result = await verifyApiKey(
-        `int_live_abc12345_${secret}`,
-        TEST_HMAC_SECRET,
-        mockSb as any,
-      );
-      expect(result.ok).toBe(false);
+      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key is expired') });
     });
 
-    it('returns error when secret hash does not match', async () => {
-      const apiKey = makeApiKey({ hash: 'deadbeef' });
+    it('refuses a secret whose full-length hash differs from the stored one', async () => {
+      const otherSecretHash = await hashApiKeySecret('othersecret32charsminimum0000000', TEST_HMAC_SECRET);
+      const { sb } = apiKeysTable([await makeApiKey({ hash: otherSecretHash })]);
 
-      const mockSb = {
-        query: vi.fn().mockResolvedValue({ ok: true, data: [apiKey] }),
-        insert: vi.fn(),
-        update: vi.fn(),
-        rpc: vi.fn(),
-      };
-
-      const result = await verifyApiKey(
-        'int_live_abc12345_wrongsecret32charsminimum',
-        TEST_HMAC_SECRET,
-        mockSb as any,
-      );
-      expect(result.ok).toBe(false);
+      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('Invalid API key') });
     });
   });
 
@@ -264,13 +249,6 @@ describe('api-keys', () => {
       ...overrides,
     });
 
-    const mockSbReturning = (data: ApiKey[]) => ({
-      query: vi.fn().mockResolvedValue({ ok: true, data }),
-      insert: vi.fn(),
-      update: vi.fn(),
-      rpc: vi.fn(),
-    });
-
     it('parses as the obtool format, prefix being the first 8 hex of the body', () => {
       const result = parseApiKey(OBTOOL_TOKEN);
       expect(result).toEqual({ ok: true, format: 'obtool', prefix: 'a3b04102' });
@@ -293,9 +271,9 @@ describe('api-keys', () => {
     });
 
     it('verifies by digest, looking the row up on the unique hash column', async () => {
-      const mockSb = mockSbReturning([makeObtoolKey()]);
+      const { sb, stub } = apiKeysTable([makeObtoolKey()]);
 
-      const result = await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, mockSb as any);
+      const result = await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, sb);
 
       expect(result.ok).toBe(true);
       if (result.ok) {
@@ -303,45 +281,47 @@ describe('api-keys', () => {
         expect(result.organizationId).toBe('org-id-1');
       }
       // Not by prefix: `(organization_id, prefix)` is unique per org, `hash` globally.
-      expect(mockSb.query).toHaveBeenCalledWith('api_keys', expect.objectContaining({
-        filters: [{ column: 'hash', operator: 'eq', value: OBTOOL_HASH }],
-        limit: 1,
-      }));
+      const lookup = stub.find('GET', API_KEYS)!.url.searchParams;
+      expect(lookup.get('hash')).toBe(`${EQ_PREFIX}${OBTOOL_HASH}`);
+      expect(lookup.has('prefix')).toBe(false);
+      expect(lookup.get('limit')).toBe('1');
+    });
+
+    it('does not match a row with the same prefix but another digest', async () => {
+      const { sb } = apiKeysTable([makeObtoolKey({ hash: 'f'.repeat(64) })]);
+
+      expect((await refusal(await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, sb))).status).toBe(STATUS.UNAUTHORIZED);
     });
 
     // The digest keys on nothing, so a gateway without API_KEY_HMAC_SECRET — or with
     // a rotated one — must still accept a valid obtk_ key.
     it('does not consult the HMAC secret', async () => {
-      const mockSb = mockSbReturning([makeObtoolKey()]);
-      const result = await verifyApiKey(OBTOOL_TOKEN, 'a-completely-unrelated-secret', mockSb as any);
+      const { sb } = apiKeysTable([makeObtoolKey()]);
+      const result = await verifyApiKey(OBTOOL_TOKEN, 'a-completely-unrelated-secret', sb);
       expect(result.ok).toBe(true);
     });
 
     it('rejects a token whose digest matches no row', async () => {
-      const mockSb = { query: vi.fn().mockResolvedValue({ ok: true, data: [] }), insert: vi.fn(), update: vi.fn(), rpc: vi.fn() };
-      const result = await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, mockSb as any);
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.error.status).toBe(401);
+      const { sb } = apiKeysTable([]);
+      expect((await refusal(await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, sb))).status).toBe(STATUS.UNAUTHORIZED);
     });
 
     it.each([
-      ['revoked', { status: 'revoked' as const, revoked_at: '2026-09-20T00:00:00Z' }],
-      ['expired', { expires_at: '2020-01-01T00:00:00Z' }],
-    ])('rejects a %s key even though the digest matched', async (_label, overrides) => {
-      const mockSb = mockSbReturning([makeObtoolKey(overrides)]);
-      const result = await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, mockSb as any);
-      expect(result.ok).toBe(false);
-      if (!result.ok) expect(result.error.status).toBe(401);
+      ['revoked', { status: 'revoked' as const, revoked_at: '2026-09-20T00:00:00Z' }, 'API key is revoked'],
+      ['expired', { expires_at: '2020-01-01T00:00:00Z' }, 'API key is expired'],
+    ])('rejects a %s key even though the digest matched', async (_label, overrides, message) => {
+      const { sb } = apiKeysTable([makeObtoolKey(overrides)]);
+      expect(await refusal(await verifyApiKey(OBTOOL_TOKEN, TEST_HMAC_SECRET, sb)))
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining(message) });
     });
   });
 
   describe('generateApiKey', () => {
-    it('generates a key matching the expected format', () => {
+    it('generates a key that parses back to its own prefix and secret', () => {
       const { token, prefix, secret } = generateApiKey();
       expect(token).toMatch(API_KEY_REGEX);
       expect(token.startsWith(API_KEY_PREFIX)).toBe(true);
-      expect(token).toContain(prefix);
-      expect(token).toContain(secret);
+      expect(parseApiKey(token)).toEqual({ ok: true, format: 'legacy', prefix, secret });
     });
 
     it('generates unique keys on each call', () => {

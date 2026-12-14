@@ -15,7 +15,9 @@
  * resolution and the edge-runtime types fail to resolve.
  */
 
-export type Row = Record<string, unknown>;
+import { tableSchema, type Row } from './migration-schema';
+
+export type { Row };
 
 export const FAKE_SUPABASE_URL = 'https://fake-project.supabase.test';
 const CLOUDFLARE_ORIGIN = 'https://api.cloudflare.com';
@@ -57,6 +59,39 @@ function json(status: number, body: unknown, headers: Record<string, string> = {
   });
 }
 
+/** PostgREST's answer to a write naming a column the table does not have. */
+function unknownWriteColumn(table: string, column: string): Response {
+  return json(400, { code: 'PGRST204', details: null, hint: null, message: `Could not find the '${column}' column of '${table}' in the schema cache` });
+}
+
+/** Postgres's answer (through PostgREST) to a read naming a column the table does not have. */
+function unknownReadColumn(table: string, column: string): Response {
+  return json(400, { code: '42703', details: null, hint: null, message: `column ${table}.${column} does not exist` });
+}
+
+/** The first column of `columns` the table does not have, or undefined. */
+function firstUnknownColumn(table: string, columns: Iterable<string>): string | undefined {
+  const known = new Set(tableSchema(table).columns);
+  for (const column of columns) if (!known.has(column)) return column;
+  return undefined;
+}
+
+/** Columns a GET names in `select` and in its filters. */
+function readColumns(params: URLSearchParams): string[] {
+  const columns: string[] = [];
+  for (const [key, value] of params) {
+    if (key === 'limit') continue;
+    if (key === 'select') {
+      if (value !== '*') columns.push(...value.split(',').map((c) => c.trim()));
+    } else if (key === 'order') {
+      columns.push(value.split('.')[0]);
+    } else {
+      columns.push(key);
+    }
+  }
+  return columns;
+}
+
 function respondWithFailure(failure: Failure, target: string): Response {
   if (failure.kind === 'network') throw NETWORK_ERROR(target);
   return json(failure.status, failure.body);
@@ -84,8 +119,42 @@ export class FakeBackend {
     this.cloudflareToken = options.cloudflareToken;
     this.kvListPageSize = options.kvListPageSize ?? DEFAULT_KV_LIST_PAGE;
     for (const [table, rows] of Object.entries(options.tables ?? {})) {
+      for (const row of rows) {
+        const unknown = firstUnknownColumn(table, Object.keys(row));
+        if (unknown) throw new Error(`fake backend: seeded ${table} row has column ${unknown}, which no migration defines`);
+      }
       this.tables.set(table, rows.map((row) => ({ ...row })));
     }
+  }
+
+  /**
+   * The unique constraint `candidate` would break, as Postgres reports it through PostgREST
+   * (409, 23505), or undefined. `others` are the rows it must not collide with; NULLs never
+   * collide, and a partial index covers only the rows its predicate selects.
+   */
+  private uniqueViolation(table: string, candidate: Row, others: Row[]): Response | undefined {
+    for (const unique of tableSchema(table).uniques) {
+      if (!unique.covers(candidate) || unique.columns.some((c) => candidate[c] == null)) continue;
+      const clash = others.some((row) => unique.covers(row) && unique.columns.every((c) => row[c] === candidate[c]));
+      if (clash) {
+        return json(409, {
+          code: '23505',
+          details: `Key (${unique.columns.join(', ')})=(${unique.columns.map((c) => String(candidate[c])).join(', ')}) already exists.`,
+          hint: null,
+          message: `duplicate key value violates unique constraint "${unique.name}"`,
+        });
+      }
+    }
+    return undefined;
+  }
+
+  /** Default values the table's columns get on insert, for the columns it has. */
+  private insertDefaults(table: string): Row {
+    const columns = tableSchema(table).columns;
+    return {
+      ...(columns.includes('id') && { id: `${table}-${this.nextId++}` }),
+      ...(columns.includes('created_at') && { created_at: new Date().toISOString() }),
+    };
   }
 
   /**
@@ -167,6 +236,8 @@ export class FakeBackend {
     if (request.method === 'GET') {
       const failure = this.takeFailure(`select:${table}`);
       if (failure) return respondWithFailure(failure, `select:${table}`);
+      const unknown = firstUnknownColumn(table, readColumns(url.searchParams));
+      if (unknown) return unknownReadColumn(table, unknown);
       return this.respondWithRows(this.select(table, url.searchParams), url.searchParams, wantsObject);
     }
 
@@ -174,11 +245,18 @@ export class FakeBackend {
       const failure = this.takeFailure(`insert:${table}`);
       if (failure) return respondWithFailure(failure, `insert:${table}`);
       const payload = (await request.json()) as Row | Row[];
-      const inserted = (Array.isArray(payload) ? payload : [payload]).map((row) => ({
-        id: `${table}-${this.nextId++}`,
-        created_at: new Date().toISOString(),
-        ...row,
-      }));
+      const records = Array.isArray(payload) ? payload : [payload];
+      for (const record of records) {
+        const unknown = firstUnknownColumn(table, Object.keys(record));
+        if (unknown) return unknownWriteColumn(table, unknown);
+      }
+      const inserted: Row[] = [];
+      for (const record of records) {
+        const row = { ...this.insertDefaults(table), ...record };
+        const violation = this.uniqueViolation(table, row, [...this.rows(table), ...inserted]);
+        if (violation) return violation;
+        inserted.push(row);
+      }
       this.tables.set(table, [...this.rows(table), ...inserted]);
       const wantsRepresentation = (request.headers.get('Prefer') ?? '').includes('return=representation');
       if (!wantsRepresentation) return new Response(null, { status: 201 });
@@ -189,7 +267,14 @@ export class FakeBackend {
       const failure = this.takeFailure(`update:${table}`);
       if (failure) return respondWithFailure(failure, `update:${table}`);
       const changes = (await request.json()) as Row;
+      const unknown = firstUnknownColumn(table, [...Object.keys(changes), ...readColumns(url.searchParams)]);
+      if (unknown) return unknownWriteColumn(table, unknown);
       const updated = this.rows(table).filter((row) => matches(row, url.searchParams));
+      for (const row of updated) {
+        const others = this.rows(table).filter((other) => !updated.includes(other));
+        const violation = this.uniqueViolation(table, { ...row, ...changes }, others);
+        if (violation) return violation;
+      }
       for (const row of updated) Object.assign(row, changes);
       const wantsRepresentation = (request.headers.get('Prefer') ?? '').includes('return=representation');
       if (!wantsRepresentation) return new Response(null, { status: 204 });
@@ -232,10 +317,8 @@ export class FakeBackend {
           return json(400, { code: 'P0001', details: null, hint: null, message: 'api_key_quota_exceeded' });
         }
       }
-      const keyId = `api_keys-${this.nextId++}`;
-      this.tables.set('api_keys', [...this.rows('api_keys'), {
-        id: keyId,
-        created_at: new Date().toISOString(),
+      const key: Row = {
+        ...this.insertDefaults('api_keys'),
         user_id: args.p_user_id,
         organization_id: args.p_organization_id,
         prefix: args.p_prefix,
@@ -243,7 +326,11 @@ export class FakeBackend {
         name: args.p_name,
         tier: args.p_tier,
         status: 'active',
-      }]);
+      };
+      const violation = this.uniqueViolation('api_keys', key, this.rows('api_keys'));
+      if (violation) return violation;
+      const keyId = key.id;
+      this.tables.set('api_keys', [...this.rows('api_keys'), key]);
       this.tables.set('api_key_requests', [...requests, { request_id: args.p_request_id, api_key_id: keyId, abandoned_at: null }]);
       return json(200, keyId);
     }
@@ -280,18 +367,19 @@ export class FakeBackend {
     if (policy === 'one-to-one' && active.some((row) => row.api_key_id === key.id)) {
       return raise('provider_account_key_already_bound');
     }
-    const id = `provider_accounts-${this.nextId++}`;
-    this.tables.set('provider_accounts', [...this.rows('provider_accounts'), {
-      id,
+    const account: Row = {
+      ...this.insertDefaults('provider_accounts'),
       account_ref_digest: args.p_account_ref_digest,
       api_key_id: key.id,
       user_id: args.p_user_id,
       organization_id: key.organization_id,
       label: args.p_label ?? null,
-      created_at: new Date().toISOString(),
       revoked_at: null,
-    }]);
-    return json(200, id);
+    };
+    const violation = this.uniqueViolation('provider_accounts', account, this.rows('provider_accounts'));
+    if (violation) return violation;
+    this.tables.set('provider_accounts', [...this.rows('provider_accounts'), account]);
+    return json(200, account.id);
   }
 
   /** Apply the `eq` filters, `order` and `limit` a PostgREST GET carries. */
@@ -419,5 +507,6 @@ function project(row: Row, select: string | null): Row {
   for (const column of columns) {
     if (!/^[a-z_][a-z0-9_]*$/.test(column)) throw new Error(`fake backend: unsupported select ${select}`);
   }
-  return Object.fromEntries(columns.filter((column) => column in row).map((column) => [column, row[column]]));
+  // A column the schema has but the row never set reads as NULL, as Postgres returns it.
+  return Object.fromEntries(columns.map((column) => [column, row[column] ?? null]));
 }

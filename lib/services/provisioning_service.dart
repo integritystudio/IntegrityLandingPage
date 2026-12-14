@@ -32,12 +32,8 @@ sealed class ProvisioningResponse {
 /// Successful provisioning response with API key.
 class ProvisioningSuccess extends ProvisioningResponse {
   final String apiKey;
-  final Map<String, dynamic> received;
 
-  const ProvisioningSuccess({
-    required this.apiKey,
-    required this.received,
-  });
+  const ProvisioningSuccess({required this.apiKey});
 }
 
 /// Provisioning error response.
@@ -45,7 +41,8 @@ class ProvisioningError extends ProvisioningResponse {
   final String error;
 
   /// True when no answer arrived (timeout, dropped connection, a 5xx on the last
-  /// attempt), so the server may have minted a key this client never saw. The
+  /// attempt) or the answer says a key may be live (`key_cleanup_failed`), so the
+  /// server may have minted a key this client never saw. The
   /// caller must reuse the same request id on its next try, which is what lets the
   /// receiver revoke that key (sign-up review S8).
   final bool outcomeUnknown;
@@ -227,6 +224,21 @@ class ProvisioningService {
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
+  /// Whether a settled-looking answer may hide a key that was minted. Only a retry
+  /// with the same request id revokes one.
+  ///
+  /// - The receiver says it could not remove a key it may have minted
+  ///   (`key_cleanup_failed`).
+  /// - A 503 that is not our JSON comes from something in front of the Workers, and
+  ///   may stand in for an answer that never arrived.
+  static bool _keyMayBeLive(Response<dynamic> response) {
+    final body = response.data;
+    if (body is! Map<String, dynamic>) {
+      return response.statusCode == HttpStatus.serviceUnavailable.code;
+    }
+    return body['reason'] == ProvisioningErrorReason.keyCleanupFailed;
+  }
+
   /// Send a provisioning event to the Sender Worker.
   ///
   /// Retries up to [_maxRetries] times with exponential backoff (1s, 2s) on a 500,
@@ -295,17 +307,14 @@ class ProvisioningService {
             return const ProvisioningError(
                 error: _errorUnexpected, outcomeUnknown: true);
           }
-          return ProvisioningSuccess(
-            apiKey: apiKey,
-            received: data['received'] is Map
-                ? Map<String, dynamic>.from(data['received'] as Map)
-                : const <String, dynamic>{},
-          );
+          return ProvisioningSuccess(apiKey: apiKey);
         }
 
         // Non-retryable: client error or unexpected status
         return await _reported(
-            ProvisioningError.fromBody(data, fallback: _errorUnexpected),
+            ProvisioningError.fromBody(data,
+                fallback: _errorUnexpected,
+                outcomeUnknown: _keyMayBeLive(response)),
             response.statusCode);
       } on DioException catch (e) {
         // Not receiveTimeout: see the doc comment (S8).

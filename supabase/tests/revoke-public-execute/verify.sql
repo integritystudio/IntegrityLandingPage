@@ -127,9 +127,10 @@ rollback;
 
 begin;
 select public.update_org_billing('00000000-0000-0000-0000-00000000000b', 'past_due', 'growth', true);
+-- quota_version starts at its column default, 1 (20260320000000).
 select assert_eq('R3a update_org_billing writes status, plan and bumps quota_version',
   (select concat_ws('/', billing_status, current_plan, quota_version::text) from public.organizations
-    where id = '00000000-0000-0000-0000-00000000000b'), 'past_due/growth/1');
+    where id = '00000000-0000-0000-0000-00000000000b'), 'past_due/growth/2');
 select public.replace_entitlements('00000000-0000-0000-0000-00000000000b',
   '[{"feature_key":"f","enabled":true,"hard_limit":5,"soft_limit":3}]'::jsonb);
 select assert_eq('R3b replace_entitlements writes the rows',
@@ -158,6 +159,8 @@ select assert_eq('R5a user_ancestor_org_ids', holders('user_ancestor_org_ids'), 
 begin;
 set local role authenticated;
 select assert_role('authenticated');
+-- User 1, an active member of growth-org only.
+select set_config('request.jwt.claims', '{"sub": "auth0|1", "role": "authenticated"}', true);
 select assert_eq('R5b authenticated still reads organizations through the policy',
   (select count(*)::text from public.organizations), '1');
 rollback;
@@ -174,8 +177,8 @@ select assert_eq('R6a key_auth_reader executes exactly its function',
 select assert_eq('R6b judge_reader executes exactly its function',
   executable_by('judge_reader'), 'judge_org_plan(uuid)');
 select assert_eq('R6c anon executes nothing', executable_by('anon'), null);
-select assert_eq('R6d authenticated executes the resolver only',
-  executable_by('authenticated'), 'user_ancestor_org_ids()');
+select assert_eq('R6d authenticated executes the three resolvers its policies call',
+  executable_by('authenticated'), 'current_app_user_id(), current_user_org_ids(text[]), user_ancestor_org_ids()');
 select assert_eq('R6e PUBLIC executes nothing', executable_by('public'), null);
 
 -- R7 nothing that worked stops working. The readers' functions call plan_to_api_key_tier

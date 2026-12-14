@@ -57,6 +57,10 @@ abstract final class ProvisioningErrorCode {
   static const String provisionRetryable = 'PROVISION_RETRYABLE';
   static const String provisionError = 'PROVISION_ERROR';
   static const String signingKeyUnresolved = 'SIGNING_KEY_UNRESOLVED';
+  static const String dependencyRefused = 'DEPENDENCY_REFUSED';
+  static const String dependencyUnavailable = 'DEPENDENCY_UNAVAILABLE';
+  static const String missingFields = 'MISSING_FIELDS';
+  static const String replayDetected = 'REPLAY_DETECTED';
 }
 
 /// Reasons this client has copy for.
@@ -70,6 +74,8 @@ abstract final class ProvisioningErrorReason {
   static const String organizationSetupFailed = 'organization_setup_failed';
   static const String keyServiceFailed = 'key_service_failed';
   static const String keyCleanupFailed = 'key_cleanup_failed';
+  static const String keyCleanupFailedNoRequestId =
+      'key_cleanup_failed_no_request_id';
   static const String receiverUnreachable = 'receiver_unreachable';
   static const String sendFailed = 'send_failed';
   static const String receiverMisconfigured = 'receiver_misconfigured';
@@ -90,6 +96,18 @@ const String _messageUnavailable =
     'Key provisioning is temporarily unavailable. Please contact support.';
 const String _messageUnreachable =
     'We could not reach the provisioning service. Try again in a moment.';
+const String _messageBadRequest =
+    'Something went wrong with the request. Reload the page and try again.';
+
+/// Copy for `DEPENDENCY_REFUSED`, which outranks the reason: the receiver's own
+/// credential was refused, so no retry helps until an operator acts, whatever stage
+/// it happened in. Null for any other code.
+String? _messageForRefusal(String? code, String? reason) {
+  if (code != ProvisioningErrorCode.dependencyRefused) return null;
+  return reason == ProvisioningErrorReason.keyCleanupFailed
+      ? 'Something went wrong while creating your key, and one may have been left behind that we could not remove. Contact support before trying again.'
+      : _messageUnavailable;
+}
 
 /// Copy for a failure the server narrowed to one [reason]; null when unknown.
 String? _messageForReason(String? reason, ProvisioningErrorDetails details) {
@@ -111,6 +129,8 @@ String? _messageForReason(String? reason, ProvisioningErrorDetails details) {
       return 'The key could not be created. If this keeps happening, contact support.';
     case ProvisioningErrorReason.keyCleanupFailed:
       return 'Something went wrong while creating your key. Try again to finish.';
+    case ProvisioningErrorReason.keyCleanupFailedNoRequestId:
+      return 'Something went wrong while creating your key, and one may have been left behind. Support has been told.';
     case ProvisioningErrorReason.receiverUnreachable:
     case ProvisioningErrorReason.sendFailed:
       return _messageUnreachable;
@@ -153,13 +173,19 @@ String? _messageForCode(String? code, ProvisioningErrorDetails details) {
     case ProvisioningErrorCode.provisionError:
       return 'Something went wrong on our side and no key was created. Try again.';
     case ProvisioningErrorCode.signingKeyUnresolved:
+    case ProvisioningErrorCode.dependencyRefused:
       return _messageUnavailable;
+    case ProvisioningErrorCode.dependencyUnavailable:
+      return 'A service we depend on did not answer, so no key was created. Try again in a moment.';
+    case ProvisioningErrorCode.missingFields:
+    case ProvisioningErrorCode.replayDetected:
+      return _messageBadRequest;
   }
   return null;
 }
 
-/// The message to show for one error answer: by [reason], else by [code], else
-/// the server's own [serverMessage], else [fallback].
+/// The message to show for one error answer: a refused credential first, then by
+/// [reason], else by [code], else the server's own [serverMessage], else [fallback].
 String provisioningErrorMessage({
   required String fallback,
   String? code,
@@ -167,7 +193,8 @@ String provisioningErrorMessage({
   String? serverMessage,
   ProvisioningErrorDetails details = ProvisioningErrorDetails.none,
 }) {
-  return _messageForReason(reason, details) ??
+  return _messageForRefusal(code, reason) ??
+      _messageForReason(reason, details) ??
       _messageForCode(code, details) ??
       serverMessage ??
       fallback;

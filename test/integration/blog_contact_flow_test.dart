@@ -5,7 +5,6 @@ import 'package:integrity_studio_ai/pages/blog_page.dart';
 import 'package:integrity_studio_ai/pages/contact_page.dart';
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
 /// Integration tests for blog to contact flow.
 ///
@@ -17,7 +16,6 @@ void main() {
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
   });
 
   tearDown(() {

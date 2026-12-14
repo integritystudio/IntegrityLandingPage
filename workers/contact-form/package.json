@@ -1,6 +1,7 @@
 {
   "name": "integrity-studio-contact",
   "version": "1.0.0",
+  "packageManager": "pnpm@12.29.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -19,7 +20,8 @@
     "wrangler": "^4.131.0"
   },
   "dependencies": {
-    "resend": "^4.8.0"
+    "resend": "^4.8.0",
+    "zod": "^4.6.6"
   },
   "optionalDependencies": {
     "@rollup/rollup-darwin-arm64": "^4.55.1"

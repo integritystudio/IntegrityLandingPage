@@ -215,7 +215,7 @@ insert into public.provider_accounts (account_ref_digest, api_key_id, user_id, o
 begin;
 set local role authenticated;
 select assert_role('authenticated');
-select set_config('test.app_user_id', :u1, true);
+select set_config('request.jwt.claims', '{"sub": "auth0|1", "role": "authenticated"}', true);
 select assert_eq('P12a a signed-in user reads only their own row',
   (select string_agg(left(account_ref_digest, 1), ',') from public.provider_accounts), 'a');
 select assert_raises('P12b nor inserts', format(

@@ -1,7 +1,12 @@
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:integrity_studio_ai/services/provisioning_error_messages.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
 
-import '../helpers/mock_provisioning_dio.dart';
+import '../helpers/mock_http_adapter.dart';
+import '../helpers/provisioning_contract.dart';
 
 /// Contract tests for ProvisioningService.
 ///
@@ -11,17 +16,20 @@ import '../helpers/mock_provisioning_dio.dart';
 /// `services/api-provisioning-receiver/src/types.ts` `ProvisionApiKeyResponse`;
 /// its key field is `token`, not the `apiKey` an old local stub returned.
 ///
-/// Uses the same MockProvisioningDio seam as unit tests for zero network overhead.
+/// Uses the same MockHttpAdapter seam as unit tests: real Dio, faked wire.
 /// The production receiver's key namespace and format (`obtk_` + 64 hex; its schemas.ts).
 const _tokenNamespace = 'obtk_';
 final _productionToken = '$_tokenNamespace${'0123456789abcdef' * 4}';
 
+/// The header the sender-worker reads the session JWT from.
+const _sessionHeader = 'x-session-data';
+
 void main() {
-  late MockProvisioningDio mockDio;
+  late MockHttpAdapter adapter;
 
   setUp(() {
-    mockDio = MockProvisioningDio();
-    ProvisioningService.setDioForTesting(mockDio);
+    adapter = MockHttpAdapter();
+    ProvisioningService.setDioForTesting(dioWithMockAdapter(adapter));
     ProvisioningService.retryDelay = (_) async {};
   });
 
@@ -36,8 +44,7 @@ void main() {
   group('SendRequestSchema contract', () {
     /// Links to: workers/sender-worker/src/types.ts:82–92
     test('sends action, name, email and the request id, with no tier or extras, when orgName is null', () async {
-      mockDio.mockPostResponse({'ok': true, 'token': 'sk-test123', 'received': {}});
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -49,10 +56,10 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: POST body matches SendRequestSchema (no org_name when null)
-      expect(mockDio.lastPostBody, {
+      expect(adapter.jsonBodies('POST').last, {
         'action': 'provision_api_key',
         'name': 'alice',
         'email': 'alice@example.com',
@@ -63,8 +70,7 @@ void main() {
     });
 
     test('sends org_name in snake_case when provided', () async {
-      mockDio.mockPostResponse({'ok': true, 'token': 'sk-test123', 'received': {}});
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -77,10 +83,10 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: POST body includes org_name in snake_case (SendRequestSchema)
-      expect(mockDio.lastPostBody, {
+      expect(adapter.jsonBodies('POST').last, {
         'action': 'provision_api_key',
         'name': 'alice',
         'email': 'alice@example.com',
@@ -90,8 +96,7 @@ void main() {
     });
 
     test('action is always provision_api_key', () async {
-      mockDio.mockPostResponse({'ok': true, 'token': 'sk-test123', 'received': {}});
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -105,12 +110,11 @@ void main() {
 
       // Assert
       expect(result, isA<ProvisioningSuccess>());
-      expect(mockDio.lastPostBody?['action'], 'provision_api_key');
+      expect(adapter.jsonBodies('POST').last['action'], 'provision_api_key');
     });
 
     test('JWT is sent in x-session-data header as base64', () async {
-      mockDio.mockPostResponse({'ok': true, 'token': 'sk-test123', 'received': {}});
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -122,17 +126,17 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
-      // Assert: JWT is sent via x-session-data header (encoded in sender-worker)
-      // POST body doesn't contain JWT directly
-      expect(mockDio.lastPostBody, isA<Map<String, dynamic>>());
+      // Assert: JWT is sent via the x-session-data header, base64-encoded,
+      // and not in the POST body
+      final request = adapter.requestLog.last;
+      expect(request.headers[_sessionHeader], base64Encode(utf8.encode(jwt)));
+      expect(request.data as String, isNot(contains(jwt)));
     });
 
     test('Content-Type is application/json', () async {
-      // This is implicitly verified by JSON serialization, but we verify here
-      mockDio.mockPostResponse({'ok': true, 'token': 'sk-test123', 'received': {}});
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -144,10 +148,12 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
-      // Assert: POST body is JSON (verified by jsonEncode in service)
-      expect(mockDio.lastPostBody, isA<Map<String, dynamic>>());
+      // Assert: the request declares a JSON body, and the body decodes as one
+      expect(adapter.requestLog.last.headers[Headers.contentTypeHeader],
+          Headers.jsonContentType);
+      expect(adapter.jsonBodies('POST').last, isA<Map<String, dynamic>>());
     });
   });
 
@@ -155,13 +161,12 @@ void main() {
     /// Links to: observability-toolkit services/api-provisioning-receiver/src/types.ts
     /// (`ProvisionApiKeyResponse`: `{ ok: true, token, keyId, prefix, tier }`).
     test('{ ok: true, token, keyId, prefix, tier } returns ProvisioningSuccess', () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'ok': true,
         'token': _productionToken,
         'keyId': '00000000-0000-4000-8000-000000000001',
         'prefix': _productionToken.substring(_tokenNamespace.length, _tokenNamespace.length + 8),
       });
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       const event = ProvisioningEvent(
@@ -180,12 +185,10 @@ void main() {
 
     // The stub's old shape: a key under `apiKey` and no `token` is not a success.
     test('a response with apiKey but no token returns ProvisioningError', () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'ok': true,
         'apiKey': _productionToken,
-        'received': <String, dynamic>{},
       });
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       const event = ProvisioningEvent(
@@ -202,12 +205,10 @@ void main() {
     });
 
     test('empty token returns ProvisioningError', () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'ok': true,
         'token': '',
-        'received': {'action': 'provision_api_key'},
       });
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       const event = ProvisioningEvent(
@@ -224,8 +225,7 @@ void main() {
     });
 
     test('passes the obtk_ token through unchanged', () async {
-      mockDio.mockPostResponse({'ok': true, 'token': _productionToken, 'tier': 'starter'});
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('POST', {'ok': true, 'token': _productionToken, 'tier': 'starter'});
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       const event = ProvisioningEvent(
@@ -246,7 +246,7 @@ void main() {
   group('Health endpoint contract', () {
     /// Links to: observability-toolkit services/api-provisioning-receiver/src/index.ts (GET /health)
     test('{ ok: true } returns true', () async {
-      mockDio.mockGetResponse({'ok': true, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('GET', {'ok': true, 'service': 'api-provisioning-receiver'});
 
       // Act
       final result = await ProvisioningService.checkHealth('https://receiver.example.com');
@@ -256,7 +256,7 @@ void main() {
     });
 
     test('{ ok: false } returns false', () async {
-      mockDio.mockGetResponse({'ok': false, 'service': 'api-provisioning-receiver'});
+      adapter.stubJson('GET', {'ok': false, 'service': 'api-provisioning-receiver'});
 
       // Act
       final result = await ProvisioningService.checkHealth('https://receiver.example.com');
@@ -266,7 +266,7 @@ void main() {
     });
 
     test('missing ok key returns false', () async {
-      mockDio.mockGetResponse({'service': 'api-provisioning-receiver'});
+      adapter.stubJson('GET', {'service': 'api-provisioning-receiver'});
 
       // Act
       final result = await ProvisioningService.checkHealth('https://receiver.example.com');
@@ -276,7 +276,7 @@ void main() {
     });
 
     test('non-200 status returns false', () async {
-      mockDio.mockGetResponse(
+      adapter.stubJson('GET',
         {'ok': true, 'service': 'api-provisioning-receiver'},
         statusCode: 500,
       );
@@ -289,50 +289,43 @@ void main() {
     });
   });
 
-  group('Error response contract', () {
-    /// Links to: workers/lib/http/responses.ts (errorResponse helper)
-    test('all error status codes return { error: string }', () async {
-      const errorStatuses = [400, 401, 403, 500];
-      const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
+  // Every answer the receiver builds (see helpers/provisioning_contract.dart).
+  group('Receiver answers from the golden file', () {
+    const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
+    const event = ProvisioningEvent(
+      action: 'provision_api_key',
+      name: 'test',
+      email: 'test@example.com',
+    );
+    const retriedStatuses = {500, 504};
 
-      for (final status in errorStatuses) {
-        mockDio.postCallCount = 0;
-        mockDio.mockPostResponse({'error': 'test error'}, statusCode: status);
-        mockDio.mockGetResponse({'ok': false});
+    test('the success answer yields its token', () async {
+      adapter.stubJson('POST', receiverSuccess.body, statusCode: receiverSuccess.status);
 
-        const event = ProvisioningEvent(
-          action: 'provision_api_key',
-          name: 'test',
-          email: 'test@example.com',
-        );
-
-        // Act
-        final result = await ProvisioningService.sendEvent(event, jwt: jwt);
-
-        // Assert
-        expect(result, isA<ProvisioningError>(), reason: 'status code $status');
-      }
-    });
-
-    test('{ error: string } on 401 returns ProvisioningError', () async {
-      mockDio.mockPostResponse(
-        {'error': 'invalid signature'},
-        statusCode: 401,
-      );
-      mockDio.mockGetResponse({'ok': true});
-      const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
-
-      const event = ProvisioningEvent(
-        action: 'provision_api_key',
-        name: 'test',
-        email: 'test@example.com',
-      );
-
-      // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt);
 
-      // Assert
-      expect(result, isA<ProvisioningError>());
+      expect((result as ProvisioningSuccess).apiKey, receiverSuccess.body['token']);
     });
+
+    for (final answer in receiverErrors) {
+      test('${answer.name} (${answer.status}) yields its code and reason', () async {
+        adapter.stubJson('POST', answer.body, statusCode: answer.status);
+
+        final result = await ProvisioningService.sendEvent(event, jwt: jwt);
+
+        final error = result as ProvisioningError;
+        expect(error.code, answer.body['code']);
+        expect(error.reason, answer.body['reason']);
+        expect(error.details.retryAfterSeconds,
+            (answer.body['details'] as Map<String, dynamic>?)?['retryAfterSeconds']);
+        // Outcome-unknown keeps the request id for the next click: after a retried 5xx,
+        // or when the receiver says a key may be live.
+        expect(
+          error.outcomeUnknown,
+          retriedStatuses.contains(answer.status) ||
+              answer.body['reason'] == ProvisioningErrorReason.keyCleanupFailed,
+        );
+      });
+    }
   });
 }

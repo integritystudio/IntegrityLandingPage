@@ -42,4 +42,3 @@ Tests: accessibility, cache headers, landing page content, mobile viewport, rout
 - `setDesktopSize(tester)` / `setMobileSize(tester)` for responsive tests
 - `pumpFrames()` for pages with continuous animations (avoids `pumpAndSettle` timeout)
 - `setUpOverflowErrorSuppression()` in `setUp()`, tear down in `tearDown()`
-- `IntegrationMocks.resetAll()` between tests that use mocked services

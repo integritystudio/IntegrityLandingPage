@@ -52,6 +52,7 @@ test-results/
 node_modules/
 package-lock.json
 !e2e/package-lock.json
+!workers/*/package-lock.json
 
 # Claude Code
 .claude/

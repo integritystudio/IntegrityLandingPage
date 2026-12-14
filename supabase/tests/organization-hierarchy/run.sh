@@ -15,6 +15,8 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATION="$HERE/../../migrations/20260731010000_add_organization_hierarchy.sql"
 PORT=55432
 RUN_PREFIX=orghier
+# The member policies this one ORs with predate it in production; the ledger creates them later.
+FOLLOWUPS=("$HERE/../../migrations/20260803010000_phase1_policies_requiring_auth_user_links.sql")
 
 # shellcheck source=../_lib/pg-harness.sh
 source "$HERE/../_lib/pg-harness.sh" "$@"

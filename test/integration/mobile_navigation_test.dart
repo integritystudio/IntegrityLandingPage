@@ -6,7 +6,6 @@ import 'package:integrity_studio_ai/pages/pricing_page.dart';
 import 'package:integrity_studio_ai/pages/docs_index_page.dart';
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
 /// Integration tests for mobile menu navigation.
 ///
@@ -20,7 +19,6 @@ void main() {
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
   });
 
   tearDown(() {

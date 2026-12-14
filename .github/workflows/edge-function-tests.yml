@@ -10,12 +10,16 @@ on:
     paths:
       - 'supabase/functions/**'
       - 'supabase/tests/edge-functions/**'
+      # The fake backend reads its schema from the migrations.
+      - 'supabase/migrations/**'
       - '.github/workflows/edge-function-tests.yml'
   pull_request:
     branches: [main]
     paths:
       - 'supabase/functions/**'
       - 'supabase/tests/edge-functions/**'
+      # The fake backend reads its schema from the migrations.
+      - 'supabase/migrations/**'
       - '.github/workflows/edge-function-tests.yml'
 
 permissions:

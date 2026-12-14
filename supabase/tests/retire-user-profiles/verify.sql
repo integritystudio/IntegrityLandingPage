@@ -109,8 +109,8 @@ set local role service_role;
 select assert_role('service_role');
 insert into public.users (id, auth0_id, email)
   values ('00000000-0000-0000-0000-000000000005', 'auth0|signup', 'signup@test');
-insert into public.api_keys (user_id, organization_id, hash)
-  values ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-00000000000a', 'hash-minted');
+insert into public.api_keys (user_id, organization_id, prefix, hash)
+  values ('00000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-00000000000a', 'minted00', 'hash-minted');
 update public.api_keys set status = 'inactive' where hash = 'hash-minted';
 select assert_eq('S1 the service role still inserts a user and a key and updates it',
   (select u.email || ' ' || k.status from public.api_keys k join public.users u on u.id = k.user_id

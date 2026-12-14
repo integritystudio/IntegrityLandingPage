@@ -9,11 +9,15 @@ on:
     branches: [main]
     paths:
       - 'auth0/**'
+      # The test checks every body the Action sends against the endpoint's schema.
+      - 'workers/lib/types/request-bodies.ts'
       - '.github/workflows/auth0-action-tests.yml'
   pull_request:
     branches: [main]
     paths:
       - 'auth0/**'
+      # The test checks every body the Action sends against the endpoint's schema.
+      - 'workers/lib/types/request-bodies.ts'
       - '.github/workflows/auth0-action-tests.yml'
 
 permissions:
@@ -37,6 +41,11 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '24'
+
+      # Only for zod: the test imports ProvisionUserBodySchema from workers/lib.
+      - name: Install workers/lib dependencies
+        working-directory: workers/lib
+        run: npm install
 
       - name: Run vitest suite
         run: npx --yes "vitest@$(node -p "require('./package.json').devDependencies.vitest")" run --dir auth0
