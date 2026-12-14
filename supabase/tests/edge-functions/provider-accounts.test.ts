@@ -44,8 +44,8 @@ const WORK = sha256Hex('work-account');
 const THIRD = sha256Hex('third-account');
 
 /**
- * USER_ID defaults to SOLO_ORG (one-to-one) and is also an active member of SHARED_ORG
- * (many-to-one). OTHER_USER_ID belongs to SHARED_ORG only.
+ * USER_ID defaults to SOLO_ORG (one-to-one, its owner) and is also an active admin of SHARED_ORG
+ * (many-to-one). OTHER_USER_ID is a member of SHARED_ORG only.
  */
 function baseTables(): Record<string, Row[]> {
   return {
@@ -58,9 +58,9 @@ function baseTables(): Record<string, Row[]> {
       { id: SHARED_ORG, current_plan: 'starter', key_binding_policy: MANY_TO_ONE },
     ],
     organization_memberships: [
-      { user_id: USER_ID, organization_id: SOLO_ORG, status: 'active', created_at: '2026-01-01' },
-      { user_id: USER_ID, organization_id: SHARED_ORG, status: 'active', created_at: '2026-01-02' },
-      { user_id: OTHER_USER_ID, organization_id: SHARED_ORG, status: 'active', created_at: '2026-01-01' },
+      { user_id: USER_ID, organization_id: SOLO_ORG, role: 'owner', status: 'active', created_at: '2026-01-01' },
+      { user_id: USER_ID, organization_id: SHARED_ORG, role: 'admin', status: 'active', created_at: '2026-01-02' },
+      { user_id: OTHER_USER_ID, organization_id: SHARED_ORG, role: 'member', status: 'active', created_at: '2026-01-01' },
     ],
     api_keys: [],
     provider_accounts: [],
@@ -130,7 +130,7 @@ describe('provider-accounts: trust boundary and request shape', () => {
 
   it.each([
     ['invalid JSON', '{not json', 'Invalid JSON body'],
-    ['an unknown action', { action: 'rebind', userId: USER_ID }, 'action must be one of enrol, share, list, unbind, rotate'],
+    ['an unknown action', { action: 'rebind', userId: USER_ID }, 'action must be one of enrol, share, list, unbind, rotate, set_policy, split'],
     ['a missing userId', { action: 'list' }, 'userId is required'],
     ['an uppercase digest', { action: 'enrol', userId: USER_ID, accountRefDigest: PERSONAL.toUpperCase() },
       'accountRefDigest must be 64 lowercase hex characters'],
@@ -498,5 +498,153 @@ describe('provider-accounts: rotate', () => {
     expect(authRecord(enrolled.token)).toBeDefined();
     expect(activeBindings().map((row) => row.api_key_id)).toEqual([enrolled.keyId]);
     expect(backend.rows('api_keys').filter((row) => row.status === 'active')).toHaveLength(1);
+  });
+});
+
+describe('provider-accounts: set_policy', () => {
+  const POLICY_FORBIDDEN = 'key_binding_policy_forbidden';
+  const POLICY_KEY_SHARED = 'key_binding_policy_key_shared';
+  const policyOf = (backend: FakeBackend, org: string) => backend.rows('organizations').find((row) => row.id === org)?.key_binding_policy;
+
+  it('lets an admin return an org to one-to-one once no key is shared, and rewrites the accounts records', async () => {
+    const { post, enrol, backend, accountsRecord } = setup();
+    const { body: enrolled } = await enrol({ organizationId: SHARED_ORG });
+
+    const res = await post({ action: 'set_policy', userId: USER_ID, organizationId: SHARED_ORG, keyBinding: ONE_TO_ONE });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ organizationId: SHARED_ORG, keyBinding: ONE_TO_ONE, keysSynced: 1 });
+    expect(policyOf(backend, SHARED_ORG)).toBe(ONE_TO_ONE);
+    expect(accountsRecord(enrolled.token)).toEqual({ keyBinding: ONE_TO_ONE, accountDigests: [PERSONAL] });
+  });
+
+  it('refuses one-to-one while a key is shared, and changes nothing', async () => {
+    const { post, enrol, backend, accountsRecord } = setup();
+    const { body: enrolled } = await enrol({ organizationId: SHARED_ORG });
+    await post({ action: 'share', userId: USER_ID, accountRefDigest: WORK, shareKeyOf: PERSONAL });
+
+    const res = await post({ action: 'set_policy', userId: USER_ID, organizationId: SHARED_ORG, keyBinding: ONE_TO_ONE });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe(POLICY_KEY_SHARED);
+    expect(policyOf(backend, SHARED_ORG)).toBe(MANY_TO_ONE);
+    expect(accountsRecord(enrolled.token)).toEqual({ keyBinding: MANY_TO_ONE, accountDigests: [PERSONAL, WORK] });
+  });
+
+  it('refuses a member with 403', async () => {
+    const { post, backend } = setup();
+
+    const res = await post({ action: 'set_policy', userId: OTHER_USER_ID, organizationId: SHARED_ORG, keyBinding: ONE_TO_ONE });
+
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe(POLICY_FORBIDDEN);
+    expect(policyOf(backend, SHARED_ORG)).toBe(MANY_TO_ONE);
+  });
+
+  it('answers 400 to a policy that is neither', async () => {
+    const { post } = setup();
+    const res = await post({ action: 'set_policy', userId: USER_ID, organizationId: SOLO_ORG, keyBinding: 'one-to-many' });
+    expect(res.status).toBe(400);
+  });
+
+  it('answers 503 when an accounts record cannot be rewritten, and a repeat finishes the job', async () => {
+    const { post, enrol, backend, accountsRecord } = setup();
+    const { body: enrolled } = await enrol();
+    const KV_PUT_ATTEMPTS = 2;
+    backend.fail('kv', { kind: 'network' }, KV_PUT_ATTEMPTS);
+
+    const first = await post({ action: 'set_policy', userId: USER_ID, organizationId: SOLO_ORG, keyBinding: MANY_TO_ONE });
+    const second = await post({ action: 'set_policy', userId: USER_ID, organizationId: SOLO_ORG, keyBinding: MANY_TO_ONE });
+
+    expect(first.status).toBe(503);
+    expect(second.status).toBe(200);
+    expect(accountsRecord(enrolled.token)).toEqual({ keyBinding: MANY_TO_ONE, accountDigests: [PERSONAL] });
+  });
+});
+
+describe('provider-accounts: split', () => {
+  async function sharedTrio() {
+    const context = setup();
+    const { body: enrolled } = await context.enrol({ organizationId: SHARED_ORG });
+    await context.post({ action: 'share', userId: USER_ID, accountRefDigest: WORK, shareKeyOf: PERSONAL, label: 'Work' });
+    await context.post({ action: 'share', userId: USER_ID, accountRefDigest: THIRD, shareKeyOf: PERSONAL });
+    return { ...context, enrolled };
+  }
+  const keyOf = (rows: Row[], digest: string) => rows.find((row) => row.account_ref_digest === digest)?.api_key_id;
+
+  it('keeps the oldest binding on the key and gives every other one its own', async () => {
+    const { post, enrolled, accountsRecord, authRecord, keyRow, activeBindings } = await sharedTrio();
+
+    const res = await post({ action: 'split', userId: USER_ID, accountRefDigest: WORK });
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body).toMatchObject({ keyId: enrolled.keyId, organizationId: SHARED_ORG, accountRefDigest: PERSONAL });
+    expect(body.keys.map((key: { accountRefDigest: string }) => key.accountRefDigest)).toEqual([WORK, THIRD]);
+    const bindings = activeBindings();
+    expect(keyOf(bindings, PERSONAL)).toBe(enrolled.keyId);
+    for (const key of body.keys) {
+      expect(key.token).toMatch(TOKEN_PATTERN);
+      expect(keyOf(bindings, key.accountRefDigest)).toBe(key.keyId);
+      expect(authRecord(key.token)).toMatchObject({ keyId: key.keyId, organizationId: SHARED_ORG });
+      expect(accountsRecord(key.token)).toEqual({ keyBinding: MANY_TO_ONE, accountDigests: [key.accountRefDigest] });
+    }
+    expect(keyRow(body.keys[0].keyId)?.name).toBe('Work');
+    expect(accountsRecord(enrolled.token)).toEqual({ keyBinding: MANY_TO_ONE, accountDigests: [PERSONAL] });
+    expect(body.warning).toBeUndefined();
+  });
+
+  it('lets the org return to one-to-one afterwards', async () => {
+    const { post } = await sharedTrio();
+    await post({ action: 'split', userId: USER_ID, accountRefDigest: PERSONAL });
+
+    const res = await post({ action: 'set_policy', userId: USER_ID, organizationId: SHARED_ORG, keyBinding: ONE_TO_ONE });
+
+    expect(res.status).toBe(200);
+  });
+
+  it('mints nothing for a key that carries one binding', async () => {
+    const { post, enrol, backend } = setup();
+    const { body: enrolled } = await enrol();
+
+    const res = await post({ action: 'split', userId: USER_ID, accountRefDigest: PERSONAL });
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).keys).toEqual([]);
+    expect(backend.rows('api_keys').map((row) => row.id)).toEqual([enrolled.keyId]);
+  });
+
+  it("answers 404 for another user's digest", async () => {
+    const { post } = await sharedTrio();
+    const res = await post({ action: 'split', userId: OTHER_USER_ID, accountRefDigest: WORK });
+    expect(res.status).toBe(404);
+    expect((await res.json()).code).toBe(ACCOUNT_NOT_FOUND);
+  });
+
+  it('changes nothing, and takes every minted key down, when the move fails halfway', async () => {
+    const { post, enrolled, backend, kvJson, activeBindings } = await sharedTrio();
+    backend.fail('rpc:move_provider_accounts', { kind: 'http', status: 500, body: { message: 'db down' } });
+
+    const res = await post({ action: 'split', userId: USER_ID, accountRefDigest: WORK });
+
+    expect(res.status).toBe(503);
+    expect((await res.json()).keys).toBeUndefined();
+    expect(activeBindings().every((row) => row.api_key_id === enrolled.keyId)).toBe(true);
+    const others = backend.rows('api_keys').filter((row) => row.id !== enrolled.keyId);
+    expect(others).toHaveLength(2);
+    expect(others.every((row) => row.status === 'revoked')).toBe(true);
+    expect(others.map((row) => kvJson(`${API_KEY_KV_PREFIX}${row.hash}`))).toEqual([undefined, undefined]);
+  });
+
+  it('changes nothing when the org quota runs out partway through the mints', async () => {
+    const { post, enrolled, backend, activeBindings } = await sharedTrio();
+    const QUOTA_EXCEEDED = 'quota_exceeded';
+
+    const res = await post({ action: 'split', userId: USER_ID, accountRefDigest: WORK, keyLimit: 2 });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe(QUOTA_EXCEEDED);
+    expect(activeBindings().every((row) => row.api_key_id === enrolled.keyId)).toBe(true);
+    expect(backend.rows('api_keys').filter((row) => row.status === 'active').map((row) => row.id)).toEqual([enrolled.keyId]);
   });
 });
