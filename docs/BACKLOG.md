@@ -735,7 +735,8 @@ The service, contract and sender-health tests run real Dio over `MockHttpAdapter
 **Priority:** P2 | `test/helpers/mock_provisioning_dio.dart:9`
 `validateStatus`, `receiveTimeout`, content type and JSON decoding are skipped, and responses are always a Map (no HTML 5xx body). Deleting `validateStatus` at `provisioning_service.dart:261` would break every 4xx/5xx in production and pass every test. **Fix:** move `provisioning_service_test`, `provisioning_service_contract_test` and `sender_health_page_test` to `test/helpers/mock_http_adapter.dart`; delete the mock and its own tests (`provisioning_service_test.dart` "MockProvisioningDio per-attempt response data").
 
-### TA03: Flutter contract fixtures drift from the receiver
+### ✅ TA03 — done (2026-12-14): Flutter contract fixtures drift from the receiver
+The contract tests load `test/fixtures/provisioning_contract/provision-responses.json`, a copy of observability-toolkit's golden file generated from the receiver's builders, and run all 34 answers through `sendEvent`; `received` is removed. The page and service unit tests still use their own sample tokens (branch `fix/provisioning-audit`).
 **Priority:** P2 | `test/services/provisioning_service_contract_test.dart:39,66,93,112,134,157,227,300,319`, `test/pages/provision_page_test.dart:98,207`
 Fixtures use `sk-test123`/`isk_` tokens and a `received` field the receiver never sends, omit `tier` and the error `code`, and cite the gateway's response helper. `ProvisioningSuccess.received` is never read in `lib/`. **Fix:** golden JSON exported from the receiver (success shape and the `error-messages.ts` responses), checked against its schemas there and loaded by the Dart tests; drop `received`.
 
