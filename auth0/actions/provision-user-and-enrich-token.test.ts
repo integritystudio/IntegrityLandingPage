@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { ProvisionUserBodySchema } from '../../workers/lib/types/request-bodies';
 
 // Loaded exactly as Auth0 runs it: a CommonJS module exporting onExecutePostLogin.
 const require = createRequire(import.meta.url);
@@ -28,11 +29,16 @@ type Responder = () => Response | Promise<Response>;
 const resolved = (appUserId = APP_USER_ID): Responder => () => Response.json({ app_user_id: appUserId });
 const refused = (status: number, code: string): Responder => () => Response.json({ error: { message: 'refused', code } }, { status });
 
+/** Every body sent in the current test, checked against the endpoint's schema after it. */
+let sentBodies: unknown[] = [];
+
 /** Stubs fetch (the network boundary); every call is recorded with its parsed JSON body. */
 function stubFetch(responder: Responder = resolved()) {
   const calls: Call[] = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
-    calls.push({ url, init, body: JSON.parse(String(init.body)) });
+    const body = JSON.parse(String(init.body));
+    sentBodies.push(body);
+    calls.push({ url, init, body });
     return responder();
   }));
   return calls;
@@ -88,11 +94,18 @@ function makeApi() {
 }
 
 beforeEach(() => {
+  sentBodies = [];
   vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
 });
 
+// The endpoint's schema is `.strict()`: a field the Action adds, renames or sends as the wrong
+// type answers 422 and denies every login. Checking every sent body here makes each scenario
+// below a contract test against the real schema (workers/lib/types/request-bodies.ts).
 afterEach(() => {
+  for (const body of sentBodies) {
+    expect(ProvisionUserBodySchema.safeParse(body).error?.issues).toBeUndefined();
+  }
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();
