@@ -765,7 +765,8 @@ The tests run the real client over a filtering `api_keys` stub, cover `revoked_a
 **Priority:** P3 | `workers/lib/api-keys.test.ts:106-321,127,165,206,226,328,343-350`
 A `vi.fn()` Supabase client ignores filters. The revoked tests set `status:'revoked'`, which a later check also rejects, so `revoked_at` set with `status:'active'` is untested. Several cases assert only `ok === false`; the `deadbeef` hash exercises a length mismatch, not a hash mismatch. **Fix:** `createSupabaseFetchStub`, the revoked-only case, status and message assertions, a full-length wrong hash.
 
-### TA09: `fake-backend.ts` accepts what PostgREST rejects
+### ✅ TA09 — done (2026-12-14): `fake-backend.ts` accepts what PostgREST rejects
+The fake reads columns and unique constraints from the migrations and answers unknown columns and duplicate keys as PostgREST does (branch `fix/provisioning-audit`). The RPCs remain TypeScript re-implementations of the SQL.
 **Priority:** P3 | `supabase/tests/edge-functions/fake-backend.ts:224,422`
 Unknown select and insert columns are dropped silently (PostgREST: 400 / PGRST204), `api_keys.hash` is not unique, and the `create_api_key_for_request` RPC is re-implemented in TypeScript. **Fix:** throw on unknown columns, enforce `hash` uniqueness.
 
