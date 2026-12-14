@@ -725,7 +725,8 @@ Read-only audit of the sign-up and key-provisioning tests for mocks that hide pr
 
 **Open:**
 
-### TA01: rotate and set-status answer 401 when they cannot check their caller
+### ✅ TA01 — done (2026-12-14): rotate and set-status answer 401 when they cannot check their caller
+Both now use `refuseUnlessServiceCaller` and answer 503 (branch `fix/provisioning-audit`).
 **Priority:** P2 | `supabase/functions/api-keys-rotate/handler.ts:87`, `api-keys-set-status/handler.ts:55`
 Both keep a private `isServiceCredential` that answers 401 on an Auth admin API failure, which reads as the caller's key being revoked and is not retried. `api-keys-rotate.test.ts` "answers 401 when the credential check cannot reach the Auth admin API" pins it. **Fix:** use `refuseUnlessServiceCaller` from `_shared/edge.ts` (as `afd0500` did for revoke) and expect 503.
 
