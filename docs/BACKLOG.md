@@ -745,7 +745,8 @@ Fixtures use `sk-test123`/`isk_` tokens and a `received` field the receiver neve
 **Priority:** P3 | `lib/services/provisioning_error_messages.dart`
 `key_cleanup_failed` shows "Try again to finish" also for `DEPENDENCY_REFUSED`, where the receiver says an operator must remove the key. `key_cleanup_failed_no_request_id` falls back to the `PROVISION_RETRYABLE` copy, "nothing was left behind". `DEPENDENCY_REFUSED`, `DEPENDENCY_UNAVAILABLE`, `MISSING_FIELDS` and `REPLAY_DETECTED` have no copy. **Fix:** reason- and code-specific copy, and drive `provisioning_error_messages_test.dart` from the shared fixture list in TA03.
 
-### TA05: the live provisioning test never really runs
+### ✅ TA05 — done (2026-12-14): the live provisioning test never really runs
+The user tests skip only without `LIVE_ACCESS_TOKEN` and `LIVE_EMAIL`, the health check targets the dev receiver, and the duplicates are gone (branch `fix/provisioning-audit`). The sendEvent test mints a real dev key per manual run.
 **Priority:** P2 | `test/services/provisioning_service_live_test.dart:35,44,52,64,91`
 The `sendEvent` and `bootstrap` tests carry a hard-coded `skip:`, so `LIVE_ACCESS_TOKEN` cannot enable them. The only network test checks the production receiver though named "staging"; `SENDER_WORKER_URL` is unused; :44 and :52 are identical and make no call. **Fix:** skip only when the token is empty, point health at `-dev`, delete the duplicates.
 
