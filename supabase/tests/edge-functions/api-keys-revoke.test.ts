@@ -105,13 +105,15 @@ describe('api-keys-revoke: trust boundary', () => {
     expect(kvValue(AUTH_KV_KEY)).toBe(AUTH_KV_VALUE);
   });
 
-  it('answers 401 when the credential check cannot reach the Auth admin API', async () => {
+  // 503, not 401: a 401 reads as the caller's own key having been revoked, so it is not retried
+  // and the AUTH KV record stays live (_shared/edge.ts checkServiceCredential).
+  it('answers 503 when the credential check cannot reach the Auth admin API', async () => {
     const { revoke, backend, kvValue } = setup();
     backend.fail('auth', { kind: 'network' });
 
     const res = await revoke();
 
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(503);
     expect(backend.rows('api_keys')[0]).toMatchObject({ status: 'active' });
     expect(kvValue(AUTH_KV_KEY)).toBe(AUTH_KV_VALUE);
   });

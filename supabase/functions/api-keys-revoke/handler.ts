@@ -6,6 +6,7 @@
  * and is active before revoking it and deleting its AUTH KV record.
  */
 import { API_KEY_KV_PREFIX, PROVIDER_ACCOUNTS_KV_PREFIX } from "../_shared/kv.ts";
+import { refuseUnlessServiceCaller } from "../_shared/edge.ts";
 
 export interface HandlerDeps {
   env: (name: string) => string | undefined;
@@ -29,30 +30,6 @@ function jsonResponse(body: unknown, status = 200): Response {
 
 function errorResponse(message: string, status: number): Response {
   return jsonResponse({ error: message }, status);
-}
-
-function bearerToken(req: Request): string | null {
-  const auth = req.headers.get("authorization");
-  if (!auth?.startsWith("Bearer ")) return null;
-  return auth.slice("Bearer ".length).trim() || null;
-}
-
-// Same capability check as api-keys-create and api-keys-rotate: only a
-// service-level key gets a 200 from the Auth admin API.
-async function isServiceCredential(
-  fetchFn: typeof fetch,
-  supabaseUrl: string,
-  presented: string,
-): Promise<boolean> {
-  try {
-    const res = await fetchFn(
-      `${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1`,
-      { headers: { apikey: presented, Authorization: `Bearer ${presented}` } },
-    );
-    return res.status === 200;
-  } catch {
-    return false;
-  }
 }
 
 export function createApiKeysRevokeHandler(
@@ -82,10 +59,8 @@ export function createApiKeysRevokeHandler(
 
     // Trust boundary: verify_jwt = false in config.toml; the function enforces
     // service-key authentication itself.
-    const presented = bearerToken(req);
-    if (!presented || !(await isServiceCredential(deps.fetch, supabaseUrl, presented))) {
-      return errorResponse("Unauthorized", 401);
-    }
+    const refused = await refuseUnlessServiceCaller(deps, req, supabaseUrl);
+    if (refused) return refused;
 
     let keyId: unknown;
     try {
