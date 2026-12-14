@@ -68,9 +68,9 @@ cd workers/sender-worker
 npm install && npx wrangler dev   # Local dev
 npx vitest run                    # Tests
 
-# Manual E2E testing
-npm run test:provisioning         # Interactive test guide
-# Or read: docs/PROVISIONING_MANUAL_TEST.md for detailed steps
+# Smoke test of the sender's request validation (local wrangler dev; no receiver, Auth0 or Supabase)
+npm run test:sender-smoke
+# Provisioning end to end: observability-toolkit services/e2e (provision-key.e2e.ts)
 ```
 
 **Stripe Webhook Worker** (`workers/stripe-webhook/`)
@@ -128,9 +128,8 @@ cd workers/sender-worker && npm run test:e2e    # workerd runtime, outbound mock
 cd workers/sender-worker && npm run test:live   # real Auth0 Management API, --config prd (9 passed/3 skipped)
 cd workers/stripe-webhook && npm run test:live  # real Stripe-signed requests (5/5)
 
-# Manual provisioning E2E test (interactive, do NOT use in CI)
-# Writes a temporary .dev.vars with SIGNING_KEYS + ACTIVE_KEY_ID if none exists
-npm run test:provisioning
+# Sender-worker smoke test (local wrangler dev; writes a temporary .dev.vars if none exists)
+npm run test:sender-smoke
 ```
 
 **[Coverage Report](https://aledlie.github.io/IntegrityLandingPage/)**
