@@ -730,7 +730,8 @@ Both now use `refuseUnlessServiceCaller` and answer 503 (branch `fix/provisionin
 **Priority:** P2 | `supabase/functions/api-keys-rotate/handler.ts:87`, `api-keys-set-status/handler.ts:55`
 Both keep a private `isServiceCredential` that answers 401 on an Auth admin API failure, which reads as the caller's key being revoked and is not retried. `api-keys-rotate.test.ts` "answers 401 when the credential check cannot reach the Auth admin API" pins it. **Fix:** use `refuseUnlessServiceCaller` from `_shared/edge.ts` (as `afd0500` did for revoke) and expect 503.
 
-### TA02: `MockProvisioningDio implements Dio` means real Dio never runs
+### ✅ TA02 — done (2026-12-14): `MockProvisioningDio implements Dio` means real Dio never runs
+The service, contract and sender-health tests run real Dio over `MockHttpAdapter`, and the mock is deleted; removing `validateStatus` now fails 15 tests (branch `fix/provisioning-audit`).
 **Priority:** P2 | `test/helpers/mock_provisioning_dio.dart:9`
 `validateStatus`, `receiveTimeout`, content type and JSON decoding are skipped, and responses are always a Map (no HTML 5xx body). Deleting `validateStatus` at `provisioning_service.dart:261` would break every 4xx/5xx in production and pass every test. **Fix:** move `provisioning_service_test`, `provisioning_service_contract_test` and `sender_health_page_test` to `test/helpers/mock_http_adapter.dart`; delete the mock and its own tests (`provisioning_service_test.dart` "MockProvisioningDio per-attempt response data").
 
