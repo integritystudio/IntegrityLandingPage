@@ -775,7 +775,8 @@ Every body the Action test sends is parsed with `ProvisionUserBodySchema`, and t
 **Priority:** P2 | `auth0/actions/provision-user-and-enrich-token.test.ts:32`, `.github/workflows/auth0-action-tests.yml:8-17`, `workers/lib/types/request-bodies.ts:21`
 The Action test stubs `fetch` and never validates what it sends; `ProvisionUserBodySchema` is `.strict()`, and the Action workflow runs only on `auth0/**`, so a schema change can break every login with no test failing. **Fix:** `ProvisionUserBodySchema.parse` the captured body in the Action test, and add `workers/lib/types/**` to its path filter.
 
-### TA11: api-keys route tests miss the JWT wiring and repeat themselves
+### ✅ TA11 — done (2026-12-14): api-keys route tests miss the JWT wiring and repeat themselves
+Create and revoke refuse wrong-audience, wrong-issuer, expired and foreign-key tokens; the users stub filters by subject; re-revoke, the duplicates and the provision token variants are covered (branch `fix/provisioning-audit`). The edge function is still stubbed, not mounted over `FakeBackend`.
 **Priority:** P3 | `workers/api-gateway/src/routes/api-keys.test.ts:55,120,350,454,471`, `provision.test.ts:115`
 No route test signs a wrong-audience or foreign-key token, though `audience` is optional in `auth0VerifyParams`; revoking an already-revoked key is untested; the edge function is stubbed rather than mounted over `FakeBackend`; `:350` is misnamed, `:471` duplicates the `it.each` at `:483`, `:454` is a tautology, and `:55`'s `auth0_id` contradicts `AUTH0_SUB`. The provision token tests lack a correct-token-plus-suffix and a lowercase `bearer` case.
 
