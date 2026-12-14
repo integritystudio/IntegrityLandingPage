@@ -10,7 +10,6 @@ import 'package:integrity_studio_ai/pages/docs_alerts_page.dart';
 import 'package:integrity_studio_ai/pages/docs_api_page.dart';
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
-import 'helpers/mock_services.dart';
 
 /// Integration tests for documentation navigation.
 ///
@@ -24,7 +23,6 @@ void main() {
 
   setUp(() {
     suppressOverflowErrors();
-    IntegrationMocks.resetAll();
   });
 
   tearDown(() {

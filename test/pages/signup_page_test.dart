@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
 import 'package:integrity_studio_ai/services/auth0_config.dart';
 import 'package:integrity_studio_ai/services/auth0_service.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 import 'package:integrity_studio_ai/widgets/common/form_fields.dart';
 import 'package:integrity_studio_ai/widgets/common/gradient_page_shell.dart';
@@ -108,29 +109,26 @@ void main() {
     });
 
     group('tier display', () {
-      testWidgets('renders with starter tier', (tester) async {
-        setLargeViewport(tester);
-        await tester.pumpWidget(buildSignupPage(tier: 'starter'));
-        await tester.pump();
+      for (final tier in SignupTiers.all) {
+        testWidgets('$tier renders its badge, heading, description, CTA and features',
+            (tester) async {
+          final pricingName = AppContent.pricing.tiers
+              .firstWhere((pricingTier) => pricingTier.name.toLowerCase() == tier)
+              .name;
 
-        expect(find.byType(SignupPage), findsOneWidget);
-      });
+          setLargeViewport(tester);
+          await tester.pumpWidget(buildSignupPage(tier: tier));
+          await tester.pump();
 
-      testWidgets('renders with growth tier', (tester) async {
-        setLargeViewport(tester);
-        await tester.pumpWidget(buildSignupPage(tier: 'growth'));
-        await tester.pump();
-
-        expect(find.byType(SignupPage), findsOneWidget);
-      });
-
-      testWidgets('renders with enterprise tier', (tester) async {
-        setLargeViewport(tester);
-        await tester.pumpWidget(buildSignupPage(tier: 'enterprise'));
-        await tester.pump();
-
-        expect(find.byType(SignupPage), findsOneWidget);
-      });
+          expect(find.text('$pricingName Plan'), findsOneWidget);
+          expect(find.text(ContentLoader.signupHeading(tier)), findsOneWidget);
+          expect(find.text(ContentLoader.signupDescription(tier)), findsOneWidget);
+          expect(find.text(ContentLoader.signupCta(tier)), findsOneWidget);
+          for (final feature in ContentLoader.signupFeatures(tier)) {
+            expect(find.text(feature), findsOneWidget, reason: feature);
+          }
+        });
+      }
     });
 
     group('form interaction', () {
@@ -188,30 +186,6 @@ void main() {
 
     group('responsive design', () {
       testResponsiveLayout<SignupPage>(pumpSignupPage, includeTablet: true);
-    });
-
-    group('form validation', () {
-      testWidgets('submit button exists', (tester) async {
-        setLargeViewport(tester);
-        await tester.pumpWidget(buildSignupPage());
-        await tester.pump();
-
-        expect(find.byType(GradientButton), findsOneWidget);
-      });
-
-      testWidgets('tapping submit without filling form shows validation', (tester) async {
-        setLargeViewport(tester);
-        await tester.pumpWidget(buildSignupPage());
-        await tester.pump();
-
-        // Tap submit button
-        final submitButton = find.byType(GradientButton);
-        await tester.tap(submitButton);
-        await tester.pump();
-
-        // Form should still be visible (validation prevents submission)
-        expect(find.byType(SignupPage), findsOneWidget);
-      });
     });
 
     group('widget disposal', () {

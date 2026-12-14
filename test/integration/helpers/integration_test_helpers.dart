@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:integrity_studio_ai/routing/app_router.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
 
 // Re-export shared test helpers so integration tests get everything from one import
@@ -143,6 +144,30 @@ Future<void> pumpAppWithRoute(
   );
   await pumpFrames(tester, frames: 5);
 }
+
+/// Pumps the app's own router ([createAppRouter]) at [location], so routes,
+/// query handling and pages are the ones production uses.
+Future<GoRouter> pumpAppRouterAt(
+  WidgetTester tester,
+  String location, {
+  Size screenSize = shared.TestScreenSizes.desktop,
+}) async {
+  shared.setScreenSize(tester, screenSize);
+  final router = createAppRouter(
+    onConsentGiven: () {},
+    onShowCookieSettings: () {},
+  );
+  addTearDown(router.dispose);
+  router.go(location);
+  await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+  await tester.pumpAndSettle();
+  shared.clearOverflowExceptions(tester);
+  return router;
+}
+
+/// The location [router] is currently showing.
+Uri currentLocation(GoRouter router) =>
+    router.routerDelegate.currentConfiguration.uri;
 
 /// Navigate to a route using GoRouter.
 Future<void> navigateTo(WidgetTester tester, String route) async {
