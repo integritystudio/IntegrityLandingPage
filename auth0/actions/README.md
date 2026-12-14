@@ -63,7 +63,7 @@ concurrent first logins resolves the winner's row instead of being denied. Deplo
 `code` only.
 
 **Deployed in production 17 and dev 5 (2026-12-11, review of this Action):** a new row stores an unverified
-address as a placeholder, `unverified+<auth0 user id, escaped>@invalid`, not the address claimed. Before,
+address as a placeholder, `unverified-<first 32 hex of sha256(auth0 user id)>@invalid` (rows from before 2026-12-14 hold `unverified+<escaped id>@invalid`), not the address claimed. Before,
 anyone could sign up with an address they do not own, never verify it, and hold it in
 `users.email`, so its real owner's first login hit `users_email_key` and was denied for good.
 `users.email` is `NOT NULL`, hence a placeholder rather than no value; the step 1 profile write

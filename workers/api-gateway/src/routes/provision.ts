@@ -1,5 +1,5 @@
 import { ok, conflict, unauthorized, serviceUnavailable, getBearerToken } from '../../../lib/http';
-import { secretsEqual } from '../../../lib/crypto';
+import { secretsEqual, sha256Hex } from '../../../lib/crypto';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import { ProvisionUserBodySchema, type ProvisionUserBody } from '../../../lib/types/request-bodies';
 import { codedValidationError, isSupabaseRefusal, parseJsonBody, supabaseFailure } from '../lib/coded-errors';
@@ -45,29 +45,19 @@ function isAuth0Subject(value: unknown): boolean {
  * `users_email_key` deny its real owner's first login); the row gets this placeholder instead,
  * on the reserved `.invalid` domain (RFC 2606), unique per identity. Step 1 replaces it with
  * the real address on the first login after the address is verified.
+ *
+ * The local part is a digest of the Auth0 id, not the id itself: any id, however long or in
+ * whatever script, fits RFC 5321's 64-octet local part, and two ids never share one. Rows written
+ * before this format hold `unverified+<escaped id>@invalid`; the `-` after `unverified` keeps the
+ * two formats from ever producing the same address.
  */
 const UNVERIFIED_EMAIL_DOMAIN = 'invalid';
-const UNVERIFIED_EMAIL_LOCAL_PREFIX = 'unverified+';
-const NON_ALPHANUMERIC = /[^A-Za-z0-9]/gu;
-const BYTE_ESCAPE = '-';
-const HEX_RADIX = 16;
-const HEX_DIGITS_PER_BYTE = 2;
-const utf8 = new TextEncoder();
+const UNVERIFIED_EMAIL_LOCAL_PREFIX = 'unverified-';
+const PLACEHOLDER_DIGEST_HEX_LENGTH = 32;
 
-/** Each UTF-8 byte as `-` and two hex digits: every escape has one width, so the encoding is reversible. */
-function escapeBytes(char: string): string {
-  return [...utf8.encode(char)]
-    .map((byte) => BYTE_ESCAPE + byte.toString(HEX_RADIX).padStart(HEX_DIGITS_PER_BYTE, '0'))
-    .join('');
-}
-
-/**
- * The local part keeps letters and digits and escapes every other character, `-` included, so
- * two Auth0 ids never share a placeholder (`samlp|acme|john.doe` and `samlp|acme|john-doe` did
- * when both mapped to `-`, and the second identity's first login hit `users_email_key`).
- */
-export function unverifiedPlaceholderEmail(auth0Id: string): string {
-  return `${UNVERIFIED_EMAIL_LOCAL_PREFIX}${auth0Id.replace(NON_ALPHANUMERIC, escapeBytes)}@${UNVERIFIED_EMAIL_DOMAIN}`;
+export async function unverifiedPlaceholderEmail(auth0Id: string): Promise<string> {
+  const digest = (await sha256Hex(auth0Id)).slice(0, PLACEHOLDER_DIGEST_HEX_LENGTH);
+  return `${UNVERIFIED_EMAIL_LOCAL_PREFIX}${digest}@${UNVERIFIED_EMAIL_DOMAIN}`;
 }
 
 const SERVER_ERROR_PREFIX = '5';
@@ -165,7 +155,7 @@ async function resolveUser(sb: SupabaseClient, body: ProvisionUserBody, failures
   //    is replaced by a placeholder, so it cannot block the address's real owner. An identity
   //    with no address inserts none, which users.email's NOT NULL rejects.
   if (!users[0]) {
-    const insertEmail = verifiedEmail ? email : hasAddress ? unverifiedPlaceholderEmail(auth0Id) : undefined;
+    const insertEmail = verifiedEmail ? email : hasAddress ? await unverifiedPlaceholderEmail(auth0Id) : undefined;
     const inserted = await sb.insert<Record<string, unknown>>(USERS_TABLE, { auth0_id: auth0Id, email: insertEmail, ...profile });
     if (inserted.ok) {
       users = (inserted.data ?? []) as UserRow[];

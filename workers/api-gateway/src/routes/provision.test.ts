@@ -19,7 +19,11 @@ const APP_USER_ID = '00000000-0000-4000-8000-000000000001';
 const NEW_APP_USER_ID = '00000000-0000-4000-8000-000000000002';
 // A pre-Auth0 subject (a Supabase Auth uuid): the only kind of auth0_id the email re-link may claim (CR65).
 const PLACEHOLDER_SUBJECT = '00000000-0000-4000-8000-0000000000aa';
-const PLACEHOLDER_EMAIL = 'unverified+auth0-7cuser-2d1@invalid';
+// `printf '%s' 'auth0|user-1' | shasum -a 256`, first 32 hex digits.
+const PLACEHOLDER_EMAIL = 'unverified-4db8f78c80fbc983b62d57e2d441968c@invalid';
+const LEGACY_PLACEHOLDER_PREFIX = 'unverified+';
+const RFC_5321_LOCAL_PART_MAX_OCTETS = 64;
+const LONG_ID_LENGTH = 1000;
 const LOGINS_COUNT = 7;
 const LAST_LOGIN = '2026-09-30T05:02:20.000Z';
 const USERS = 'users';
@@ -422,12 +426,27 @@ describe('handleProvision — step 2: email re-link (CR51, CR65)', () => {
     ['samlp|acme|john.doe', 'samlp|acme|john-doe'],
     ['auth0|a-b', 'auth0|a|b'],
     ['oidc|ü', 'oidc|-c3-bc'],
-  ])('gives %s and %s different placeholders', (first, second) => {
-    expect(unverifiedPlaceholderEmail(first)).not.toBe(unverifiedPlaceholderEmail(second));
+    ['oidc|\u{1F600}', 'oidc|\u{1F601}'],
+    ['auth0|2fab', 'auth0/ab'],
+  ])('gives %s and %s different placeholders', async (first, second) => {
+    expect(await unverifiedPlaceholderEmail(first)).not.toBe(await unverifiedPlaceholderEmail(second));
   });
 
-  it('keeps a placeholder on the reserved domain with an alphanumeric-and-hyphen local part', () => {
-    expect(unverifiedPlaceholderEmail('samlp|acme|john.doe')).toMatch(/^unverified\+[A-Za-z0-9-]+@invalid$/);
+  it('derives the placeholder from a SHA-256 digest of the Auth0 id', async () => {
+    expect(await unverifiedPlaceholderEmail('samlp|acme|john.doe')).toBe('unverified-07febd4b5088077153d8b82cb364fd25@invalid');
+  });
+
+  it.each([
+    ['a long id', `samlp|acme|${'x'.repeat(LONG_ID_LENGTH)}`],
+    ['an astral id', `oidc|${'\u{1F600}'.repeat(LONG_ID_LENGTH)}`],
+    ['an empty id', ''],
+  ])('keeps the local part within RFC 5321 for %s, outside the legacy format', async (_label, auth0Id) => {
+    const placeholder = await unverifiedPlaceholderEmail(auth0Id);
+    const [localPart] = placeholder.split('@');
+
+    expect(placeholder).toMatch(/^unverified-[0-9a-f]{32}@invalid$/);
+    expect(new TextEncoder().encode(localPart).length).toBeLessThanOrEqual(RFC_5321_LOCAL_PART_MAX_OCTETS);
+    expect(placeholder.startsWith(LEGACY_PLACEHOLDER_PREFIX)).toBe(false);
   });
 
   it.each(['google-oauth2', 'github', 'samlp', 'windowslive', 'oidc'])(
