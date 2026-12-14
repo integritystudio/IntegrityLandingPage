@@ -26,6 +26,7 @@ const HEX_RADIX = 16;
 export const ROTATE_KEY_NOT_FOUND = "Key not found or already revoked";
 const OLD_KEY_NOT_REVOKED = "New key issued, but the previous key could not be revoked and still works; revoke previousKeyId";
 const BINDINGS_NOT_MOVED = "Failed to move the key's provider-account bindings to the new key. Old key is unchanged.";
+const BINDINGS_MOVE_UNKNOWN = "Whether the key's bindings moved is unknown; the old key still works. Rotate again to replace whichever key they are on.";
 const OLD_KEY_STILL_AUTHENTICATES = "New key issued and the previous key revoked, but its auth-cache record remains, so it still works; revoke previousKeyId again";
 
 function toHex(bytes: Uint8Array): string {
@@ -107,13 +108,20 @@ export async function rotateApiKey(deps: HandlerDeps, supabase: SupabaseClient, 
   }).catch(() => null);
   // Roll back the new row, and any KV record already written for it; the old key is still
   // active. An active row with no KV record would hold a quota slot for a key nobody holds,
-  // so a row that cannot be deleted is revoked instead.
+  // so a row that cannot be deleted is revoked instead. A KV record that cannot be deleted
+  // still authenticates, so its row is revoked, never deleted: the key id stays findable.
   const rollBackNewKey = async (kvKeys: string[]) => {
+    let kvLeft = false;
     for (const key of kvKeys) {
-      const failure = await deleteKvRecord(deps.fetch, kv, key);
-      if (failure) console.error(`Failed to delete ${key} of unissued key ${newKey.id}, delete by hand: ${failure}`);
+      const failure = await withKvRetries(KV_DELETE_ATTEMPTS, () => deleteKvRecord(deps.fetch, kv, key));
+      if (failure) {
+        kvLeft = true;
+        console.error(`Failed to delete ${key} of unissued key ${newKey.id}, delete by hand: ${failure}`);
+      }
     }
-    const { error: rollbackError } = await supabase.from("api_keys").delete().eq("id", newKey.id);
+    const { error: rollbackError } = kvLeft
+      ? { error: { message: "a KV record of the key remains" } }
+      : await supabase.from("api_keys").delete().eq("id", newKey.id);
     if (rollbackError) {
       console.error(`Failed to roll back new key ${newKey.id}: ${rollbackError.message}`);
       const { error: revokeNewError } = await supabase
@@ -126,7 +134,8 @@ export async function rotateApiKey(deps: HandlerDeps, supabase: SupabaseClient, 
 
   if (!kvRes?.ok) {
     console.error(`KV sync failed for new key: ${kvRes ? await kvRes.text() : "network error"}`);
-    await rollBackNewKey([]);
+    // A PUT whose answer was lost may have landed, so its record is deleted too.
+    await rollBackNewKey([newKvKey]);
     return errorResponse("Failed to sync new key to auth cache. Old key is unchanged.", 500);
   }
 
@@ -158,13 +167,27 @@ export async function rotateApiKey(deps: HandlerDeps, supabase: SupabaseClient, 
       .eq("api_key_id", oldKey.id)
       .is("revoked_at", null)
       .select("account_ref_digest");
+    let moved: string[];
     if (moveError) {
       console.error(`Moving the bindings of ${oldKey.id} failed: ${moveError.message}`);
-      await rollBackNewKey([newKvKey, newAccountsKvKey]);
-      return errorResponse(BINDINGS_NOT_MOVED, 500);
+      // An update whose answer was lost may have committed; revoking the new key then would
+      // revoke the bindings with it. Roll back only once none is seen on the new key.
+      let onNewKey: string[];
+      try {
+        onNewKey = await activeDigestsOfKey(supabase, newKey.id);
+      } catch (err) {
+        console.error(`Whether the bindings of ${oldKey.id} moved to ${newKey.id} is unknown: ${err instanceof Error ? err.message : String(err)}`);
+        return errorResponse(BINDINGS_MOVE_UNKNOWN, 503);
+      }
+      if (onNewKey.length === 0) {
+        await rollBackNewKey([newKvKey, newAccountsKvKey]);
+        return errorResponse(BINDINGS_NOT_MOVED, 500);
+      }
+      moved = onNewKey;
+    } else {
+      moved = (movedRows ?? []).map((row: { account_ref_digest: string }) => row.account_ref_digest);
     }
     // A share or unbind between the read and the move changed the set: record what moved.
-    const moved = (movedRows ?? []).map((row: { account_ref_digest: string }) => row.account_ref_digest);
     movedDigests = moved;
     if (moved.length !== boundDigests.length || moved.some((digest: string) => !boundDigests.includes(digest))) {
       const resyncFailure = await syncAccountsRecord(deps.fetch, kv, hash, keyBinding, moved);

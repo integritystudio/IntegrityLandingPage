@@ -187,8 +187,28 @@ export class FakeBackend {
     this.kv.set(`${accountId}/${namespaceId}/${key}`, { value, contentType: 'text/plain' });
   }
 
+  private lostAnswers: Array<{ match: (method: string, url: URL) => boolean; remaining: number }> = [];
+
+  /**
+   * Let the next `times` requests that `match` take effect, then lose their answer: the caller
+   * sees a network error for a write that landed.
+   */
+  loseAnswer(match: (method: string, url: URL) => boolean, times = 1): void {
+    this.lostAnswers.push({ match, remaining: times });
+  }
+
   /** A `fetch` that routes to this backend. Pass it wherever the code under test takes one. */
   readonly fetch: typeof fetch = async (input, init) => {
+    const method = new Request(input, init).method;
+    const url = new URL(new Request(input, init).url);
+    const response = await this.route(input, init);
+    const lost = this.lostAnswers.find((entry) => entry.remaining > 0 && entry.match(method, url));
+    if (!lost) return response;
+    lost.remaining -= 1;
+    throw NETWORK_ERROR(`${method} ${url.pathname}`);
+  };
+
+  private async route(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     const request = new Request(input, init);
     const url = new URL(request.url);
 
@@ -207,7 +227,7 @@ export class FakeBackend {
       return this.handleKvList(request, url, kvListMatch[1], kvListMatch[2]);
     }
     throw new Error(`fake backend: unexpected request ${request.method} ${request.url}`);
-  };
+  }
 
   /** GoTrue admin API: 200 only when the caller presents a service-level key. */
   private handleAuthAdmin(request: Request): Response {

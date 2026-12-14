@@ -65,6 +65,7 @@ const CONFLICT_CODES = [ACCOUNT_ALREADY_BOUND, KEY_ALREADY_BOUND, KEY_NOT_ACTIVE
 export const POLICY_FORBIDDEN = "key_binding_policy_forbidden";
 export const POLICY_KEY_SHARED = "key_binding_policy_key_shared";
 const KEY_BINDINGS: readonly string[] = [KEY_BINDING_ONE_TO_ONE, KEY_BINDING_MANY_TO_ONE];
+const SPLIT_MOVE_UNKNOWN = "Whether the bindings moved is unknown; check with list, and rotate any account whose key you do not hold";
 const SPLIT_ACCOUNTS_STALE = "Bindings moved, but some accounts records could not be rewritten; ingest accepts the moved accounts meanwhile";
 
 const ACCOUNTS_SYNC_FAILED = "Provider accounts could not be synced to the auth cache; retry";
@@ -474,8 +475,19 @@ async function split(deps: HandlerDeps, supabase: SupabaseClient, userId: string
   });
   if (moveError) {
     console.error(`${LOG_PREFIX}: moving the bindings of ${kept.api_key_id} failed: ${moveError.message}`);
-    await abandonAll();
-    return errorResponse("Failed to move the bindings; nothing changed", 503);
+    // A move whose answer was lost may have committed, and revoking a minted key would then
+    // revoke the binding just moved onto it. Abandon only once no minted key carries one.
+    let moved: number;
+    try {
+      moved = (await Promise.all(minted.map(({ key }) => activeDigestsOfKey(supabase, key.keyId)))).flat().length;
+    } catch (err) {
+      console.error(`${LOG_PREFIX}: whether ${minted.map(({ key }) => key.keyId).join(", ")} carry bindings is unknown: ${errorMessage(err)}`);
+      return errorResponse(SPLIT_MOVE_UNKNOWN, 503);
+    }
+    if (moved === 0) {
+      await abandonAll();
+      return errorResponse("Failed to move the bindings; nothing changed", 503);
+    }
   }
 
   // The key was shared, so the org allowed many-to-one; that is the best guess if the read fails.

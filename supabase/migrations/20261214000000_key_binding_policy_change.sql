@@ -9,12 +9,13 @@
 --   move_provider_accounts  moves each named digest of one user to the key given for it,
 --                           all or none; the binding trigger checks every move.
 --
--- set_key_binding_policy locks the org row FOR UPDATE. Every write of an active binding
--- already holds FOR KEY SHARE on that row through the organization_id foreign key, and the
--- two conflict, so a share racing a switch to one-to-one either commits first (and the
--- switch sees the shared key and refuses) or waits and then reads the new policy in the
--- binding trigger (and is refused itself). The column update alone would not do: it takes
--- FOR NO KEY UPDATE, which does not conflict with FOR KEY SHARE.
+-- set_key_binding_policy locks the org row FOR UPDATE. A new binding already holds FOR KEY
+-- SHARE on that row through the organization_id foreign key, and the two conflict, so a
+-- share racing a switch to one-to-one either commits first (and the switch sees the shared
+-- key and refuses) or waits and then reads the new policy in the binding trigger (and is
+-- refused itself). The column update alone would not do: it takes FOR NO KEY UPDATE, which
+-- does not conflict with FOR KEY SHARE. A move changes no foreign key into organizations,
+-- so move_provider_accounts takes FOR SHARE on each org it touches itself.
 --
 -- Refusal codes, matched on by the provider-accounts Edge Function:
 --   key_binding_policy_invalid     the policy is not one-to-one or many-to-one
@@ -67,6 +68,12 @@ declare
   v_move jsonb;
 begin
   for v_move in select value from jsonb_array_elements(p_moves) loop
+    perform 1 from public.organizations o
+      join public.provider_accounts p on p.organization_id = o.id
+     where p.account_ref_digest = v_move ->> 'accountRefDigest'
+       and p.user_id = p_user_id
+       and p.revoked_at is null
+       for share of o;
     update public.provider_accounts
        set api_key_id = (v_move ->> 'apiKeyId')::uuid
      where account_ref_digest = v_move ->> 'accountRefDigest'

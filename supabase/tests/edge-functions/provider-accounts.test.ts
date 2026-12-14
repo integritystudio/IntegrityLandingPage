@@ -636,6 +636,21 @@ describe('provider-accounts: split', () => {
     expect(others.map((row) => kvJson(`${API_KEY_KV_PREFIX}${row.hash}`))).toEqual([undefined, undefined]);
   });
 
+  it('keeps the moved bindings and their keys when the move landed but its answer was lost', async () => {
+    const { post, backend, enrolled, activeBindings } = await sharedTrio();
+    backend.loseAnswer((method, url) => method === 'POST' && url.pathname.endsWith('/rpc/move_provider_accounts'));
+
+    const res = await post({ action: 'split', userId: USER_ID, accountRefDigest: WORK });
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.keys).toHaveLength(2);
+    expect(activeBindings()).toHaveLength(3);
+    expect(new Set(activeBindings().map((row) => row.api_key_id)).size).toBe(3);
+    expect(backend.rows('api_keys').filter((row) => row.status === 'active').map((row) => row.id)).toContain(enrolled.keyId);
+    expect(backend.rows('api_keys').every((row) => row.status === 'active')).toBe(true);
+  });
+
   it('changes nothing when the org quota runs out partway through the mints', async () => {
     const { post, enrolled, backend, activeBindings } = await sharedTrio();
     const QUOTA_EXCEEDED = 'quota_exceeded';
