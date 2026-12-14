@@ -750,7 +750,8 @@ The user tests skip only without `LIVE_ACCESS_TOKEN` and `LIVE_EMAIL`, the healt
 **Priority:** P2 | `test/services/provisioning_service_live_test.dart:35,44,52,64,91`
 The `sendEvent` and `bootstrap` tests carry a hard-coded `skip:`, so `LIVE_ACCESS_TOKEN` cannot enable them. The only network test checks the production receiver though named "staging"; `SENDER_WORKER_URL` is unused; :44 and :52 are identical and make no call. **Fix:** skip only when the token is empty, point health at `-dev`, delete the duplicates.
 
-### TA06: Flutter tests that test themselves
+### ✅ TA06 — done (2026-12-14): Flutter tests that test themselves
+The pricing and signup tests pump the real `PricingPage`, `createAppRouter` and per-tier `SignupPage` content; `IntegrationMocks` is gone (branch `fix/provisioning-audit`). Left: `pumpAppWithRoute`'s fake `/signup`, and existence-only `/signup` tests in `app_router_test.dart`.
 **Priority:** P3 | `test/integration/pricing_signup_flow_test.dart:46-77,142-187,189-209,228-249,269-288`, `signup_flow_test.dart:19,155-178,228-281`, `signup_page_test.dart:58-133,194-214`, `provisioning_service_contract_test.dart:111-151`, `test/integration/helpers/mock_services.dart:82`
 A hand-built button instead of `PricingPage`; `/signup` routes re-implemented without `SignupTiers.normalize`; "accepts valid input" tests that never submit; header and Content-Type tests that only assert the body is a Map (`lastPostOptions` holds the headers); render tests that assert only that the page exists; `IntegrationMocks` never injected, so `resetAll()` does nothing. **Fix:** pump the real `PricingPage` and `app_router`, add a `?tier=bogus` case, assert headers, delete `IntegrationMocks`.
 
