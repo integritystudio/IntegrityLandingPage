@@ -228,10 +228,20 @@ class ProvisioningService {
         '${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
-  /// The receiver could not remove a key it may have minted (a 503 when the cleanup's
-  /// dependency was down). Only a retry with the same request id revokes it.
-  static bool _saysKeyMayBeLive(Map<String, dynamic> body) =>
-      body['reason'] == ProvisioningErrorReason.keyCleanupFailed;
+  /// Whether a settled-looking answer may hide a key that was minted. Only a retry
+  /// with the same request id revokes one.
+  ///
+  /// - The receiver says it could not remove a key it may have minted
+  ///   (`key_cleanup_failed`).
+  /// - A 503 that is not our JSON comes from something in front of the Workers, and
+  ///   may stand in for an answer that never arrived.
+  static bool _keyMayBeLive(Response<dynamic> response) {
+    final body = response.data;
+    if (body is! Map<String, dynamic>) {
+      return response.statusCode == HttpStatus.serviceUnavailable.code;
+    }
+    return body['reason'] == ProvisioningErrorReason.keyCleanupFailed;
+  }
 
   /// Send a provisioning event to the Sender Worker.
   ///
@@ -313,7 +323,7 @@ class ProvisioningService {
         return await _reported(
             ProvisioningError.fromBody(data,
                 fallback: _errorUnexpected,
-                outcomeUnknown: _saysKeyMayBeLive(data)),
+                outcomeUnknown: _keyMayBeLive(response)),
             response.statusCode);
       } on DioException catch (e) {
         // Not receiveTimeout: see the doc comment (S8).

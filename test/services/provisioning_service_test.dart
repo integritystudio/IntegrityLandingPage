@@ -523,6 +523,36 @@ void main() {
           expect(adapter.requestCount('POST'), 1);
         });
       }
+
+      // A 503 page not from our Workers may stand in for an answer that never arrived,
+      // after a key was minted, so the caller keeps the request id (S8).
+      test('marks an HTML 503 outcome-unknown', () async {
+        adapter.stubText('POST', htmlBody, statusCode: 503);
+        final event = ProvisioningEvent(
+          action: 'provision_api_key',
+          name: 'user-123',
+          email: 'user@example.com',
+        );
+
+        final result =
+            await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+        expect((result as ProvisioningError).outcomeUnknown, isTrue);
+      });
+
+      test('leaves an HTML 502 settled', () async {
+        adapter.stubText('POST', htmlBody, statusCode: 502);
+        final event = ProvisioningEvent(
+          action: 'provision_api_key',
+          name: 'user-123',
+          email: 'user@example.com',
+        );
+
+        final result =
+            await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+        expect((result as ProvisioningError).outcomeUnknown, isFalse);
+      });
     });
   });
 
