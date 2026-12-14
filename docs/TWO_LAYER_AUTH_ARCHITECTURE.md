@@ -20,8 +20,9 @@ User ── "Continue to Sign In" / sign-up form ──▶ https://<tenant>/auth
   │
 Auth0 Universal Login (password, sign-up, reset)
   │   post-login Action `provision-user-and-enrich-token`:
-  │     finds or inserts the public.users row by auth0_id,
-  │     adds namespaced roles / permissions / app_user_id claims
+  │     calls api-gateway POST /v1/internal/provision, which finds or
+  │     inserts the public.users row by auth0_id; stores app_user_id in
+  │     app_metadata and adds the namespaced app_user_id claim
   ↓ 302 ──▶ <origin>/callback?code=…&state=…
 Flutter App ── POST https://<tenant>/oauth/token (authorization_code + code_verifier)
   │     access token → sessionStorage      refresh token → localStorage (rotating)
@@ -37,21 +38,23 @@ POST /bootstrap → { user: { id, email }, organizations: [{ id, slug, name, bil
 
 Code: `lib/services/auth0_service.dart` (`login`, `handleCallback`, `currentSession`, `logout`), `auth0/actions/provision-user-and-enrich-token.cjs`, `workers/api-gateway/src/routes/bootstrap.ts`.
 
-The Action's two guards:
-- **Fail closed (CR69).** If no app user id resolves (Supabase answers with an error or an unexpected shape), the Action denies the login rather than issuing a token without app claims. A network failure is not caught, so the Action throws, which also fails the login. Either way a Supabase outage blocks sign-in. A failed profile write alone does not: the Action falls back to a plain read.
-- **Narrow email re-link (CR51, CR65).** When no row matches `auth0_id`, the Action falls back to matching by email only if the email is verified *and* the connection strategy is `auth0` (the database connection). Social and enterprise logins are never re-linked by email, because their `email_verified` is the IdP's assertion; the Action inserts a fresh row instead, and if a row already holds that email, `users_email_key` rejects the insert and the login is denied by the fail-closed guard above. The re-link is one-way: it claims only a row whose `auth0_id` is not yet an Auth0 subject (`<provider>|<id>`), with a compare-and-set PATCH on the value it read, so a second database identity sharing a verified email is refused the same way rather than flipping the row from the first.
+The Action holds no Supabase credential: it calls api-gateway's `POST /v1/internal/provision` with the `PROVISION_ACTION_TOKEN` bearer, and the gateway does the `users` writes with its own service-role key. A refresh-token exchange whose user already has `app_user_id` in `app_metadata` makes no call; every other run does, so the profile and the verified address stay in sync.
+
+The guards:
+- **Fail closed on a first login (CR69).** If no app user id resolves (the gateway answers non-2xx, the call fails or times out, or the reply has no `app_user_id`) and `app_metadata` holds none, the Action denies the login rather than issuing a token without `app_user_id`. A returning user whose `app_metadata` holds one signs in on it, so a Supabase or gateway outage blocks only first logins. A failed profile write alone resolves nothing worse: the gateway falls back to a plain read.
+- **Narrow email re-link (CR51, CR65).** When no row matches `auth0_id`, the gateway falls back to matching by email only if the email is verified *and* the connection strategy is `auth0` (the database connection). Social and enterprise logins are never re-linked by email, because their `email_verified` is the IdP's assertion; the gateway inserts a fresh row instead, and if a row already holds that email, `users_email_key` rejects the insert and the login is denied by the fail-closed guard above. The re-link is one-way: it claims only a row whose `auth0_id` is not yet an Auth0 subject (`<provider>|<id>`), with a compare-and-set PATCH on the value it read, so a second database identity sharing a verified email is refused the same way rather than flipping the row from the first.
 
 
 ### Tokens
 
 **Access token** — the only credential the app sends to a Worker. Audience `https://api.integritystudio.dev`, RS256, issuer `https://<AUTH0_DOMAIN>/` — or `https://auth.integritystudio.ai/` for a token obtained through the custom domain, which every verifier also accepts since CR70 (same key set). It carries `sub` and nothing else the platform reads: no `email` (a custom-audience access token has none even with `email` in scope, so `/bootstrap` and `/v1/me` read it from the `users` row), no org ids, no plan. Auth0 knows nothing about Supabase orgs, and all mutable state — plan, billing status, usage — is resolved server-side per request.
 
-**ID token** — carries `email`, the Action's namespaced claims, and — only for clients listed in the Action's `SUPABASE_TPA_CLIENT_IDS` secret — the bare `role = authenticated` claim that Supabase Third-Party Auth requires. The observability dashboard SPA uses it to read Supabase directly through PostgREST; nothing else consumes it, and Auth0 strips non-namespaced claims from access tokens so the Workers never see `role`.
+**ID token** — carries `email` and — only for clients listed in the Action's `SUPABASE_TPA_CLIENT_IDS` secret — the bare `role = authenticated` claim that Supabase Third-Party Auth requires. The observability dashboard SPA uses it to read Supabase directly through PostgREST; nothing else consumes it, and Auth0 strips non-namespaced claims from access tokens so the Workers never see `role`.
 
 ### Supabase identity and RLS
 
 - `public.users.auth0_id` holds the Auth0 subject and is the lookup key everywhere: api-gateway, the provisioning receiver, the api-keys edge functions, the dashboard worker, and the database's own `current_app_user_id()` resolver.
-- Writes to `users`, `organizations`, `organization_memberships` and `api_keys` come only from service-role callers (the Action, sender, api-gateway, the receiver, the edge functions). No write policy in `public` is usable by a non-service caller.
+- Writes to `users`, `organizations`, `organization_memberships` and `api_keys` come only from service-role callers (sender, api-gateway — including `users` provisioning for the post-login Action — the receiver, the edge functions). No write policy in `public` is usable by a non-service caller.
 - Reads for a Supabase Third-Party Auth session go through `current_app_user_id()` and `current_user_org_ids()`: an `auth0|…` subject resolves via `users.auth0_id`, a uuid-shaped subject via `auth_user_links`. Neither casts the subject to uuid, so no policy calls `auth.uid()`.
 
 ```sql
