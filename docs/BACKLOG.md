@@ -716,3 +716,71 @@ Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys
 **Priority:** P3
 `api-keys-revoke` and `api-keys-list` have no handler tests; no test runs the sender's real output through the receiver's real signature check; the sender's `RequestData` Sentry filter is tested only against a mocked SDK; `api-keys-rotate` copies the old key's tier rather than resolving the org's plan.
 
+
+## Provisioning test audit 2026-12-14 (TA01–TA15)
+
+Read-only audit of the sign-up and key-provisioning tests for mocks that hide production behaviour and for weak tests, 2026-12-14. The receiver's findings are in observability-toolkit `docs/BACKLOG.md` `PROVISIONING-TEST-AUDIT-2026-12-14`.
+
+**Fixed the same day on branch `fix/provisioning-audit`:** a 503 `key_cleanup_failed` now keeps the request id (`461160a`); every Worker suite runs in CI (`20ac486`); the unverified-email placeholder is injective (`7995ab2`); `api-keys-revoke` has trust-boundary, 404 and config tests (`61db694`) and answers 503, not 401, when it cannot check its caller (`afd0500`).
+
+**Open:**
+
+### TA01: rotate and set-status answer 401 when they cannot check their caller
+**Priority:** P2 | `supabase/functions/api-keys-rotate/handler.ts:87`, `api-keys-set-status/handler.ts:55`
+Both keep a private `isServiceCredential` that answers 401 on an Auth admin API failure, which reads as the caller's key being revoked and is not retried. `api-keys-rotate.test.ts` "answers 401 when the credential check cannot reach the Auth admin API" pins it. **Fix:** use `refuseUnlessServiceCaller` from `_shared/edge.ts` (as `afd0500` did for revoke) and expect 503.
+
+### TA02: `MockProvisioningDio implements Dio` means real Dio never runs
+**Priority:** P2 | `test/helpers/mock_provisioning_dio.dart:9`
+`validateStatus`, `receiveTimeout`, content type and JSON decoding are skipped, and responses are always a Map (no HTML 5xx body). Deleting `validateStatus` at `provisioning_service.dart:261` would break every 4xx/5xx in production and pass every test. **Fix:** move `provisioning_service_test`, `provisioning_service_contract_test` and `sender_health_page_test` to `test/helpers/mock_http_adapter.dart`; delete the mock and its own tests (`provisioning_service_test.dart` "MockProvisioningDio per-attempt response data").
+
+### TA03: Flutter contract fixtures drift from the receiver
+**Priority:** P2 | `test/services/provisioning_service_contract_test.dart:39,66,93,112,134,157,227,300,319`, `test/pages/provision_page_test.dart:98,207`
+Fixtures use `sk-test123`/`isk_` tokens and a `received` field the receiver never sends, omit `tier` and the error `code`, and cite the gateway's response helper. `ProvisioningSuccess.received` is never read in `lib/`. **Fix:** golden JSON exported from the receiver (success shape and the `error-messages.ts` responses), checked against its schemas there and loaded by the Dart tests; drop `received`.
+
+### TA04: error copy disagrees with the receiver on a few answers
+**Priority:** P3 | `lib/services/provisioning_error_messages.dart`
+`key_cleanup_failed` shows "Try again to finish" also for `DEPENDENCY_REFUSED`, where the receiver says an operator must remove the key. `key_cleanup_failed_no_request_id` falls back to the `PROVISION_RETRYABLE` copy, "nothing was left behind". `DEPENDENCY_REFUSED`, `DEPENDENCY_UNAVAILABLE`, `MISSING_FIELDS` and `REPLAY_DETECTED` have no copy. **Fix:** reason- and code-specific copy, and drive `provisioning_error_messages_test.dart` from the shared fixture list in TA03.
+
+### TA05: the live provisioning test never really runs
+**Priority:** P2 | `test/services/provisioning_service_live_test.dart:35,44,52,64,91`
+The `sendEvent` and `bootstrap` tests carry a hard-coded `skip:`, so `LIVE_ACCESS_TOKEN` cannot enable them. The only network test checks the production receiver though named "staging"; `SENDER_WORKER_URL` is unused; :44 and :52 are identical and make no call. **Fix:** skip only when the token is empty, point health at `-dev`, delete the duplicates.
+
+### TA06: Flutter tests that test themselves
+**Priority:** P3 | `test/integration/pricing_signup_flow_test.dart:46-77,142-187,189-209,228-249,269-288`, `signup_flow_test.dart:19,155-178,228-281`, `signup_page_test.dart:58-133,194-214`, `provisioning_service_contract_test.dart:111-151`, `test/integration/helpers/mock_services.dart:82`
+A hand-built button instead of `PricingPage`; `/signup` routes re-implemented without `SignupTiers.normalize`; "accepts valid input" tests that never submit; header and Content-Type tests that only assert the body is a Map (`lastPostOptions` holds the headers); render tests that assert only that the page exists; `IntegrationMocks` never injected, so `resetAll()` does nothing. **Fix:** pump the real `PricingPage` and `app_router`, add a `?tier=bogus` case, assert headers, delete `IntegrationMocks`.
+
+### TA07: the provision endpoint's PostgREST script hides constraints and races
+**Priority:** P2 | `workers/api-gateway/src/routes/provision.test.ts:71-79,176,408,456-468`
+The comment says an unrouted request fails the test by name; `lib/supabase.ts:127` catches the throw and the handler answers 503, so a stray request passes the 503 tests. Unique and NOT NULL constraints are scripted, not enforced; the S14 race is a canned 409, never two concurrent `handleProvision` calls; idempotency is tested only against a row that already exists, never insert-then-repeat. **Fix:** a stateful fake with unique keys (like `supabase/tests/edge-functions/fake-backend.ts`), or a tier on `supabase/tests/_lib/pg-harness.sh` with the real `users` DDL.
+
+### TA08: `workers/lib/api-keys.test.ts` mocks our own client and asserts weakly
+**Priority:** P3 | `workers/lib/api-keys.test.ts:106-321,127,165,206,226,328,343-350`
+A `vi.fn()` Supabase client ignores filters. The revoked tests set `status:'revoked'`, which a later check also rejects, so `revoked_at` set with `status:'active'` is untested. Several cases assert only `ok === false`; the `deadbeef` hash exercises a length mismatch, not a hash mismatch. **Fix:** `createSupabaseFetchStub`, the revoked-only case, status and message assertions, a full-length wrong hash.
+
+### TA09: `fake-backend.ts` accepts what PostgREST rejects
+**Priority:** P3 | `supabase/tests/edge-functions/fake-backend.ts:224,422`
+Unknown select and insert columns are dropped silently (PostgREST: 400 / PGRST204), `api_keys.hash` is not unique, and the `create_api_key_for_request` RPC is re-implemented in TypeScript. **Fix:** throw on unknown columns, enforce `hash` uniqueness.
+
+### TA10: nothing checks the Action's request body against the endpoint's schema
+**Priority:** P2 | `auth0/actions/provision-user-and-enrich-token.test.ts:32`, `.github/workflows/auth0-action-tests.yml:8-17`, `workers/lib/types/request-bodies.ts:21`
+The Action test stubs `fetch` and never validates what it sends; `ProvisionUserBodySchema` is `.strict()`, and the Action workflow runs only on `auth0/**`, so a schema change can break every login with no test failing. **Fix:** `ProvisionUserBodySchema.parse` the captured body in the Action test, and add `workers/lib/types/**` to its path filter.
+
+### TA11: api-keys route tests miss the JWT wiring and repeat themselves
+**Priority:** P3 | `workers/api-gateway/src/routes/api-keys.test.ts:55,120,350,454,471`, `provision.test.ts:115`
+No route test signs a wrong-audience or foreign-key token, though `audience` is optional in `auth0VerifyParams`; revoking an already-revoked key is untested; the edge function is stubbed rather than mounted over `FakeBackend`; `:350` is misnamed, `:471` duplicates the `it.each` at `:483`, `:454` is a tautology, and `:55`'s `auth0_id` contradicts `AUTH0_SUB`. The provision token tests lack a correct-token-plus-suffix and a lowercase `bearer` case.
+
+### TA12: `test-provisioning-e2e.sh` is misnamed and unsafe
+**Priority:** P3 | `test-provisioning-e2e.sh`
+It never calls `/v1/internal/provision` or Auth0 (it is a sender-worker smoke test), writes fixed `/tmp/test*.json` paths, and `pkill -f` can kill any `wrangler dev`. **Fix:** rename it, or replace with a `wrangler dev` run of api-gateway against local Supabase.
+
+### TA13: Worker CI installs without lockfiles
+**Priority:** P3 | `.github/workflows/worker-tests.yml`
+`contact-form` has `pnpm-lock.yaml` but the job runs `npm install`; `workers/lib` and `sender-worker` have no lockfile, so CI resolves unpinned versions; api-gateway and stripe-webhook have `package-lock.json` but are installed with `npm install`, not `npm ci`. **Fix:** `npm ci` where a lock exists, pnpm for contact-form, lockfiles for the other two.
+
+### TA14: placeholder encoding edge cases (review)
+**Priority:** P4 | `workers/api-gateway/src/routes/provision.ts` `unverifiedPlaceholderEmail`
+Rows written under the old encoding can collide with new ones for ids containing `-` or non-ASCII; a long subject can exceed RFC 5321's 64-octet local part (no DB check today); the format test's regex also passes on the old encoding, and there is no astral-character case.
+
+### TA15: the SQL key-access suites use hand-copied schema slices
+**Priority:** P3 | `supabase/tests/api-key-*/fixture.sql`
+They run real Postgres and roles but not the migration chain, so they can drift from production. **Fix:** build the fixture from `supabase/migrations`.
