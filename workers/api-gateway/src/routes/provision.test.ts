@@ -61,11 +61,20 @@ function post(body: unknown, authorization: string | null = `Bearer ${ACTION_TOK
   });
 }
 
-const json = (data: unknown, status: number = STATUS.OK): RouteResponder => () =>
+const jsonResponse = (data: unknown, status: number = STATUS.OK): Response =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+const json = (data: unknown, status: number = STATUS.OK): RouteResponder => () => jsonResponse(data, status);
 
 /** The filter column of a users request other than select/limit, e.g. `auth0_id` or `id`. */
 const filterColumn = (r: RecordedRequest) => [...r.url.searchParams.keys()].find((k) => k !== 'select' && k !== 'limit');
+
+/**
+ * Users requests the current test made with no route. Not thrown: the client catches a throw
+ * from fetch as a transport failure, so the handler would answer 503 and a 503 test would pass.
+ * Checked after every test instead.
+ */
+let unroutedUsersRequests: string[] = [];
+const UNROUTED_STATUS = 501;
 
 /**
  * Users routes keyed `"<METHOD> <column>"` (`"PATCH auth0_id"`, `"GET email"`, `"POST"`); a
@@ -75,12 +84,98 @@ function stubUsers(routes: Record<string, RouteResponder>) {
   const responder = (r: RecordedRequest): Response => {
     const key = r.method === 'POST' ? 'POST' : `${r.method} ${filterColumn(r)}`;
     const route = routes[key];
-    if (!route) throw new Error(`unrouted users request: ${key}`);
+    if (!route) {
+      unroutedUsersRequests.push(key);
+      return new Response(`unrouted users request: ${key}`, { status: UNROUTED_STATUS });
+    }
     return typeof route === 'function' ? route(r) : route.clone();
   };
   const stub = createSupabaseFetchStub({ [`GET ${USERS}`]: responder, [`PATCH ${USERS}`]: responder, [`POST ${USERS}`]: responder });
   vi.stubGlobal('fetch', stub.fetch);
   return stub;
+}
+
+type UserRecord = Record<string, unknown>;
+
+/** `users`' unique keys, named as Postgres names their constraints. */
+const USERS_UNIQUE_COLUMNS = ['auth0_id', 'email'] as const;
+const USERS_NOT_NULL_COLUMNS = ['auth0_id', 'email'] as const;
+const PG_UNIQUE_VIOLATION = '23505';
+const PG_NOT_NULL_VIOLATION = '23502';
+const PG_RESERVED_PARAMS = new Set(['select', 'limit']);
+const EQ_PREFIX = 'eq.';
+
+const pgError = (status: number, code: string, message: string) => jsonResponse({ code, message }, status);
+
+/**
+ * A `users` table that answers the handler's PostgREST requests as Postgres would: `eq` filters
+ * (a NULL matches nothing), `select` and `limit`, and the table's unique and NOT NULL constraints
+ * checked on every insert and update. Each request is applied whole before the next, so two
+ * concurrent logins race the way they do against the real table.
+ */
+function stubUsersTable(initial: UserRecord[] = [], options: { holdInsertsUntil?: number } = {}) {
+  const rows: UserRecord[] = initial.map((r) => ({ ...r }));
+  let nextId = 0x100;
+  const newId = () => `00000000-0000-4000-8000-${(nextId++).toString(16).padStart(12, '0')}`;
+  const matching = (url: URL) => rows.filter((row) => [...url.searchParams]
+    .filter(([column]) => !PG_RESERVED_PARAMS.has(column))
+    .every(([column, filter]) => filter.startsWith(EQ_PREFIX) && row[column] != null && String(row[column]) === filter.slice(EQ_PREFIX.length)));
+  const project = (url: URL, row: UserRecord) => {
+    const select = url.searchParams.get('select');
+    return select ? Object.fromEntries(select.split(',').map((c) => [c, row[c]])) : { ...row };
+  };
+  /** The constraint `candidate` breaks against every row but `self`, or undefined. */
+  const violation = (candidate: UserRecord, self?: UserRecord): Response | undefined => {
+    for (const column of USERS_NOT_NULL_COLUMNS) {
+      if (candidate[column] == null) return pgError(STATUS.BAD_REQUEST, PG_NOT_NULL_VIOLATION, `null value in column "${column}" violates not-null constraint`);
+    }
+    for (const column of USERS_UNIQUE_COLUMNS) {
+      if (rows.some((row) => row !== self && row[column] === candidate[column])) {
+        return pgError(STATUS.CONFLICT, PG_UNIQUE_VIOLATION, `duplicate key value violates unique constraint "users_${column}_key"`);
+      }
+    }
+    return undefined;
+  };
+
+  const handle = ({ method, url, body }: RecordedRequest): Response => {
+    if (method === 'GET') {
+      const limit = Number(url.searchParams.get('limit') ?? Infinity);
+      return jsonResponse(matching(url).slice(0, limit).map((row) => project(url, row)));
+    }
+    if (method === 'PATCH') {
+      const targets = matching(url);
+      for (const row of targets) {
+        const broken = violation({ ...row, ...(body as UserRecord) }, row);
+        if (broken) return broken;
+      }
+      targets.forEach((row) => Object.assign(row, body));
+      return jsonResponse(targets.map((row) => ({ ...row })));
+    }
+    const inserted: UserRecord[] = [];
+    for (const record of body as UserRecord[]) {
+      const row = { id: newId(), ...record };
+      const broken = violation(row);
+      if (broken) return broken;
+      rows.push(row);
+      inserted.push({ ...row });
+    }
+    return jsonResponse(inserted, STATUS.CREATED);
+  };
+  const stub = createSupabaseFetchStub({ [`GET ${USERS}`]: handle, [`PATCH ${USERS}`]: handle, [`POST ${USERS}`]: handle });
+  // `holdInsertsUntil: n` holds every insert until n are waiting, so n first logins all read
+  // "no row" before any of them writes one: the interleaving that makes the S14 race.
+  let releaseInserts: () => void = () => undefined;
+  const insertsReleased = new Promise<void>((resolve) => { releaseInserts = resolve; });
+  let heldInserts = 0;
+  vi.stubGlobal('fetch', async (input: URL | RequestInfo, init?: RequestInit) => {
+    if (options.holdInsertsUntil && init?.method === 'POST') {
+      heldInserts += 1;
+      if (heldInserts >= options.holdInsertsUntil) releaseInserts();
+      await insertsReleased;
+    }
+    return stub.fetch(input, init);
+  });
+  return { rows, stub };
 }
 
 const usersCalls = (stub: ReturnType<typeof stubUsers>) => stub.requests.filter((r) => r.table === USERS);
@@ -92,11 +187,13 @@ async function provision(body: unknown = makeBody()) {
 }
 
 beforeEach(() => {
+  unroutedUsersRequests = [];
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
 afterEach(() => {
+  expect(unroutedUsersRequests, 'users requests no route answered').toEqual([]);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -487,5 +584,45 @@ describe('handleProvision — Supabase down or refusing', () => {
 
     expect(res.status).toBe(STATUS.UNAVAILABLE);
     expect(body.error?.code).toBe(GATEWAY_ERROR_CODE.SUPABASE_REFUSED);
+  });
+});
+
+describe('handleProvision — against a users table with its constraints', () => {
+  it('creates the row on the first login and finds and updates it on the next', async () => {
+    const { rows } = stubUsersTable();
+
+    const first = await provision(makeBody({ login_count: 1 }));
+    const second = await provision(makeBody({ login_count: 2 }));
+
+    expect(first.res.status).toBe(STATUS.OK);
+    expect(second.body).toEqual(first.body);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: first.body.app_user_id, auth0_id: AUTH0_ID, email: EMAIL, login_count: 2 });
+  });
+
+  it('gives two concurrent first logins of one identity the same row (S14)', async () => {
+    const { rows, stub } = stubUsersTable([], { holdInsertsUntil: 2 });
+
+    const [a, b] = await Promise.all([provision(), provision()]);
+
+    // Both inserted, so the race happened and one insert hit users_auth0_id_key.
+    expect(stub.findAll('POST', USERS)).toHaveLength(2);
+    expect(a.res.status).toBe(STATUS.OK);
+    expect(b.res.status).toBe(STATUS.OK);
+    expect(b.body).toEqual(a.body);
+    expect(rows).toHaveLength(1);
+  });
+
+  it('keeps unverified identities whose ids differ only in punctuation apart, and the address free', async () => {
+    const { rows } = stubUsersTable();
+    const claimed = { email: 'victim@corp.com', email_verified: false, connection_strategy: 'samlp' };
+
+    const dot = await provision(makeBody({ auth0_id: 'samlp|acme|john.doe', ...claimed }));
+    const dash = await provision(makeBody({ auth0_id: 'samlp|acme|john-doe', ...claimed }));
+    const owner = await provision(makeBody({ auth0_id: AUTH0_ID, email: 'victim@corp.com' }));
+
+    expect([dot.res.status, dash.res.status, owner.res.status]).toEqual([STATUS.OK, STATUS.OK, STATUS.OK]);
+    expect(new Set(rows.map((row) => row.id)).size).toBe(3);
+    expect(rows.find((row) => row.auth0_id === AUTH0_ID)?.email).toBe('victim@corp.com');
   });
 });
