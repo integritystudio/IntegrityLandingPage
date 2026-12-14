@@ -322,6 +322,13 @@ verify_jwt = false
 # Auth-admin capability check as api-keys-create) and answers 401 otherwise.
 verify_jwt = false
 
+[functions.provider-accounts]
+# Server-to-server only: api-provisioning-receiver authenticates the user through Auth0 and
+# calls with its service key, which is not a JWT, so platform verification stays off. The
+# handler requires a service-level key on every request (the same Auth-admin capability
+# check as api-keys-create) and answers 401 otherwise.
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327

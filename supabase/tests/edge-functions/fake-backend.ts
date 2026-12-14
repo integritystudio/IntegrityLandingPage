@@ -209,7 +209,8 @@ export class FakeBackend {
 
   /**
    * PostgREST `POST /rpc/<fn>` for the SQL functions the edge functions call, with the
-   * semantics their migrations define (20261010000000_api_key_requests). A scalar result
+   * semantics their migrations define (20261010000000_api_key_requests,
+   * 20261213000000_provider_accounts). A scalar result
    * is answered as bare JSON; a `raise exception` as PostgREST's 400 with code P0001.
    */
   private async handleRpc(request: Request, fn: string): Promise<Response> {
@@ -256,7 +257,41 @@ export class FakeBackend {
       return json(200, null);
     }
 
+    if (fn === 'bind_provider_account') return this.bindProviderAccount(args);
+
     throw new Error(`fake backend: unsupported RPC ${fn}`);
+  }
+
+  /**
+   * bind_provider_account with the checks its trigger makes (20261213000000), raised as
+   * PostgREST answers a `raise exception`.
+   */
+  private bindProviderAccount(args: Row): Response {
+    const raise = (message: string) => json(400, { code: 'P0001', details: null, hint: null, message });
+    const key = this.rows('api_keys').find((row) => row.id === args.p_api_key_id);
+    if (!key || key.status !== 'active' || key.revoked_at) return raise('provider_account_key_not_active');
+    if (key.user_id !== args.p_user_id) return raise('provider_account_key_mismatch');
+    const active = this.rows('provider_accounts').filter((row) => !row.revoked_at);
+    if (active.some((row) => row.account_ref_digest === args.p_account_ref_digest)) {
+      return raise('provider_account_already_bound');
+    }
+    const org = this.rows('organizations').find((row) => row.id === key.organization_id);
+    const policy = org?.key_binding_policy ?? 'one-to-one';
+    if (policy === 'one-to-one' && active.some((row) => row.api_key_id === key.id)) {
+      return raise('provider_account_key_already_bound');
+    }
+    const id = `provider_accounts-${this.nextId++}`;
+    this.tables.set('provider_accounts', [...this.rows('provider_accounts'), {
+      id,
+      account_ref_digest: args.p_account_ref_digest,
+      api_key_id: key.id,
+      user_id: args.p_user_id,
+      organization_id: key.organization_id,
+      label: args.p_label ?? null,
+      created_at: new Date().toISOString(),
+      revoked_at: null,
+    }]);
+    return json(200, id);
   }
 
   /** Apply the `eq` filters, `order` and `limit` a PostgREST GET carries. */
@@ -353,10 +388,23 @@ export class FakeBackend {
   }
 }
 
-/** The `eq` filters a PostgREST request carries; `select`, `limit` and `order` are not filters. */
+/**
+ * The `eq`, `is.null` and `in` filters a PostgREST request carries; `select`, `limit` and
+ * `order` are not filters.
+ */
 function matches(row: Row, params: URLSearchParams): boolean {
   for (const [key, value] of params) {
     if (key === 'select' || key === 'limit' || key === 'order') continue;
+    if (value === 'is.null') {
+      if (row[key] !== null && row[key] !== undefined) return false;
+      continue;
+    }
+    const inList = value.match(/^in\.\((.*)\)$/);
+    if (inList) {
+      const members = inList[1].split(',').map((member) => member.replace(/^"(.*)"$/, '$1'));
+      if (!members.includes(String(row[key]))) return false;
+      continue;
+    }
     const eq = value.match(/^eq\.(.*)$/);
     if (!eq) throw new Error(`fake backend: unsupported filter ${key}=${value}`);
     if (String(row[key]) !== eq[1]) return false;

@@ -283,6 +283,30 @@ production's do. `run.sh` adds two two-session checks after `verify.sql`. Port 5
 | C10 | the second of two overlapping retries waits on the click's lock, then abandons the first |
 | C11 | attempt rows older than a day are dropped by the next call |
 
+### `provider-accounts/`
+
+Covers `migrations/20261213000000_provider_accounts.sql`: `organizations.key_binding_policy`,
+the `provider_accounts` table, its binding trigger, the revoke cascade from `api_keys`, and
+`bind_provider_account`. The fixture is `api-key-access/`'s plus a stand-in
+`current_app_user_id()` read from a setting. `run.sh` adds one two-session check after
+`verify.sql`. Port 55447.
+
+| | assertion |
+|---|---|
+| P1 | the policy defaults to `one-to-one` and accepts only the two values |
+| P2 | the RPC binds and the row takes the key's org |
+| P3 | digest must be 64 lowercase hex; label at most 100 characters |
+| P4 | one active row per digest, through the RPC or a direct insert (`provider_account_already_bound`) |
+| P5 | `one-to-one`: a second digest on one key is refused (`provider_account_key_already_bound`) |
+| P6 | `many-to-one`: one key carries several digests |
+| P7 | the key must be the row's user's, in the row's org (`provider_account_key_mismatch`) |
+| P8 | the key must be active (`provider_account_key_not_active`) |
+| P9 | an unbound row counts for nothing; reactivating it is checked like an insert |
+| P10 | revoking a key revokes its rows, so the digest can enrol again; an inactive key keeps them |
+| P11 | moving rows to another key (rotation) is checked like an insert |
+| P12 | RLS: a signed-in user reads only their own rows and writes nothing; anon reads nothing; no client executes the functions |
+| P13 | a concurrent second bind to a `one-to-one` key waits on the key row, then raises |
+
 ### `edge-functions/`
 
 Behavioural tests for the Edge Functions, not the migrations — a Node/vitest package, not
@@ -297,7 +321,8 @@ stored, never on which calls were made.
 cd supabase/tests/edge-functions && npm install && npm test
 ```
 
-Covers `api-keys-create` today. Mutation-checked: 12 of 12 seeded defects in `handler.ts`
+Covers `api-keys-create`, `api-keys-revoke`, `api-keys-rotate`, `api-keys-set-status` and
+`provider-accounts`; the minting they share lives in `supabase/functions/_shared/`. Mutation-checked: 12 of 12 seeded defects in `handler.ts`
 are caught. To type-check a function under Deno from inside this repo (CI does this for
 every `supabase/functions/*/index.ts` in `.github/workflows/edge-function-tests.yml`, as a
 failing step):

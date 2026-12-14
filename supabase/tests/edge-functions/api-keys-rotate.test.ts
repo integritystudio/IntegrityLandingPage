@@ -328,3 +328,74 @@ describe('api-keys-rotate: a failure leaves the old key working', () => {
     expect(keyRow(OLD_KEY_ID)?.status).toBe('active');
   });
 });
+
+describe('api-keys-rotate: provider-account bindings', () => {
+  const PERSONAL = 'a'.repeat(64);
+  const WORK = 'b'.repeat(64);
+  const OLD_ACCOUNTS_KV_KEY = `apikey-accounts:${OLD_HASH}`;
+  const ACCOUNTS_VALUE = { keyBinding: 'many-to-one', accountDigests: [PERSONAL, WORK] };
+
+  function boundSetup() {
+    const tables = baseTables();
+    tables.organizations = [{ id: KEY_ORG, key_binding_policy: 'many-to-one' }];
+    tables.provider_accounts = [
+      { id: 'pa-1', account_ref_digest: PERSONAL, api_key_id: OLD_KEY_ID, user_id: USER_ID, organization_id: KEY_ORG, created_at: '2026-12-01', revoked_at: null },
+      { id: 'pa-2', account_ref_digest: WORK, api_key_id: OLD_KEY_ID, user_id: USER_ID, organization_id: KEY_ORG, created_at: '2026-12-02', revoked_at: null },
+      { id: 'pa-0', account_ref_digest: 'c'.repeat(64), api_key_id: OLD_KEY_ID, user_id: USER_ID, organization_id: KEY_ORG, created_at: '2026-11-01', revoked_at: '2026-11-02' },
+    ];
+    const context = setup({ tables });
+    context.backend.seedKv(CF_ACCOUNT_ID, KV_NAMESPACE_ID, OLD_ACCOUNTS_KV_KEY, JSON.stringify(ACCOUNTS_VALUE));
+    const keyIdOf = (id: string) => context.backend.rows('provider_accounts').find((row) => row.id === id)?.api_key_id;
+    return { ...context, keyIdOf };
+  }
+
+  it('moves the active bindings to the new key and writes the accounts record under the new hash', async () => {
+    const { post, keyRow, kvValue, keyIdOf } = boundSetup();
+
+    const body = await (await post(VALID_BODY)).json();
+
+    expect(keyIdOf('pa-1')).toBe(body.keyId);
+    expect(keyIdOf('pa-2')).toBe(body.keyId);
+    expect(keyIdOf('pa-0')).toBe(OLD_KEY_ID);
+    expect(JSON.parse(kvValue(`apikey-accounts:${sha256Hex(body.token)}`) ?? 'null')).toEqual(ACCOUNTS_VALUE);
+    expect(kvValue(OLD_ACCOUNTS_KV_KEY)).toBeUndefined();
+    expect(keyRow(OLD_KEY_ID)?.status).toBe('revoked');
+  });
+
+  it('writes no accounts record for a key with no bindings', async () => {
+    const { post, backend } = setup();
+
+    const body = await (await post(VALID_BODY)).json();
+
+    expect([...backend.kv.keys()].map((key) => key.split('/').pop())).toEqual([`apikey:${sha256Hex(body.token)}`]);
+  });
+
+  it('leaves the old key and its bindings in place, and the new key nowhere, when the move fails', async () => {
+    const { post, backend, keyRow, kvValue, keyIdOf } = boundSetup();
+    backend.fail('update:provider_accounts', { kind: 'http', status: 500, body: { message: 'update failed' } });
+
+    const res = await post(VALID_BODY);
+
+    expect(res.status).toBe(500);
+    expect(backend.rows('api_keys')).toHaveLength(1);
+    expect(keyRow(OLD_KEY_ID)?.status).toBe('active');
+    expect(keyIdOf('pa-1')).toBe(OLD_KEY_ID);
+    expect([...backend.kv.keys()].map((key) => key.split('/').pop()).sort()).toEqual([OLD_KV_KEY, OLD_ACCOUNTS_KV_KEY].sort());
+    expect(JSON.parse(kvValue(OLD_ACCOUNTS_KV_KEY) ?? 'null')).toEqual(ACCOUNTS_VALUE);
+  });
+
+  it('rolls back the new key when its accounts record cannot be written', async () => {
+    const { post, backend, keyRow, keyIdOf } = boundSetup();
+    backend.onKvPut = (key) => {
+      if (key.startsWith('apikey:')) backend.fail('kv', { kind: 'network' });
+    };
+
+    const res = await post(VALID_BODY);
+
+    expect(res.status).toBe(500);
+    expect(backend.rows('api_keys')).toHaveLength(1);
+    expect(keyRow(OLD_KEY_ID)?.status).toBe('active');
+    expect(keyIdOf('pa-1')).toBe(OLD_KEY_ID);
+    expect(backend.kv.size).toBe(2);
+  });
+});
