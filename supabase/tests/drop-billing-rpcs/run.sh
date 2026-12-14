@@ -15,6 +15,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATION="$HERE/../../migrations/20261210010000_drop_unused_billing_rpcs.sql"
 PORT=55446
 RUN_PREFIX=dropbillingrpcs
+FROM_MIGRATIONS=1
 
 # shellcheck source=../_lib/pg-harness.sh
 source "$HERE/../_lib/pg-harness.sh" "$@"

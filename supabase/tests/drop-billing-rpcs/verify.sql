@@ -75,7 +75,9 @@ select assert_eq('D2d vault_delete_secret', holders('vault_delete_secret'), 'ser
 select assert_eq('D3a readers', concat_ws(' ; ', executable_by('key_auth_reader'), executable_by('judge_reader')),
   'api_key_access(text) ; judge_org_plan(uuid)');
 select assert_eq('D3b anon executes nothing', executable_by('anon'), null);
-select assert_eq('D3c authenticated', executable_by('authenticated'), 'user_ancestor_org_ids()');
+-- The three resolvers its RLS policies call; 20261007010000 revoked them from anon only.
+select assert_eq('D3c authenticated', executable_by('authenticated'),
+  'current_app_user_id(), current_user_org_ids(text[]), user_ancestor_org_ids()');
 
 -- D4 the tables the two wrote are still there and still the service role's to write
 begin;
@@ -88,7 +90,7 @@ insert into public.entitlements (organization_id, feature_key, enabled)
 select assert_eq('D4 service_role still writes organizations and entitlements directly',
   (select concat_ws('/', o.billing_status, o.quota_version::text, e.feature_key)
      from public.organizations o join public.entitlements e on e.organization_id = o.id
-    where o.id = '00000000-0000-0000-0000-00000000000b'), 'past_due/1/f');
+    where o.id = '00000000-0000-0000-0000-00000000000b'), 'past_due/2/f');
 rollback;
 
 -- D5 a replay ends in the same place: 20261209020000 creates the pair again, this drops it,

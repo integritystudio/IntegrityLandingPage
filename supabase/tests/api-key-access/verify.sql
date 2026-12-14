@@ -160,17 +160,14 @@ rollback;
 
 -- K8 what each reader role can execute in public, as an explicit list. A role with no
 -- grant of its own still executes whatever PUBLIC may (every role is a member of PUBLIC;
--- noinherit does not change that), so a reader reaches more than its one function wherever
--- a function's PUBLIC grant was never revoked. Here that is the tier mapping and the two
--- trigger functions of 20260927000000. On a hosted project, list the same set with
--- executable_by's query: anything on it beyond the reader's own function is reachable
--- with a leaked reader credential.
-select assert_eq('K8a key_auth_reader executes its function and what PUBLIC may',
-  executable_by('key_auth_reader'),
-  'api_key_access(text), organizations_propagate_tier(), plan_to_api_key_tier(text), users_derive_tier()');
-select assert_eq('K8b judge_reader executes its function and what PUBLIC may',
-  executable_by('judge_reader'),
-  'judge_org_plan(uuid), organizations_propagate_tier(), plan_to_api_key_tier(text), users_derive_tier()');
+-- noinherit does not change that). run.sh applies 20261209020000 after this migration, so
+-- this is production's reach: before that revoke, the full schema left ten more functions
+-- (create_audit_log_entry and enqueue_provisioning_job among them) executable by PUBLIC.
+-- On a hosted project, list the same set with executable_by's query.
+select assert_eq('K8a key_auth_reader executes only its function',
+  executable_by('key_auth_reader'), 'api_key_access(text)');
+select assert_eq('K8b judge_reader executes only its function',
+  executable_by('judge_reader'), 'judge_org_plan(uuid)');
 
 begin;
 set local role judge_reader;

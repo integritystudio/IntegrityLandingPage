@@ -8,6 +8,17 @@ Each suite builds a cluster in `mktemp -d`, loads a fixture replicating the
 slice of prd schema under test, applies the migration, runs assertions, and
 tears the cluster down.
 
+A suite whose `run.sh` sets `FROM_MIGRATIONS=1` builds its schema from
+`supabase/migrations` instead of a hand-written slice: `_lib/supabase-platform.sql`
+(the roles, the `auth`, `extensions` and `vault` schemas and the hosted default
+privileges a Supabase project starts with), then every migration that sorts before
+the one under test. Its `fixture.sql` then holds seed rows only, so a schema change
+in any migration reaches the suite instead of drifting past a copied slice. The key
+suites (`api-key-*`, `api-keys-restrict-delete`, `provider-accounts`,
+`revoke-public-execute`, `drop-billing-rpcs`) run this way. Seeds must satisfy
+production's constraints: an org with a billing status needs a Stripe customer, and
+`quota_version` starts at 1.
+
 ## Running
 
 ```bash
