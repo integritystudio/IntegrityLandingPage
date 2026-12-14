@@ -762,7 +762,8 @@ A `vi.fn()` Supabase client ignores filters. The revoked tests set `status:'revo
 **Priority:** P3 | `supabase/tests/edge-functions/fake-backend.ts:224,422`
 Unknown select and insert columns are dropped silently (PostgREST: 400 / PGRST204), `api_keys.hash` is not unique, and the `create_api_key_for_request` RPC is re-implemented in TypeScript. **Fix:** throw on unknown columns, enforce `hash` uniqueness.
 
-### TA10: nothing checks the Action's request body against the endpoint's schema
+### ✅ TA10 — done (2026-12-14): nothing checks the Action's request body against the endpoint's schema
+Every body the Action test sends is parsed with `ProvisionUserBodySchema`, and the workflow runs on schema changes (branch `fix/provisioning-audit`).
 **Priority:** P2 | `auth0/actions/provision-user-and-enrich-token.test.ts:32`, `.github/workflows/auth0-action-tests.yml:8-17`, `workers/lib/types/request-bodies.ts:21`
 The Action test stubs `fetch` and never validates what it sends; `ProvisionUserBodySchema` is `.strict()`, and the Action workflow runs only on `auth0/**`, so a schema change can break every login with no test failing. **Fix:** `ProvisionUserBodySchema.parse` the captured body in the Action test, and add `workers/lib/types/**` to its path filter.
 
