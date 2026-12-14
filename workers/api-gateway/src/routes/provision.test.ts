@@ -213,6 +213,8 @@ describe('handleProvision — authentication', () => {
     ['no Authorization header', null],
     ['a wrong token', 'Bearer not-the-action-token'],
     ['the token without the Bearer scheme', ACTION_TOKEN],
+    ['the token with characters appended', `Bearer ${ACTION_TOKEN}x`],
+    ['the token cut short', `Bearer ${ACTION_TOKEN.slice(0, -1)}`],
   ])('answers 401 and touches nothing for %s', async (_label, authorization) => {
     const stub = stubUsers({});
 
@@ -222,6 +224,15 @@ describe('handleProvision — authentication', () => {
     expect((await res.json() as { error: { code: string } }).error.code).toBe(GATEWAY_ERROR_CODE.PROVISION_TOKEN_INVALID);
     expect(stub.requests).toHaveLength(0);
   });
+});
+
+// The scheme is case-insensitive (RFC 7235); the token is not.
+it('accepts the token under a lowercase bearer scheme', async () => {
+  stubUsersTable();
+
+  const res = await handleProvision(post(makeBody(), `bearer ${ACTION_TOKEN}`), ENV);
+
+  expect(res.status).toBe(STATUS.OK);
 });
 
 describe('handleProvision — body', () => {

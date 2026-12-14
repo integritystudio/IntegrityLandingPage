@@ -52,9 +52,14 @@ const makeMembership = (orgId = ORG_ID, role = 'owner') => ({
 
 const makeUser = () => ({
   id: USER_ID,
-  auth0_id: USER_ID,
+  auth0_id: AUTH0_SUB,
   email: 'user@test.com',
 });
+
+/** The users lookup, answering only a query for the token's own subject. */
+const usersBySubject: RouteResponder = (request) => Response.json(
+  request.url.searchParams.get('auth0_id') === `eq.${AUTH0_SUB}` ? [makeUser()] : [],
+);
 
 const makeInsertedKey = () => ({
   id: 'new-key-id',
@@ -94,7 +99,7 @@ const createRoutes = (
   overrides: Record<string, RouteResponder> = {},
 ): Record<string, RouteResponder> => ({
   'GET organization_memberships': okRows([makeMembership()]),
-  'GET users': okRows([makeUser()]),
+  'GET users': usersBySubject,
   'POST api_keys': preferAwareInsert([makeInsertedKey()]),
   'POST audit_log': createdRows([{ id: 'audit-1' }]),
   ...overrides,
@@ -115,7 +120,7 @@ const revokeRoutes = (
   overrides: Record<string, RouteResponder> = {},
 ): Record<string, RouteResponder> => ({
   'GET organization_memberships': okRows([makeMembership()]),
-  'GET users': okRows([makeUser()]),
+  'GET users': usersBySubject,
   'GET api_keys': okRows([makeExistingKey()]),
   'POST /functions/v1/api-keys-revoke': () => new Response(JSON.stringify({ revoked: true, keyId: KEY_ID, revokedAt: EDGE_REVOKED_AT }), {
     status: 200,
@@ -157,10 +162,15 @@ interface RevokeApiKeyResponse {
 }
 
 let jwt: Auth0JwtFixture;
+/** A second keypair under the same kid: its tokens are well-formed but not signed by the tenant. */
+let foreignJwt: Auth0JwtFixture;
 
 beforeAll(async () => {
   jwt = await createAuth0JwtFixture();
+  foreignJwt = await createAuth0JwtFixture();
 });
+
+const EXPIRED_EXP = 1;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -183,6 +193,20 @@ function apiKeyGates(
     const res = await callHandler(makeUnauthReq());
     expect(res.status).toBe(401);
     // Auth is rejected before any Supabase traffic is issued.
+    expect(stub.requests).toEqual([]);
+  });
+
+  // The handler's own verifyParams wiring: lib/auth.test.ts covers the verifier, but an
+  // option dropped here (audience is optional in auth0VerifyParams) would stay green there.
+  it.each([
+    ['for another audience', () => jwt.sign({ sub: AUTH0_SUB, aud: 'https://another-api.test' })],
+    ['from another issuer', () => jwt.sign({ sub: AUTH0_SUB, iss: 'https://another-tenant.auth0.com/' })],
+    ['that has expired', () => jwt.sign({ sub: AUTH0_SUB, exp: EXPIRED_EXP })],
+    ['signed by a key the tenant does not publish', () => foreignJwt.sign({ sub: AUTH0_SUB })],
+  ])('returns 401 and reads nothing for a token %s', async (_label, mint) => {
+    const stub = stubSupabase(routes({}));
+    const res = await callHandler(makeAuthReq(await mint()));
+    expect(res.status).toBe(401);
     expect(stub.requests).toEqual([]);
   });
 
@@ -347,7 +371,7 @@ describe('POST /v1/orgs/:orgId/api-keys', () => {
     expect(row.hash).not.toContain(parsed.secret);
   });
 
-  it('writes audit log even when audit insert fails, and still returns 201', async () => {
+  it('still returns 201 when the audit insert fails', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     const stub = stubSupabase(createRoutes({ 'POST audit_log': httpError(500, 'db error') }));
 
@@ -451,7 +475,6 @@ describe('POST /v1/orgs/:orgId/api-keys/:keyId/revoke', () => {
 
     // Edge function called with the key id.
     const fnCall = stub.find('POST', '/functions/v1/api-keys-revoke')!;
-    expect(fnCall).toBeDefined();
     expect(fnCall.body).toEqual(expect.objectContaining({ keyId: KEY_ID }));
     // Called with the service role key, not the user JWT.
     expect(fnCall.headers['Authorization']).toBe(`Bearer ${TEST_SERVICE_ROLE_KEY}`);
@@ -468,14 +491,20 @@ describe('POST /v1/orgs/:orgId/api-keys/:keyId/revoke', () => {
     ]);
   });
 
-  it('returns 503 and skips audit log when the edge function fails', async () => {
+  // A revoke retried after one whose KV delete failed: the edge function still runs (it is
+  // idempotent and finishes the delete), and its first revocation time is the one reported.
+  it('calls the edge function again for an already-revoked key and echoes its first revocation', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     const stub = stubSupabase(revokeRoutes({
-      'POST /functions/v1/api-keys-revoke': httpError(500, 'edge function error'),
+      'GET api_keys': okRows([{ ...makeExistingKey(), status: 'revoked', revoked_at: REVOKED_AT }]),
+      'POST /functions/v1/api-keys-revoke': () => Response.json({ revoked: true, keyId: KEY_ID, revokedAt: REVOKED_AT }),
     }));
+
     const res = await handleRevokeApiKey(makeRevokeRequest(token), ORG_ID, KEY_ID, opts);
-    expect(res.status).toBe(503);
-    expect(stub.find('POST', 'audit_log')).toBeUndefined();
+
+    expect(res.status).toBe(200);
+    expect((await res.json() as RevokeApiKeyResponse).revoked_at).toBe(REVOKED_AT);
+    expect(stub.findAll('POST', '/functions/v1/api-keys-revoke')).toHaveLength(1);
   });
 
   // Down (retry) is told from refused us (an operator acts) by status and body shape (§ 2).
