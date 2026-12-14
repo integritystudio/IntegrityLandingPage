@@ -130,6 +130,15 @@ export const GATEWAY_ERROR_CODE = {
   LOG_STREAM_UNCONFIGURED: 'gateway_log_stream_unconfigured',
   /** 401: the log stream's bearer token is missing or wrong. */
   LOG_STREAM_TOKEN_INVALID: 'gateway_log_stream_token_invalid',
+  /** 503: `PROVISION_ACTION_TOKEN` is not bound, so no provisioning call is accepted. An operator binds it. */
+  PROVISION_UNCONFIGURED: 'gateway_provision_unconfigured',
+  /** 401: the post-login Action's bearer token is missing or wrong. */
+  PROVISION_TOKEN_INVALID: 'gateway_provision_token_invalid',
+  /**
+   * 409: Supabase answered every step, but no `users` row could be found, claimed or created
+   * for this identity (its address is held by another Auth0 identity, or it has no address).
+   */
+  PROVISION_USER_UNRESOLVED: 'gateway_provision_user_unresolved',
   /** 404: no route serves this method and path. */
   ROUTE_NOT_FOUND: 'gateway_route_not_found',
   /** 503: `/health` found the database or the quota namespace unhealthy; the body's fields say which. */

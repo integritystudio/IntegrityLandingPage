@@ -52,6 +52,7 @@ Dispatch is hand-rolled on `pathname` + `method` in `workers/api-gateway/src/ind
 | GET | `/v1/admin/orgs`, `/v1/admin/orgs/:id/{billing-status,usage/summary,entitlements,quota/status}` | JWT, `users.id` in `STAFF_USER_IDS` |
 | POST | `/bootstrap` | JWT |
 | POST | `/v1/auth0-logs` | `AUTH0_LOG_STREAM_TOKEN` (the scheduled Auth0 log poller is the primary feed) |
+| POST | `/v1/internal/provision` | `PROVISION_ACTION_TOKEN` — the Auth0 post-login Action only; resolves or creates the identity's `users` row and answers `{ app_user_id }` |
 | OPTIONS | any | CORS preflight |
 
 - API keys are a sub-resource of an org; there is no top-level `/v1/api-keys`.

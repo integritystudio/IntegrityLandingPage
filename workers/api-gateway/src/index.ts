@@ -15,6 +15,7 @@ import { handleHealthCheck } from './routes/health';
 import { handleIngestEvent, handleIngestOtel, OTEL_INGEST_ROUTE } from './routes/ingest';
 import { handleBootstrap } from './routes/bootstrap';
 import { handleAuth0Logs } from './routes/auth0-logs';
+import { handleProvision, PROVISION_ROUTE } from './routes/provision';
 import { pollAuth0Logs } from './lib/auth0-log-poller';
 import { QuotaDurableObject } from './durable-objects/quota';
 import { enforceOrgQuota } from './lib/quota';
@@ -82,6 +83,11 @@ export interface Env {
    * delivery to /v1/auth0-logs (BACKLOG.md CR40). While unbound, that route answers 503.
    */
   AUTH0_LOG_STREAM_TOKEN?: string;
+  /**
+   * Shared secret the Auth0 post-login Action sends as `Authorization: Bearer <token>` to
+   * /v1/internal/provision. While unbound, that route answers 503.
+   */
+  PROVISION_ACTION_TOKEN?: string;
   /**
    * M2M client granted `read:logs` only, used by the scheduled Auth0 log poller
    * (lib/auth0-log-poller.ts). Production only: [env.dev] runs no cron.
@@ -459,6 +465,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       supabaseUrl: env.SUPABASE_URL,
       serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
       streamToken: env.AUTH0_LOG_STREAM_TOKEN,
+    }));
+  }
+
+  if (pathname === PROVISION_ROUTE && request.method === 'POST') {
+    return withSecurityHeaders(await handleProvision(request, {
+      supabaseUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      actionToken: env.PROVISION_ACTION_TOKEN,
     }));
   }
 

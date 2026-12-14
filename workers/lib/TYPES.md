@@ -65,6 +65,7 @@ The file named next to each schema is the source of truth; field lists are not r
 ### Request bodies and parameters — `types/request-bodies.ts`
 
 - `CreateApiKeyBodySchema` — `POST /v1/orgs/{id}/api-keys` body
+- `ProvisionUserBodySchema` — `POST /v1/internal/provision` body, sent by the Auth0 post-login Action
 - `OrgIdParamSchema`, `ApiKeyIdParamSchema` — route parameters
 - `PaginationParamsSchema` — list query parameters
 - `StripeEventBodySchema` — the envelope `stripe-webhook` parses before dispatching on `type`

@@ -12,6 +12,26 @@ export const CreateApiKeyBodySchema = z.object({
 
 export type CreateApiKeyBody = z.infer<typeof CreateApiKeyBodySchema>;
 
+/**
+ * `POST /v1/internal/provision` body, sent by the Auth0 post-login Action. The profile fields
+ * are computed by the Action (`profileFields`): `last_login` is absent on a refresh-token
+ * exchange and is the session's authentication time on a silent sign-in (UA02, CR60);
+ * `login_count` is absent when Auth0 supplies no stats.
+ */
+export const ProvisionUserBodySchema = z.object({
+  auth0_id: z.string().min(1),
+  email: z.string().nullish(),
+  email_verified: z.boolean(),
+  connection_strategy: z.string().nullish(),
+  name: z.string().nullable(),
+  nickname: z.string().nullable(),
+  picture: z.string().nullable(),
+  login_count: z.number().int().nonnegative().optional(),
+  last_login: z.string().datetime().optional(),
+}).strict();
+
+export type ProvisionUserBody = z.infer<typeof ProvisionUserBodySchema>;
+
 // Query parameters
 export const OrgIdParamSchema = z.object({
   orgId: z.string().uuid('Invalid organization ID format'),

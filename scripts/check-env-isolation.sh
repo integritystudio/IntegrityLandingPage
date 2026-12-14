@@ -97,6 +97,11 @@ SECRETS=(
   # Management API and the CLI. observability-toolkit's Management-API scripts
   # and its .supabase read this name (renamed from SUPABASE_MGMT_PAT 2026-09-30).
   SUPABASE_ACCESS_TOKEN
+  # The bearer token api-gateway's POST /v1/internal/provision accepts from the
+  # Auth0 post-login Action. That route writes `users` with the service-role key,
+  # so a shared value would let the dev tenant's Action provision production rows.
+  # Reads ABSENT until the token is stored in Doppler.
+  PROVISION_ACTION_TOKEN
 )
 
 # Stripe needs a second, stronger check, and the reason is worth stating.

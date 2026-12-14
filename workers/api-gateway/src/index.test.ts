@@ -3,7 +3,7 @@ import worker from './index';
 import type { Env } from './index';
 import * as quotaLib from './lib/quota';
 import { createAuth0JwtFixture, TEST_AUTH0_OPTS, TEST_AUTH0_DOMAIN, type Auth0JwtFixture } from '../../lib/test-helpers/auth0-jwt-stub';
-import { createSupabaseFetchStub, createdRows, okRows } from '../../lib/test-helpers/supabase-fetch-stub';
+import { createSupabaseFetchStub, createdRows, okRows, updatedRows } from '../../lib/test-helpers/supabase-fetch-stub';
 import { MockStorage, stubDurableObjectState } from '../../lib/test-helpers/durable-object-state-stub';
 import { QuotaDurableObject } from './durable-objects/quota';
 import { ORG_RATE_LIMIT_MAX, ORG_RATE_LIMIT_WINDOW_SECONDS, resetIdentityRateLimit, resetOrgRateLimit } from './lib/rate-limit';
@@ -772,6 +772,36 @@ describe('CR43: ingest leaves usage_buckets_daily to the ledger trigger', () => 
   });
 });
 
+describe('/v1/internal/provision is dispatched with the Action token', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('refuses a call without the token and resolves the user with it', async () => {
+    const ACTION_TOKEN = 'provision-token-0123456789abcdef';
+    const APP_USER_ID = '00000000-0000-4000-8000-000000000001';
+    const stub = createSupabaseFetchStub({ 'PATCH users': updatedRows([{ id: APP_USER_ID }]) });
+    vi.stubGlobal('fetch', stub.fetch);
+    const body = JSON.stringify({
+      auth0_id: 'auth0|user-1', email: 'user@example.com', email_verified: true, connection_strategy: 'auth0',
+      name: null, nickname: null, picture: null,
+    });
+    const call = (authorization?: string) => worker.fetch(
+      makeRequest('POST', '/v1/internal/provision', {
+        headers: { 'Content-Type': 'application/json', ...(authorization ? { Authorization: authorization } : {}) },
+        body,
+      }),
+      makeEnv({ PROVISION_ACTION_TOKEN: ACTION_TOKEN }),
+    );
+
+    expect((await call()).status).toBe(401);
+    expect(stub.requests).toHaveLength(0);
+    const res = await call(`Bearer ${ACTION_TOKEN}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ app_user_id: APP_USER_ID });
+  });
+});
+
 describe('CR40: /v1/auth0-logs is dispatched with the stream token', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -935,6 +965,17 @@ describe('TS23: all registered routes are dispatched (not 404)', () => {
       makeRequest('POST', '/bootstrap', {
         headers: { ...authHeader(), 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: 'new@example.com' }),
+      }),
+      env(),
+    );
+    expect(await isRouterFallThrough(res)).toBe(false);
+  });
+
+  it('POST /v1/internal/provision reaches its handler, not the terminal 404', async () => {
+    const res = await worker.fetch(
+      makeRequest('POST', '/v1/internal/provision', {
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
       }),
       env(),
     );

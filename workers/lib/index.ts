@@ -33,11 +33,13 @@ export {
 // Re-export request body schemas and types
 export {
   CreateApiKeyBodySchema,
+  ProvisionUserBodySchema,
   OrgIdParamSchema,
   ApiKeyIdParamSchema,
   PaginationParamsSchema,
   StripeEventBodySchema,
   type CreateApiKeyBody,
+  type ProvisionUserBody,
   type OrgIdParam,
   type ApiKeyIdParam,
   type PaginationParams,
