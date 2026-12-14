@@ -35,14 +35,15 @@ secrets must resend all of them: `PROVISION_ENDPOINT_URL`, `PROVISION_ACTION_TOK
 must answer 422 `gateway_request_invalid` (401 means the token does not match the Worker's, 503
 `gateway_provision_unconfigured` that the Worker has none, 404 that the gateway predates the route).
 
-**Not yet deployed: provisioning moved to api-gateway.** The Action no longer reads
-`SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY`, no longer reads `user_roles`, and no longer sets the
-`https://integritystudio.dev/roles` and `/permissions` claims (nothing read them). Order: bind
-`PROVISION_ACTION_TOKEN` on the gateway and deploy it, probe as above, then deploy the Action with
-the three secrets. Once it is live, remove the two Supabase secrets from the Action (the deploy
-that sends the new list does this).
+**Provisioning moved to api-gateway (2026-12-14):** production version 18, dev version 6. The
+Action no longer reads `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY`, no longer reads `user_roles`,
+and no longer sets the `https://integritystudio.dev/roles` and `/permissions` claims (nothing read
+them); both tenants' secrets are the three above. Before the deploy, every users row with an Auth0
+subject had its id copied into that user's `app_metadata.app_user_id` (production 11, dev 4), so no
+existing user is denied sign-in when the gateway fails. Rollback: production 17 (`f797250c`), dev 5
+(`dc7af295`); both hold `11ef741` and need the two Supabase secrets bound again.
 
-Production's current version is 17
+Before that, production was version 17
 (2026-12-11, `11ef741`: the three changes below; dev is version 5 with the same code; rollback to
 16, `97cc1ba8`, or dev's 4, which hold `47301d6`); 16 holds S13 and S14. Before them, 15
 (2026-10-08, CR65: the email re-link is one-way — it claims only a row whose `auth0_id` is not
