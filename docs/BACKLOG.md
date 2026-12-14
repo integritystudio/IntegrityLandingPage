@@ -780,7 +780,8 @@ Create and revoke refuse wrong-audience, wrong-issuer, expired and foreign-key t
 **Priority:** P3 | `workers/api-gateway/src/routes/api-keys.test.ts:55,120,350,454,471`, `provision.test.ts:115`
 No route test signs a wrong-audience or foreign-key token, though `audience` is optional in `auth0VerifyParams`; revoking an already-revoked key is untested; the edge function is stubbed rather than mounted over `FakeBackend`; `:350` is misnamed, `:471` duplicates the `it.each` at `:483`, `:454` is a tautology, and `:55`'s `auth0_id` contradicts `AUTH0_SUB`. The provision token tests lack a correct-token-plus-suffix and a lowercase `bearer` case.
 
-### TA12: `test-provisioning-e2e.sh` is misnamed and unsafe
+### ✅ TA12 — done (2026-12-14): `test-provisioning-e2e.sh` is misnamed and unsafe
+Now `scripts/sender-worker-smoke.sh` (`npm run test:sender-smoke`): it stops only its own wrangler, uses a mktemp directory, prints colours, and checks the routes the sender has today (branch `fix/provisioning-audit`).
 **Priority:** P3 | `test-provisioning-e2e.sh`
 It never calls `/v1/internal/provision` or Auth0 (it is a sender-worker smoke test), writes fixed `/tmp/test*.json` paths, and `pkill -f` can kill any `wrangler dev`. **Fix:** rename it, or replace with a `wrangler dev` run of api-gateway against local Supabase.
 
