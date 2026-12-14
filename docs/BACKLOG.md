@@ -785,9 +785,10 @@ Now `scripts/sender-worker-smoke.sh` (`npm run test:sender-smoke`): it stops onl
 **Priority:** P3 | `test-provisioning-e2e.sh`
 It never calls `/v1/internal/provision` or Auth0 (it is a sender-worker smoke test), writes fixed `/tmp/test*.json` paths, and `pkill -f` can kill any `wrangler dev`. **Fix:** rename it, or replace with a `wrangler dev` run of api-gateway against local Supabase.
 
-### TA13: Worker CI installs without lockfiles
+### ✅ TA13: Worker CI installs without lockfiles — done (2026-12-14)
 **Priority:** P3 | `.github/workflows/worker-tests.yml`
 `contact-form` has `pnpm-lock.yaml` but the job runs `npm install`; `workers/lib` and `sender-worker` have no lockfile, so CI resolves unpinned versions; api-gateway and stripe-webhook have `package-lock.json` but are installed with `npm install`, not `npm ci`. **Fix:** `npm ci` where a lock exists, pnpm for contact-form, lockfiles for the other two.
+**Done:** the root `.gitignore` excluded every `package-lock.json`, so api-gateway's and stripe-webhook's locks were local only; all four npm Workers now commit one (`!workers/*/package-lock.json`) and CI runs `npm ci`; contact-form runs `pnpm install --frozen-lockfile` with `packageManager: pnpm@12.29.0`.
 
 ### TA14: placeholder encoding edge cases (review)
 **Priority:** P4 | `workers/api-gateway/src/routes/provision.ts` `unverifiedPlaceholderEmail`
