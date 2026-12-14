@@ -195,3 +195,5 @@ enabled = true
 # APP_URL (optional; defaults to https://app.integritystudio.ai)
 # PAGERDUTY_INTEGRATION_KEY (optional; when set, fires PagerDuty trigger on unhealthy /health responses)
 # AUTH0_LOG_STREAM_TOKEN (the Auth0 log stream's bearer token; /v1/auth0-logs answers 503 while unbound — CR40)
+# PROVISION_ACTION_TOKEN (the Auth0 post-login Action's bearer token; /v1/internal/provision answers 503 while unbound.
+#   Distinct per environment: dev's Worker and dev's Auth0 tenant share one value, prd's another)

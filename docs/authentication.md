@@ -20,7 +20,7 @@
 | `lib/pages/callback_page.dart` | `CallbackPage` (`/callback`), `SessionRestorePage` (`/dashboard` without route args) and the shared `AuthProgress` spinner |
 | `lib/pages/provision_page.dart` | `/provision`: the first API key, which creates the org; a paid tier continues to checkout |
 | `lib/pages/dashboard_page.dart` | The **Sign out** button (`Auth0Service.logout`) |
-| `auth0/actions/provision-user-and-enrich-token.cjs` | The post-login Action on both tenants: the `public.users` row and the token claims ([README](../auth0/actions/README.md)) |
+| `auth0/actions/provision-user-and-enrich-token.cjs` | The post-login Action on both tenants: provisions the `public.users` row through api-gateway and sets the token claims ([README](../auth0/actions/README.md)) |
 
 ## Configuration
 
@@ -61,7 +61,7 @@ Auth0 Universal Login (password, reset)  ── post-login Action runs ──
       error       ──▶ inline error and a "Sign in again" button
 ```
 
-- **The post-login Action** finds or inserts the `public.users` row by `auth0_id` and adds namespaced `roles`, `permissions` and `app_user_id` claims; it also runs on refresh-token exchanges, which it does not count as logins. Its fail-closed and email re-link guards, and which token carries which claim, are in [TWO_LAYER_AUTH_ARCHITECTURE.md § Layer 1](TWO_LAYER_AUTH_ARCHITECTURE.md#layer-1-human-identity--auth0-universal-login).
+- **The post-login Action** has api-gateway's `POST /v1/internal/provision` find or insert the `public.users` row by `auth0_id`, stores the row id in `app_metadata.app_user_id`, and adds the namespaced `app_user_id` claim to the access token. It also runs on refresh-token exchanges, which it does not count as logins and which make no call once `app_user_id` is stored. Its fail-closed and email re-link guards, and which token carries which claim, are in [TWO_LAYER_AUTH_ARCHITECTURE.md § Layer 1](TWO_LAYER_AUTH_ARCHITECTURE.md#layer-1-human-identity--auth0-universal-login).
 - **The email comes from the ID token's `email` claim**, read without signature verification: the token came straight from Auth0's token endpoint over TLS, and nothing authorises on it. It is kept exactly as Auth0 returned it; the receiver compares it with `/userinfo`'s case-insensitively.
 
 ## Sign-up

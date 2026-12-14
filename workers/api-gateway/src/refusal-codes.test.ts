@@ -25,6 +25,8 @@ const TEAM = '44444444-4444-4444-8444-444444444444';
 const SUB = 'auth0|ada';
 const HMAC = 'hmac-secret-at-least-32-chars-long!';
 const LOG_TOKEN = 'log-stream-token';
+const PROVISION_TOKEN = 'provision-action-token';
+const PROVISION_BODY = JSON.stringify({ auth0_id: SUB, email: 'ada@acme.test', email_verified: true, connection_strategy: 'auth0', name: null, nickname: null, picture: null });
 const SUPABASE_URL = 'https://test.supabase.co';
 const USERINFO = `${TEST_AUTH0_DOMAIN}/userinfo`;
 const STRIPE_HOST = 'api.stripe.com';
@@ -113,6 +115,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     STRIPE_SECRET_KEY: 'sk_test_placeholder',
     RATE_LIMIT_KV: mapKv(),
     AUTH0_LOG_STREAM_TOKEN: LOG_TOKEN,
+    PROVISION_ACTION_TOKEN: PROVISION_TOKEN,
     ...overrides,
   };
 }
@@ -488,6 +491,17 @@ const CASES: Case[] = [
   { name: 'auth0-logs: wrong stream token', status: 401, code: GATEWAY_ERROR_CODE.LOG_STREAM_TOKEN_INVALID, method: 'POST', path: '/v1/auth0-logs', token: () => 'wrong', body: '[]' },
   { name: 'auth0-logs: body not JSON', status: 400, code: GATEWAY_ERROR_CODE.BODY_NOT_JSON, method: 'POST', path: '/v1/auth0-logs', token: () => LOG_TOKEN, body: '{' },
   { name: 'auth0-logs: no valid event', status: 400, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: '/v1/auth0-logs', token: () => LOG_TOKEN, body: '[{"nope":1}]' },
+
+  // POST /v1/internal/provision
+  { name: 'provision: action token unbound', status: 503, code: GATEWAY_ERROR_CODE.PROVISION_UNCONFIGURED, method: 'POST', path: '/v1/internal/provision', token: () => PROVISION_TOKEN, body: PROVISION_BODY, env: () => ({ PROVISION_ACTION_TOKEN: undefined }) },
+  { name: 'provision: wrong action token', status: 401, code: GATEWAY_ERROR_CODE.PROVISION_TOKEN_INVALID, method: 'POST', path: '/v1/internal/provision', token: () => 'wrong', body: PROVISION_BODY },
+  { name: 'provision: body not JSON', status: 400, code: GATEWAY_ERROR_CODE.BODY_NOT_JSON, method: 'POST', path: '/v1/internal/provision', token: () => PROVISION_TOKEN, body: '{' },
+  { name: 'provision: invalid fields', status: 422, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: '/v1/internal/provision', token: () => PROVISION_TOKEN, body: '{}' },
+  { name: 'provision: users rows fail', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: '/v1/internal/provision', token: () => PROVISION_TOKEN, body: PROVISION_BODY, db: () => ({ 'PATCH users': fail(), 'GET users': fail(), 'POST users': fail() }) },
+  {
+    name: 'provision: user unresolved', status: 409, code: GATEWAY_ERROR_CODE.PROVISION_USER_UNRESOLVED, method: 'POST', path: '/v1/internal/provision', token: () => PROVISION_TOKEN, body: PROVISION_BODY,
+    db: () => ({ 'PATCH users': rows([]), 'GET users': rows([]), 'POST users': fail(409) }),
+  },
 ];
 
 const JWKS_KEY = `GET ${TEST_AUTH0_DOMAIN}/.well-known/jwks.json`;

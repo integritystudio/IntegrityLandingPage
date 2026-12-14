@@ -5,7 +5,18 @@ the reviewed copy, so change them here first and deploy from them.
 
 | File | Action | Trigger | Secrets |
 |---|---|---|---|
-| `provision-user-and-enrich-token.cjs` | Provision User and Enrich Token — production `dev-68gg87ow4mg4kzyo`: `e5a1e2ee-bffa-4a80-8559-8fdb81a4bba6`; dev `dev-njjmghdzm23uy0p7`: `ff3ac594-3296-4549-939b-3a3dd837402a` (created and bound 2026-10-06, CR62) | `post-login` | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_TPA_CLIENT_IDS` |
+| `provision-user-and-enrich-token.cjs` | Provision User and Enrich Token — production `dev-68gg87ow4mg4kzyo`: `e5a1e2ee-bffa-4a80-8559-8fdb81a4bba6`; dev `dev-njjmghdzm23uy0p7`: `ff3ac594-3296-4549-939b-3a3dd837402a` (created and bound 2026-10-06, CR62) | `post-login` | `PROVISION_ENDPOINT_URL`, `PROVISION_ACTION_TOKEN`, `SUPABASE_TPA_CLIENT_IDS` |
+
+`PROVISION_ENDPOINT_URL` is the full URL of api-gateway's provisioning route, per tenant:
+`https://api.integritystudio.dev/v1/internal/provision` for production,
+`https://api-gateway-dev.alyshia-b38.workers.dev/v1/internal/provision` for dev.
+`PROVISION_ACTION_TOKEN` is that route's bearer token; it must equal the same-named Worker secret
+on the matching gateway (`wrangler secret put PROVISION_ACTION_TOKEN`, with `--env dev` for dev),
+and dev's value must differ from production's. The Action holds no Supabase credential: the
+gateway writes `public.users` with its own service-role key and answers `{ app_user_id }`, which
+the Action keeps in `app_metadata.app_user_id`. A refresh-token exchange with that id stored makes
+no call; any other run calls the gateway with a 5 s timeout, and a failure denies only a user with
+no stored id.
 
 `SUPABASE_TPA_CLIENT_IDS` is the comma-separated list of client ids whose **ID tokens** get the
 bare `role = authenticated` claim Supabase Third-Party Auth requires (CR62). It is per tenant, so
@@ -19,10 +30,20 @@ Workers that verify access tokens do not read it.
 **Deploying rebinds every secret.** `PATCH /api/v2/actions/actions/{id}` *replaces* the `secrets`
 list rather than merging it (measured on the dev tenant 2026-10-06: a PATCH carrying one secret left
 the draft with that one secret), and bound values cannot be read back. So any deploy that touches
-secrets must resend all of them, which means the Action's `SUPABASE_URL` and
-`SUPABASE_SERVICE_ROLE_KEY` are rebound from Doppler's values of the same names on every deploy —
-prove that pair answers against the right project first (a `GET /rest/v1/users?limit=1` with the
-key; PostgREST returns 206 to a ranged read, not 200). Production's current version is 17
+secrets must resend all of them: `PROVISION_ENDPOINT_URL`, `PROVISION_ACTION_TOKEN` and
+`SUPABASE_TPA_CLIENT_IDS`. Prove the pair answers first: a `POST` of `{}` to the URL with the token
+must answer 422 `gateway_request_invalid` (401 means the token does not match the Worker's, 503
+`gateway_provision_unconfigured` that the Worker has none, 404 that the gateway predates the route).
+
+**Provisioning moved to api-gateway (2026-12-14):** production version 18, dev version 6. The
+Action no longer reads `SUPABASE_URL` or `SUPABASE_SERVICE_ROLE_KEY`, no longer reads `user_roles`,
+and no longer sets the `https://integritystudio.dev/roles` and `/permissions` claims (nothing read
+them); both tenants' secrets are the three above. Before the deploy, every users row with an Auth0
+subject had its id copied into that user's `app_metadata.app_user_id` (production 11, dev 4), so no
+existing user is denied sign-in when the gateway fails. Rollback: production 17 (`f797250c`), dev 5
+(`dc7af295`); both hold `11ef741` and need the two Supabase secrets bound again.
+
+Before that, production was version 17
 (2026-12-11, `11ef741`: the three changes below; dev is version 5 with the same code; rollback to
 16, `97cc1ba8`, or dev's 4, which hold `47301d6`); 16 holds S13 and S14. Before them, 15
 (2026-10-08, CR65: the email re-link is one-way — it claims only a row whose `auth0_id` is not
