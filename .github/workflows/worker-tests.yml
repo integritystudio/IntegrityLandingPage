@@ -53,6 +53,12 @@ jobs:
         working-directory: workers/${{ matrix.worker }}
         run: npm install
 
+      # deploy-environments.test.ts imports stripe-webhook's entry point.
+      - name: Install stripe-webhook dependencies for the lib suite
+        if: matrix.worker == 'lib'
+        working-directory: workers/stripe-webhook
+        run: npm install
+
       - name: Run vitest suite
         working-directory: workers/${{ matrix.worker }}
         run: npm test
