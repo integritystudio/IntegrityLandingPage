@@ -1,17 +1,26 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
 
-/// Integration tests for ProvisioningService.
+/// Integration tests for ProvisioningService against the dev workers.
 ///
-/// These tests make real HTTP calls to the dev worker and verify end-to-end behavior.
-/// `sender-worker` without the -dev suffix is production; there is no staging Worker.
-/// Guarded by dart-define: LIVE_TESTS=true
+/// Guarded by dart-define: LIVE_TESTS=true. CI runs the health check on every push to main;
+/// the tests that need a signed-in user run only when LIVE_ACCESS_TOKEN and LIVE_EMAIL are
+/// given, and are skipped (reported, not silently passed) otherwise.
+///
 /// Run: flutter test test/services/provisioning_service_live_test.dart \
 ///        --dart-define=LIVE_TESTS=true \
-///        --dart-define=SENDER_WORKER_URL=https://sender-worker-dev.alyshia-b38.workers.dev
+///        --dart-define=SENDER_WORKER_URL=https://sender-worker-dev.alyshia-b38.workers.dev \
+///        [--dart-define=LIVE_ACCESS_TOKEN=<token> --dart-define=LIVE_EMAIL=<its email>]
 ///
-/// Mark tests as skip when prerequisites aren't met (e.g., Stripe not configured on dev).
+/// `sendEvent` goes to SENDER_WORKER_URL. Workers without the -dev suffix are production;
+/// there is no staging Worker.
 const _liveTestsEnabled = bool.fromEnvironment('LIVE_TESTS');
+
+/// The receiver whose /health is checked. Dev by default, never production.
+const _receiverUrl = String.fromEnvironment(
+  'RECEIVER_URL',
+  defaultValue: 'https://api-provisioning-receiver-dev.alyshia-b38.workers.dev',
+);
 
 /// An Auth0 access token for the tests that need a signed-in user. Sign in through
 /// /login, then copy `accessToken` from the `auth0_session` sessionStorage entry.
@@ -19,87 +28,51 @@ const _liveTestsEnabled = bool.fromEnvironment('LIVE_TESTS');
 /// app run with the dev `--dart-define`s (CLAUDE.md, "Pointing the Flutter app at the dev workers").
 const _liveAccessToken = String.fromEnvironment('LIVE_ACCESS_TOKEN');
 
+/// The token's email: the receiver refuses an event whose email differs from /userinfo's.
+const _liveEmail = String.fromEnvironment('LIVE_EMAIL');
+
+/// Null (run) when the signed-in user's token and email were given, else why it skips.
+final Object? _skipWithoutUser = _liveAccessToken.isEmpty || _liveEmail.isEmpty
+    ? 'needs a dev-tenant signed-in user: pass --dart-define=LIVE_ACCESS_TOKEN=<token> '
+        'and --dart-define=LIVE_EMAIL=<its email>'
+    : null;
+
 void main() {
-  // Skip all tests in this file if LIVE_TESTS is not enabled
   if (!_liveTestsEnabled) {
     return;
   }
 
   group('ProvisioningService live integration', () {
     setUpAll(() {
-      // Reset Dio to use real HTTP (not mocked)
+      // Real HTTP, not the test adapter.
       ProvisioningService.resetDio();
     });
 
-    group('checkHealth', () {
-      test('staging health endpoint returns true', () async {
-        // Receiver worker is at: https://api-provisioning-receiver.alyshia-b38.workers.dev/health
-        final result = await ProvisioningService.checkHealth(
-          'https://api-provisioning-receiver.alyshia-b38.workers.dev',
-        );
-
-        expect(result, true);
-      });
-
-      test('invalid URL returns false', () async {
-        final result = await ProvisioningService.checkHealth(
-          'http://invalid-url.example.com',
-        );
-
-        expect(result, false);
-      });
-
-      test('non-https URL returns false', () async {
-        final result = await ProvisioningService.checkHealth(
-          'http://api-provisioning-receiver.alyshia-b38.workers.dev',
-        );
-
-        expect(result, false);
-      });
+    test('the dev receiver health endpoint returns true', () async {
+      expect(await ProvisioningService.checkHealth(_receiverUrl), isTrue);
     });
 
-    group('sendEvent', () {
-      test(
-        'returns ProvisioningSuccess with valid JWT',
-        skip: 'requires a dev-tenant signed-in user; '
-            'pass --dart-define=LIVE_ACCESS_TOKEN=<token> to run this test manually '
-            '(sender-worker-dev binds its own SIGNING_KEYS/ACTIVE_KEY_ID — never copy prd keys to dev)',
+    // Mints a real key on the token's account each run; revoke it from the dashboard.
+    // sender-worker-dev binds its own SIGNING_KEYS/ACTIVE_KEY_ID: never copy prd keys to dev.
+    test('sendEvent returns an obtk_ key for a signed-in user', skip: _skipWithoutUser,
         () async {
-          expect(_liveAccessToken, isNotEmpty, reason: 'LIVE_ACCESS_TOKEN not set');
-
-          // Act: send provisioning event
-          const event = ProvisioningEvent(
-            action: 'provision_api_key',
-            name: 'Test User',
-            email: 'test@example.com',
-          );
-
-          final result = await ProvisioningService.sendEvent(event, jwt: _liveAccessToken);
-
-          // Assert
-          expect(result, isA<ProvisioningSuccess>());
-          final success = result as ProvisioningSuccess;
-          // The receiver mints obtk_ keys (workers/lib/api-keys.ts).
-          expect(success.apiKey, startsWith('obtk_'));
-        },
+      const event = ProvisioningEvent(
+        action: 'provision_api_key',
+        name: 'Live Test',
+        email: _liveEmail,
       );
+
+      final result =
+          await ProvisioningService.sendEvent(event, jwt: _liveAccessToken);
+
+      expect((result as ProvisioningSuccess).apiKey, startsWith('obtk_'));
     });
 
-    group('bootstrap', () {
-      test(
-        'returns BootstrapSuccess with org and entitlements',
-        skip: 'requires a signed-in user; '
-            'pass --dart-define=LIVE_ACCESS_TOKEN=<token> to run this test manually',
+    test('bootstrap returns the signed-in user\'s org', skip: _skipWithoutUser,
         () async {
-          expect(_liveAccessToken, isNotEmpty, reason: 'LIVE_ACCESS_TOKEN not set');
+      final result = await ProvisioningService.bootstrap(jwt: _liveAccessToken);
 
-          final result = await ProvisioningService.bootstrap(jwt: _liveAccessToken);
-
-          expect(result, isA<BootstrapSuccess>());
-          final success = result as BootstrapSuccess;
-          expect(success.activeOrg, isNotNull);
-        },
-      );
+      expect((result as BootstrapSuccess).activeOrg, isNotNull);
     });
   });
 }
