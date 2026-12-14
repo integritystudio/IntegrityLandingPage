@@ -42,10 +42,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v5
 
+      # Pinned to the CLI the repo runs (package.json), so a CLI release cannot
+      # change the local stack under this check unannounced.
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.122.1
 
       - name: Replay and assert
         run: bash scripts/check-migration-replay.sh
