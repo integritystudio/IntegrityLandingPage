@@ -90,6 +90,21 @@ describe('api-keys-set-status — access', () => {
     expect(kvRecord(ACTIVE_HASH).status).toBe('active');
   });
 
+  // 503, not 401: a 401 reads as the caller's own key having been revoked and is not retried.
+  it.each([
+    ['cannot reach the Auth admin API', { kind: 'network' as const }],
+    ['gets a 5xx from the Auth admin API', { kind: 'http' as const, status: 502, body: {} }],
+  ])('answers 503 and changes nothing when the credential check %s', async (_label, failure) => {
+    const { post, backend, rowStatus, kvRecord } = setup();
+    backend.fail('auth', failure);
+
+    const res = await post({ keyId: 'key-active', status: 'inactive' });
+
+    expect(res.status).toBe(503);
+    expect(rowStatus('key-active')).toBe('active');
+    expect(kvRecord(ACTIVE_HASH).status).toBe('active');
+  });
+
   it.each([
     ['a missing keyId', { status: 'inactive' }],
     ['a status outside active/inactive', { keyId: 'key-active', status: 'revoked' }],

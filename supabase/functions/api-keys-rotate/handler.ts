@@ -28,6 +28,7 @@ import {
   readKvConfig,
   withKvRetries,
 } from "../_shared/kv.ts";
+import { refuseUnlessServiceCaller } from "../_shared/edge.ts";
 
 export interface HandlerDeps {
   env: (name: string) => string | undefined;
@@ -76,25 +77,6 @@ function generateToken(): string {
   return `${TOKEN_PREFIX}${toHex(bytes)}`;
 }
 
-function bearerToken(req: Request): string | null {
-  const auth = req.headers.get("authorization");
-  if (!auth?.startsWith("Bearer ")) return null;
-  return auth.slice("Bearer ".length).trim() || null;
-}
-
-// Same capability check as api-keys-create: only a service-level key gets a 200 from the
-// Auth admin API, so equality against one env value is not needed (or possible).
-async function isServiceCredential(fetchFn: typeof fetch, supabaseUrl: string, presented: string): Promise<boolean> {
-  try {
-    const res = await fetchFn(`${supabaseUrl}/auth/v1/admin/users?page=1&per_page=1`, {
-      headers: { apikey: presented, Authorization: `Bearer ${presented}` },
-    });
-    return res.status === 200;
-  } catch {
-    return false;
-  }
-}
-
 export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) => Promise<Response> {
   return async (req: Request): Promise<Response> => {
     if (req.method === "OPTIONS") {
@@ -109,10 +91,8 @@ export function createApiKeysRotateHandler(deps: HandlerDeps): (req: Request) =>
 
     // Trust boundary: supabase/config.toml sets verify_jwt = false, so the platform verifies
     // nothing and the function must.
-    const presented = bearerToken(req);
-    if (!presented || !(await isServiceCredential(deps.fetch, supabaseUrl, presented))) {
-      return errorResponse("Unauthorized", 401);
-    }
+    const refused = await refuseUnlessServiceCaller(deps, req, supabaseUrl);
+    if (refused) return refused;
 
     let keyId: unknown;
     let userId: unknown;
