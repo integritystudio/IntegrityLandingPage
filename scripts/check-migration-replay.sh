@@ -28,10 +28,15 @@ command -v psql     >/dev/null 2>&1 || { echo "FAIL: psql not available (needed 
 cleanup() { supabase stop --no-backup >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-# Full stack, not `db start`: the auth service is what guarantees `auth.users`
-# and `auth.uid()` exist, and the baseline migrations FK into auth.users.
-echo "== starting local stack =="
-supabase start
+# Not `db start`: the auth service is what guarantees `auth.users` and `auth.uid()`
+# exist, and the baseline migrations FK into auth.users. Every container the
+# replay does not read is left out: no migration touches storage, realtime or
+# edge functions, and each extra image is one more pull against the registry's
+# rate limit and one more health check that can fail the run (imgproxy did,
+# from 2026-12-11, on a config value the replay never uses).
+UNUSED_CONTAINERS="imgproxy,storage-api,realtime,studio,mailpit,edge-runtime,logflare,vector,supavisor,postgres-meta"
+echo "== starting local stack (without: ${UNUSED_CONTAINERS}) =="
+supabase start --exclude "$UNUSED_CONTAINERS"
 
 # Deterministic empty->replay, regardless of what `start` already applied.
 # There is no supabase/seed.sql, so reset applies migrations only.
