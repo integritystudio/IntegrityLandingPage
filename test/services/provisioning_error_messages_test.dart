@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/services/provisioning_error_messages.dart';
 
+import '../helpers/provisioning_contract.dart';
+
 void main() {
   const fallback = 'fallback message';
 
@@ -105,6 +107,40 @@ void main() {
       expect(details.limit, isNull);
       expect(details.retryAfterSeconds, 12);
       expect(details.fields, ['email']);
+    });
+  });
+
+  // Every error answer the receiver builds (helpers/provisioning_contract.dart).
+  group('the receiver\'s answers', () {
+    String copyFor(ReceiverAnswer answer) => message(
+          code: answer.body['code'] as String?,
+          reason: answer.body['reason'] as String?,
+          serverMessage: answer.body['error'] as String?,
+          details: answer.body['details'],
+        );
+
+    for (final answer in receiverErrors) {
+      test('${answer.name} has its own copy, not the server text', () {
+        final copy = copyFor(answer);
+        expect(copy, isNot(answer.body['error']));
+        expect(copy, isNot(fallback));
+      });
+    }
+
+    test('a refused credential never says to try again, whatever the stage', () {
+      for (final answer in receiverErrors
+          .where((a) => a.body['code'] == ProvisioningErrorCode.dependencyRefused)) {
+        expect(copyFor(answer), isNot(contains('Try again')), reason: answer.name);
+      }
+    });
+
+    test('a key left behind is never "nothing was left behind"', () {
+      for (final answer in receiverErrors.where((a) =>
+          (a.body['reason'] as String?)?.startsWith(ProvisioningErrorReason.keyCleanupFailed) ??
+          false)) {
+        expect(copyFor(answer), contains('creating your key'), reason: answer.name);
+        expect(copyFor(answer), isNot(contains('nothing was left behind')), reason: answer.name);
+      }
     });
   });
 }
