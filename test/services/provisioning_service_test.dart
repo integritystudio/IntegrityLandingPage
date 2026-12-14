@@ -2,18 +2,18 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
 
-import '../helpers/mock_provisioning_dio.dart';
+import '../helpers/mock_http_adapter.dart';
 
 /// Unit tests for ProvisioningService.
 ///
 /// Tests provisioning event submission and retry behavior.
-/// Uses mock Dio to simulate API responses.
+/// Uses a real Dio over MockHttpAdapter to simulate API responses.
 void main() {
-  late MockProvisioningDio mockDio;
+  late MockHttpAdapter adapter;
 
   setUp(() {
-    mockDio = MockProvisioningDio();
-    ProvisioningService.setDioForTesting(mockDio);
+    adapter = MockHttpAdapter();
+    ProvisioningService.setDioForTesting(dioWithMockAdapter(adapter));
     ProvisioningService.retryDelay = (_) async {};
   });
 
@@ -70,7 +70,7 @@ void main() {
   group('sendEvent', () {
     test('returns ProvisioningSuccess with apiKey and received on 200',
         () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-test-key-123',
         'received': <String, dynamic>{},
@@ -90,15 +90,13 @@ void main() {
     });
 
     test('retries on 500 and succeeds on third attempt', () async {
-      mockDio.setRetryableResponses([
-        {'error': 'Server error'},
-        {'error': 'Server error'},
-        {
+      adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
+      adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
+      adapter.enqueueJson('POST', {
           'ok': true,
           'token': 'sk-recovered',
           'received': <String, dynamic>{},
-        },
-      ], statusCode: 500, successStatusCode: 200);
+        }, statusCode: 200);
 
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -110,11 +108,11 @@ void main() {
 
       expect(result, isA<ProvisioningSuccess>());
       expect((result as ProvisioningSuccess).apiKey, 'sk-recovered');
-      expect(mockDio.postCallCount, 3);
+      expect(adapter.requestCount('POST'), 3);
     });
 
     test('returns ProvisioningError on 500 after max retries', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {'error': 'Server error'},
         statusCode: 500,
       );
@@ -130,11 +128,11 @@ void main() {
       expect(result, isA<ProvisioningError>());
       expect((result as ProvisioningError).error,
           'Server error. Please try again.');
-      expect(mockDio.postCallCount, 3); // Initial + 2 retries
+      expect(adapter.requestCount('POST'), 3); // Initial + 2 retries
     });
 
     test('a 500 that names its stage shows that stage, and carries code and reason', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {
           'error': 'the sign-in service did not answer; try again',
           'code': 'PROVISION_ERROR',
@@ -163,7 +161,7 @@ void main() {
     // request_id revokes it, so the caller must keep the id (observability-toolkit
     // api-provisioning-receiver error-messages.ts).
     test('a 503 saying a key may be live is marked outcome-unknown', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {
           'error': 'a key may have been created that could not be removed; '
               'try again to remove it and get a new one',
@@ -187,7 +185,7 @@ void main() {
     });
 
     test('a 503 saying nothing was left behind is settled', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {
           'error': 'the key service did not confirm the key, and none was left behind; try again',
           'code': 'PROVISION_RETRYABLE',
@@ -207,7 +205,7 @@ void main() {
     });
 
     test('a refusal carries its details and the copy built from them', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {
           'error': 'API key limit reached: 3 of 3 in use; revoke a key or upgrade the plan',
           'code': 'QUOTA_EXCEEDED',
@@ -230,7 +228,7 @@ void main() {
           'Your plan allows 3 API keys and all are in use. Revoke a key or upgrade your plan.');
       expect(error.details.limit, 3);
       expect(error.outcomeUnknown, isFalse);
-      expect(mockDio.postCallCount, 1);
+      expect(adapter.requestCount('POST'), 1);
     });
 
     test('reports an error answer to Sentry once, by reason, without the server text', () async {
@@ -239,7 +237,7 @@ void main() {
       ProvisioningService.reportServerError =
           (message, extra) async => reports.add((message, extra));
       addTearDown(() => ProvisioningService.reportServerError = original);
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {
           'error': 'server text that must not be reported',
           'code': 'PROVISION_ERROR',
@@ -264,14 +262,12 @@ void main() {
     });
 
     test('retries on 504 gateway timeout', () async {
-      mockDio.setRetryableResponses([
-        {'error': 'Gateway timeout'},
-        {
+      adapter.enqueueJson('POST', {'error': 'Gateway timeout'}, statusCode: 504);
+      adapter.enqueueJson('POST', {
           'ok': true,
           'token': 'sk-recovered',
           'received': <String, dynamic>{},
-        },
-      ], statusCode: 504, successStatusCode: 200);
+        }, statusCode: 200);
 
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -282,12 +278,12 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningSuccess>());
-      expect(mockDio.postCallCount, 2);
+      expect(adapter.requestCount('POST'), 2);
     });
 
     test('retries on connectionTimeout', () async {
-      mockDio.mockPostError(DioExceptionType.connectionTimeout, attemptNumber: 0);
-      mockDio.mockPostResponse({
+      adapter.enqueueError('POST', DioExceptionType.connectionTimeout);
+      adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
         'received': <String, dynamic>{},
@@ -302,15 +298,15 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningSuccess>());
-      expect(mockDio.postCallCount, 2);
+      expect(adapter.requestCount('POST'), 2);
     });
 
     // Sign-up review S8: the server is probably still working after a receive
     // timeout, so a second request would only race it and mint a second key.
     test('does not retry on receiveTimeout and reports the outcome as unknown',
         () async {
-      mockDio.mockPostError(DioExceptionType.receiveTimeout, attemptNumber: 0);
-      mockDio.mockPostResponse({
+      adapter.enqueueError('POST', DioExceptionType.receiveTimeout);
+      adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
         'received': <String, dynamic>{},
@@ -326,19 +322,17 @@ void main() {
 
       expect(result, isA<ProvisioningError>());
       expect((result as ProvisioningError).outcomeUnknown, isTrue);
-      expect(mockDio.postCallCount, 1);
+      expect(adapter.requestCount('POST'), 1);
     });
 
     test('sends the same request_id on every retry of one call', () async {
-      mockDio.setRetryableResponses([
-        {'error': 'Server error'},
-        {'error': 'Server error'},
-        {
+      adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
+      adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
+      adapter.enqueueJson('POST', {
           'ok': true,
           'token': 'sk-key',
           'received': <String, dynamic>{},
-        },
-      ], statusCode: 500, successStatusCode: 200);
+        }, statusCode: 200);
 
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -348,7 +342,7 @@ void main() {
 
       await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
-      final ids = mockDio.postBodies.map((b) => b['request_id']).toList();
+      final ids = adapter.jsonBodies('POST').map((b) => b['request_id']).toList();
       expect(ids, hasLength(3));
       expect(ids.toSet(), hasLength(1));
       expect(
@@ -360,7 +354,7 @@ void main() {
 
     test('sends the caller\'s request_id, and a new one per call otherwise',
         () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
         'received': <String, dynamic>{},
@@ -376,14 +370,14 @@ void main() {
       await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
       await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
-      final ids = mockDio.postBodies.map((b) => b['request_id']).toList();
+      final ids = adapter.jsonBodies('POST').map((b) => b['request_id']).toList();
       expect(ids[0], given);
       expect(ids[1], isNot(ids[2]));
     });
 
     test('waits longer for a provision than the general receive timeout',
         () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
         'received': <String, dynamic>{},
@@ -396,12 +390,12 @@ void main() {
 
       await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
-      expect(mockDio.lastPostOptions?.receiveTimeout,
+      expect(adapter.requestLog.last.receiveTimeout,
           const Duration(seconds: 60));
     });
 
     test('a settled answer is not marked outcome-unknown', () async {
-      mockDio.mockPostResponse({'error': 'verify your email address, then try again'},
+      adapter.stubJson('POST', {'error': 'verify your email address, then try again'},
           statusCode: 403);
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -416,8 +410,8 @@ void main() {
     });
 
     test('retries on connectionError', () async {
-      mockDio.mockPostError(DioExceptionType.connectionError, attemptNumber: 0);
-      mockDio.mockPostResponse({
+      adapter.enqueueError('POST', DioExceptionType.connectionError);
+      adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
         'received': <String, dynamic>{},
@@ -432,11 +426,11 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningSuccess>());
-      expect(mockDio.postCallCount, 2);
+      expect(adapter.requestCount('POST'), 2);
     });
 
     test('returns error on connectionTimeout after max retries', () async {
-      mockDio.mockPostError(DioExceptionType.connectionTimeout);
+      adapter.stubError('POST', DioExceptionType.connectionTimeout);
 
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -449,11 +443,11 @@ void main() {
       expect(result, isA<ProvisioningError>());
       expect((result as ProvisioningError).error,
           'Connection timed out. Please try again.');
-      expect(mockDio.postCallCount, 3);
+      expect(adapter.requestCount('POST'), 3);
     });
 
     test('returns error on connectionError after max retries', () async {
-      mockDio.mockPostError(DioExceptionType.connectionError);
+      adapter.stubError('POST', DioExceptionType.connectionError);
 
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -466,11 +460,11 @@ void main() {
       expect(result, isA<ProvisioningError>());
       expect((result as ProvisioningError).error,
           'Network error. Please try again.');
-      expect(mockDio.postCallCount, 3);
+      expect(adapter.requestCount('POST'), 3);
     });
 
     test('does not retry on non-retryable 400 status', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {'error': 'Bad request'},
         statusCode: 400,
       );
@@ -484,11 +478,11 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningError>());
-      expect(mockDio.postCallCount, 1);
+      expect(adapter.requestCount('POST'), 1);
     });
 
     test('uses error from response data if available', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {'error': 'Invalid userId format'},
         statusCode: 400,
       );
@@ -504,11 +498,37 @@ void main() {
       expect(result, isA<ProvisioningError>());
       expect((result as ProvisioningError).error, 'Invalid userId format');
     });
+
+    group('a 5xx HTML page from in front of the Worker', () {
+      const htmlBody = '<html>Bad Gateway</html>';
+      const unexpectedError = 'An unexpected error occurred.';
+
+      for (final status in [502, 503]) {
+        test('on $status yields a ProvisioningError without the raw HTML',
+            () async {
+          adapter.stubText('POST', htmlBody, statusCode: status);
+          final event = ProvisioningEvent(
+            action: 'provision_api_key',
+            name: 'user-123',
+            email: 'user@example.com',
+          );
+
+          final result =
+              await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+
+          expect(result, isA<ProvisioningError>());
+          final error = (result as ProvisioningError).error;
+          expect(error, unexpectedError);
+          expect(error, isNot(contains(htmlBody)));
+          expect(adapter.requestCount('POST'), 1);
+        });
+      }
+    });
   });
 
   group('checkHealth', () {
     test('returns false on non-200 without retrying', () async {
-      mockDio.mockGetResponse(
+      adapter.stubJson('GET',
         {'error': 'Service unavailable'},
         statusCode: 500,
       );
@@ -517,11 +537,11 @@ void main() {
           await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, false);
-      expect(mockDio.getCallCount, 1);
+      expect(adapter.requestCount('GET'), 1);
     });
 
     test('returns false on DioException', () async {
-      mockDio.mockGetError(DioExceptionType.connectionError);
+      adapter.stubError('GET', DioExceptionType.connectionError);
 
       final result =
           await ProvisioningService.checkHealth('https://receiver.example.com');
@@ -534,35 +554,35 @@ void main() {
           await ProvisioningService.checkHealth('http://receiver.example.com');
 
       expect(result, false);
-      expect(mockDio.getCallCount, 0); // No HTTP call made
+      expect(adapter.requestCount('GET'), 0); // No HTTP call made
     });
 
     test('rejects invalid URLs', () async {
       final result = await ProvisioningService.checkHealth('not-a-url');
 
       expect(result, false);
-      expect(mockDio.getCallCount, 0); // No HTTP call made
+      expect(adapter.requestCount('GET'), 0); // No HTTP call made
     });
 
     test('retries on receiveTimeout and succeeds on retry', () async {
-      mockDio.mockGetError(DioExceptionType.receiveTimeout, attemptNumber: 0);
-      mockDio.mockGetResponse({'ok': true}, attemptNumber: 1);
+      adapter.enqueueError('GET', DioExceptionType.receiveTimeout);
+      adapter.enqueueJson('GET', {'ok': true});
 
       final result =
           await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, true);
-      expect(mockDio.getCallCount, 2);
+      expect(adapter.requestCount('GET'), 2);
     });
 
     test('returns false after max retries on transient errors', () async {
-      mockDio.mockGetError(DioExceptionType.connectionTimeout);
+      adapter.stubError('GET', DioExceptionType.connectionTimeout);
 
       final result =
           await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, false);
-      expect(mockDio.getCallCount, 3); // Initial + 2 retries
+      expect(adapter.requestCount('GET'), 3); // Initial + 2 retries
     });
 
   });
@@ -593,7 +613,7 @@ void main() {
 
     test('returns BootstrapSuccess with org, entitlements, usage on 200',
         () async {
-      mockDio.mockPostResponse(bootstrapPayload);
+      adapter.stubJson('POST', bootstrapPayload);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
@@ -613,7 +633,7 @@ void main() {
     // distinguishable from a genuinely new account instead of both rendering as 0.
     test('surfaces unavailable when the server flags the aggregate as unread',
         () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         ...bootstrapPayload,
         'usage_snapshot': {'month_to_date_units': 0, 'unavailable': true},
       });
@@ -631,7 +651,7 @@ void main() {
         () async {
       final payload = Map<String, dynamic>.from(bootstrapPayload);
       payload.remove('usage_snapshot');
-      mockDio.mockPostResponse(payload);
+      adapter.stubJson('POST', payload);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
@@ -645,7 +665,7 @@ void main() {
     // silently decoded back into a zero that reads as real data.
     test('ignores a legacy current_minute_remaining key in the payload',
         () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         ...bootstrapPayload,
         'usage_snapshot': {
           'month_to_date_units': 500,
@@ -662,7 +682,7 @@ void main() {
     });
 
     test('falls back to first org when active_org_id has no match', () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         ...bootstrapPayload,
         'active_org_id': 'org-unknown',
       });
@@ -674,7 +694,7 @@ void main() {
     });
 
     test('returns BootstrapError on 401', () async {
-      mockDio.mockPostResponse(
+      adapter.stubJson('POST',
         {'error': 'Unauthorized'},
         statusCode: 401,
       );
@@ -686,7 +706,7 @@ void main() {
     });
 
     test('returns BootstrapError when organizations list is empty', () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'organizations': <dynamic>[],
         'active_org_id': null,
       });
@@ -697,7 +717,7 @@ void main() {
     });
 
     test('returns BootstrapError when organizations key is absent', () async {
-      mockDio.mockPostResponse({'active_org_id': 'org-1'});
+      adapter.stubJson('POST', {'active_org_id': 'org-1'});
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
@@ -705,7 +725,7 @@ void main() {
     });
 
     test('uses zero defaults when entitlements key is absent', () async {
-      mockDio.mockPostResponse({
+      adapter.stubJson('POST', {
         'organizations': [
           {
             'id': 'org-1',
@@ -728,87 +748,34 @@ void main() {
     });
 
     test('returns BootstrapError on 500 after max retries', () async {
-      mockDio.mockPostResponse({'error': 'Server error'}, statusCode: 500);
+      adapter.stubJson('POST', {'error': 'Server error'}, statusCode: 500);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
       expect(result, isA<BootstrapError>());
-      expect(mockDio.postCallCount, 3);
+      expect(adapter.requestCount('POST'), 3);
     });
 
     test('retries on connectionTimeout and succeeds', () async {
-      mockDio.mockPostError(DioExceptionType.connectionTimeout,
-          attemptNumber: 0);
-      mockDio.mockPostResponse(bootstrapPayload, attemptNumber: 1);
+      adapter.enqueueError('POST', DioExceptionType.connectionTimeout);
+      adapter.enqueueJson('POST', bootstrapPayload);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
       expect(result, isA<BootstrapSuccess>());
-      expect(mockDio.postCallCount, 2);
+      expect(adapter.requestCount('POST'), 2);
     });
 
     test('returns BootstrapError on connectionError after max retries',
         () async {
-      mockDio.mockPostError(DioExceptionType.connectionError);
+      adapter.stubError('POST', DioExceptionType.connectionError);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
       expect(result, isA<BootstrapError>());
       expect((result as BootstrapError).error,
           'Network error. Please try again.');
-      expect(mockDio.postCallCount, 3);
-    });
-  });
-
-  group('MockProvisioningDio per-attempt response data', () {
-    test('post returns per-attempt data when attemptNumber matches', () async {
-      // Attempt 0: connection error (triggers retry), attempt 1: success
-      mockDio.mockPostError(DioExceptionType.connectionTimeout, attemptNumber: 0);
-      mockDio.mockPostResponse(
-        {'ok': true, 'token': 'sk-retry-key', 'received': <String, dynamic>{}},
-        attemptNumber: 1,
-      );
-
-      final event = ProvisioningEvent(
-        action: 'provision_api_key',
-        name: 'u1',
-        email: 'u1@example.com',
-      );
-      final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
-
-      expect(result, isA<ProvisioningSuccess>());
-      expect((result as ProvisioningSuccess).apiKey, 'sk-retry-key');
-      expect(mockDio.postCallCount, 2);
-    });
-
-    test('get returns per-attempt data when attemptNumber matches', () async {
-      mockDio.mockGetError(DioExceptionType.connectionTimeout, attemptNumber: 0);
-      mockDio.mockGetResponse(
-        {'ok': true, 'status': 'healthy'},
-        statusCode: 200,
-        attemptNumber: 1,
-      );
-
-      final result =
-          await ProvisioningService.checkHealth('https://receiver.example.com');
-
-      expect(result, true);
-      expect(mockDio.getCallCount, 2);
-    });
-
-    test('get falls back to global response when attempt has no override',
-        () async {
-      mockDio.mockGetResponse({'ok': true});
-
-      final result =
-          await ProvisioningService.checkHealth('https://receiver.example.com');
-
-      expect(result, true);
-      expect(mockDio.getCallCount, 1);
+      expect(adapter.requestCount('POST'), 3);
     });
   });
 }
-
-// =============================================================================
-// Mock Dio Implementation
-// =============================================================================

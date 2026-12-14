@@ -23,8 +23,49 @@ class MockHttpAdapter implements HttpClientAdapter {
 
   final Map<String, _Stub> _stubs = {};
 
+  /// One-shot answers, consumed in order before the standing stubs.
+  final Map<String, List<_Stub>> _queued = {};
+
   int requestCount(String method) =>
       requestLog.where((r) => r.method == method.toUpperCase()).length;
+
+  /// The decoded JSON body of every [method] request, in order.
+  List<Map<String, dynamic>> jsonBodies(String method) => requestLog
+      .where((r) => r.method == method.toUpperCase())
+      .map((r) => jsonDecode(r.data as String) as Map<String, dynamic>)
+      .toList();
+
+  /// Answer the next [method] request once with [data], before any standing stub.
+  /// Queued answers are consumed in the order they were added (retry sequences).
+  void enqueueJson(
+    String method,
+    Map<String, dynamic> data, {
+    int statusCode = 200,
+    String? path,
+  }) {
+    _enqueue(method, path, _Stub(data: data, statusCode: statusCode));
+  }
+
+  /// Fail the next [method] request once with a [DioException] of [type].
+  void enqueueError(String method, DioExceptionType type, {String? path}) {
+    _enqueue(method, path, _Stub(errorType: type));
+  }
+
+  void _enqueue(String method, String? path, _Stub stub) =>
+      _queued.putIfAbsent(_key(method, path), () => []).add(stub);
+
+  /// Respond to [method] requests with a raw [body], such as an HTML error page
+  /// from something in front of the Worker.
+  void stubText(
+    String method,
+    String body, {
+    int statusCode = 200,
+    String contentType = 'text/html',
+    String? path,
+  }) {
+    _stubs[_key(method, path)] =
+        _Stub(text: body, statusCode: statusCode, contentType: contentType);
+  }
 
   /// Respond to [method] requests with [data] as a JSON body.
   ///
@@ -78,16 +119,7 @@ class MockHttpAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requestLog.add(options);
-    // Longest suffix wins so overlapping stubs (e.g. '/send' vs '/resend')
-    // resolve to the most specific match rather than insertion order.
-    final pathStubs = _stubs.entries.where((e) =>
-        e.key.startsWith('${options.method} ') &&
-        options.path.endsWith(e.key.split(' ')[1]));
-    final stub = pathStubs.isNotEmpty
-        ? pathStubs
-            .reduce((a, b) => a.key.length >= b.key.length ? a : b)
-            .value
-        : _stubs[options.method];
+    final stub = _takeQueued(options) ?? _standing(options);
     if (stub == null) {
       throw StateError(
           'MockHttpAdapter: no stub for ${options.method} ${options.path}');
@@ -102,13 +134,37 @@ class MockHttpAdapter implements HttpClientAdapter {
       throw DioException(requestOptions: options, type: stub.errorType!);
     }
     return ResponseBody.fromString(
-      jsonEncode(stub.data),
+      stub.text ?? jsonEncode(stub.data),
       stub.statusCode,
       headers: {
-        Headers.contentTypeHeader: [Headers.jsonContentType],
+        Headers.contentTypeHeader: [stub.contentType ?? Headers.jsonContentType],
         ...?stub.headers,
       },
     );
+  }
+
+  /// The key of the most specific stub for [options]: the longest matching path
+  /// suffix (so '/send' and '/resend' do not shadow each other), else the method.
+  String? _matchingKey(Iterable<String> keys, RequestOptions options) {
+    final pathKeys = keys.where((k) =>
+        k.startsWith('${options.method} ') &&
+        options.path.endsWith(k.split(' ')[1]));
+    if (pathKeys.isNotEmpty) {
+      return pathKeys.reduce((a, b) => a.length >= b.length ? a : b);
+    }
+    return keys.contains(options.method) ? options.method : null;
+  }
+
+  _Stub? _takeQueued(RequestOptions options) {
+    final key = _matchingKey(
+        _queued.entries.where((e) => e.value.isNotEmpty).map((e) => e.key),
+        options);
+    return key == null ? null : _queued[key]!.removeAt(0);
+  }
+
+  _Stub? _standing(RequestOptions options) {
+    final key = _matchingKey(_stubs.keys, options);
+    return key == null ? null : _stubs[key];
   }
 
   @override
@@ -123,6 +179,8 @@ class _Stub {
     this.errorType,
     this.gate,
     this.never = false,
+    this.text,
+    this.contentType,
   });
 
   final Map<String, dynamic> data;
@@ -131,4 +189,8 @@ class _Stub {
   final DioExceptionType? errorType;
   final Completer<void>? gate;
   final bool never;
+
+  /// A raw body sent instead of [data] as JSON.
+  final String? text;
+  final String? contentType;
 }

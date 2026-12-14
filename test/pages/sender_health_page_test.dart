@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/pages/sender_health_page.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
-import '../helpers/mock_provisioning_dio.dart';
+import '../helpers/mock_http_adapter.dart';
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -15,12 +15,12 @@ void main() {
   const lastCheckPrefix = 'Last check:';
   const refreshLabel = 'Refresh';
 
-  late MockProvisioningDio mockDio;
+  late MockHttpAdapter adapter;
 
   setUp(() {
     setUpOverflowErrorSuppression();
-    mockDio = MockProvisioningDio();
-    ProvisioningService.setDioForTesting(mockDio);
+    adapter = MockHttpAdapter();
+    ProvisioningService.setDioForTesting(dioWithMockAdapter(adapter));
   });
 
   tearDown(() {
@@ -52,7 +52,7 @@ void main() {
     group('structure', () {
       testWidgets('renders heading, card title, version and refresh button',
           (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        adapter.stubJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();
@@ -64,7 +64,7 @@ void main() {
       });
 
       testWidgets('shows no back button when onBack is null', (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        adapter.stubJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();
@@ -73,7 +73,7 @@ void main() {
       });
 
       testWidgets('back button triggers onBack callback', (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        adapter.stubJson('GET', {'ok': true});
         var backCalled = false;
 
         await pumpSenderHealthPage(tester, onBack: () => backCalled = true);
@@ -88,28 +88,36 @@ void main() {
     group('initial health check', () {
       testWidgets('shows a spinner and no status while the check is pending',
           (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        final gate = adapter.stubDelayedJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
+        await tester.pump();
 
         expect(find.byType(CircularProgressIndicator), findsOneWidget);
         expect(find.text(healthyLabel), findsNothing);
         expect(find.text(unhealthyLabel), findsNothing);
         expect(find.textContaining(lastCheckPrefix), findsNothing);
+
+        gate.complete();
+        await tester.pumpAndSettle();
       });
 
       testWidgets('disables refresh while the check is pending',
           (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        final gate = adapter.stubDelayedJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
+        await tester.pump();
 
         expect(refreshButton(tester).onPressed, isNull);
+
+        gate.complete();
+        await tester.pumpAndSettle();
       });
 
       testWidgets('shows Healthy badge and last-check time when ok:true',
           (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        adapter.stubJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();
@@ -119,17 +127,17 @@ void main() {
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(find.textContaining(lastCheckPrefix), findsOneWidget);
         expect(refreshButton(tester).onPressed, isNotNull);
-        expect(mockDio.getCallCount, 1);
+        expect(adapter.requestCount('GET'), 1);
       });
 
       group('shows Unhealthy badge', () {
         final cases = <String, void Function()>{
           'when the service answers 200 with ok:false': () =>
-              mockDio.mockGetResponse({'ok': false}),
+              adapter.stubJson('GET', {'ok': false}),
           'when the service answers 500': () =>
-              mockDio.mockGetResponse({'error': 'down'}, statusCode: 500),
+              adapter.stubJson('GET', {'error': 'down'}, statusCode: 500),
           'when every connection attempt fails': () =>
-              mockDio.mockGetError(DioExceptionType.connectionError),
+              adapter.stubError('GET', DioExceptionType.connectionError),
         };
 
         for (final entry in cases.entries) {
@@ -151,34 +159,32 @@ void main() {
     group('refresh', () {
       testWidgets('re-queries the service and reflects the new answer',
           (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        adapter.stubJson('GET', {'ok': true});
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();
         expect(find.text(healthyLabel), findsOneWidget);
 
-        mockDio.mockGetResponse({'ok': false});
+        adapter.stubJson('GET', {'ok': false});
         await tester.tap(find.text(refreshLabel));
         await tester.pumpAndSettle();
 
-        expect(mockDio.getCallCount, 2);
+        expect(adapter.requestCount('GET'), 2);
         expect(find.text(unhealthyLabel), findsOneWidget);
         expect(find.text(healthyLabel), findsNothing);
       });
 
       testWidgets('keeps the previous badge visible while a refresh is pending',
           (tester) async {
-        mockDio.mockGetResponse({'ok': true});
+        adapter.stubJson('GET', {'ok': true});
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();
         // Hold the refresh in flight: a transient error on its first attempt
         // sends the service into its retry backoff, which the injected
-        // retryDelay keeps open until the test releases it. The mock numbers
-        // attempts by its lifetime call count, and the initial check was call 0.
+        // retryDelay keeps open until the test releases it. The retry then
+        // falls through to the standing ok:true stub.
         final backoff = Completer<void>();
         ProvisioningService.retryDelay = (_) => backoff.future;
-        mockDio.mockGetError(DioExceptionType.connectionTimeout,
-            attemptNumber: 1);
-        mockDio.mockGetResponse({'ok': true}, attemptNumber: 2);
+        adapter.enqueueError('GET', DioExceptionType.connectionTimeout);
 
         await tester.tap(find.text(refreshLabel));
         await tester.pump();
