@@ -1,0 +1,58 @@
+# Run each Cloudflare Worker's vitest suite, and the shared workers/lib suite, on
+# every PR that touches them. Before this, only `npm run test:workers` ran them,
+# by hand, so the provisioning endpoint the post-login Action calls could merge red.
+# No credentials: the suites stub the network at fetch.
+name: Worker Tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'workers/**'
+      - '.github/workflows/worker-tests.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'workers/**'
+      - '.github/workflows/worker-tests.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: "worker-tests-${{ github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  vitest:
+    name: vitest (${{ matrix.worker }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [lib, api-gateway, contact-form, sender-worker, stripe-webhook]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      # Every worker imports workers/lib by relative path, and lib's own
+      # dependencies (zod) resolve from workers/lib/node_modules.
+      - name: Install workers/lib dependencies
+        working-directory: workers/lib
+        run: npm install
+
+      - name: Install worker dependencies
+        if: matrix.worker != 'lib'
+        working-directory: workers/${{ matrix.worker }}
+        run: npm install
+
+      - name: Run vitest suite
+        working-directory: workers/${{ matrix.worker }}
+        run: npm test
