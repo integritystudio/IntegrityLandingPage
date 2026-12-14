@@ -26,8 +26,8 @@ $$;
 
 create or replace function public.add_event(metric text, qty bigint, latency integer, at timestamptz) returns void
 language sql as $$
-  insert into public.usage_events (organization_id, metric_key, quantity, latency_ms, created_at)
-  values ('00000000-0000-0000-0000-00000000000a', metric, qty, latency, at)
+  insert into public.usage_events (organization_id, route, request_id, source, metric_key, quantity, latency_ms, created_at)
+  values ('00000000-0000-0000-0000-00000000000a', '/v1/ingest', gen_random_uuid()::text, 'api', metric, qty, latency, at)
 $$;
 
 -- T1 backfill recomputes what the ledger vouches for, and nothing else
@@ -72,8 +72,8 @@ rollback;
 
 -- T7 increments accumulate across many inserts
 begin;
-insert into public.usage_events (organization_id, metric_key, quantity, latency_ms, created_at)
-select '00000000-0000-0000-0000-00000000000a', 'bulk', 2, 10, '2026-09-23 00:00Z' from generate_series(1, 50);
+insert into public.usage_events (organization_id, route, request_id, source, metric_key, quantity, latency_ms, created_at)
+select '00000000-0000-0000-0000-00000000000a', '/v1/ingest', gen_random_uuid()::text, 'api', 'bulk', 2, 10, '2026-09-23 00:00Z' from generate_series(1, 50);
 select assert_eq('T7 fifty events accumulate', bucket_of('bulk', '2026-09-23'), '100/50/10.00/50');
 rollback;
 

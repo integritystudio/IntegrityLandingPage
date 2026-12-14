@@ -15,7 +15,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATION="$HERE/../../migrations/20261209020000_revoke_public_function_execute.sql"
 PORT=55445
 RUN_PREFIX=revokepublicexec
-FROM_MIGRATIONS=1
 
 # shellcheck source=../_lib/pg-harness.sh
 source "$HERE/../_lib/pg-harness.sh" "$@"

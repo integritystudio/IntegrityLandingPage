@@ -4,20 +4,20 @@ Assertion harnesses that run a migration against a **throwaway local Postgres
 cluster**. No Supabase credentials are read, nothing remote is contacted, and
 nothing is written to any hosted database.
 
-Each suite builds a cluster in `mktemp -d`, loads a fixture replicating the
-slice of prd schema under test, applies the migration, runs assertions, and
-tears the cluster down.
+Each suite builds a cluster in `mktemp -d`, builds production's schema from
+`supabase/migrations` (`_lib/supabase-platform.sql`, standing in for what a hosted
+Supabase project starts with: the API roles, the `auth`, `extensions` and `vault`
+schemas, the hosted `auth.*` bodies and default privileges; then every migration
+that sorts before the one under test), loads `fixture.sql` (seed rows only), applies
+the migration and any `FOLLOWUPS`, runs assertions, and tears the cluster down. A
+schema change in any migration therefore reaches every suite; nothing is copied.
 
-A suite whose `run.sh` sets `FROM_MIGRATIONS=1` builds its schema from
-`supabase/migrations` instead of a hand-written slice: `_lib/supabase-platform.sql`
-(the roles, the `auth`, `extensions` and `vault` schemas and the hosted default
-privileges a Supabase project starts with), then every migration that sorts before
-the one under test. Its `fixture.sql` then holds seed rows only, so a schema change
-in any migration reaches the suite instead of drifting past a copied slice. The key
-suites (`api-key-*`, `api-keys-restrict-delete`, `provider-accounts`,
-`revoke-public-execute`, `drop-billing-rpcs`) run this way. Seeds must satisfy
-production's constraints: an org with a billing status needs a Stripe customer, and
-`quota_version` starts at 1.
+Seeds must satisfy production's constraints: an org with a billing status needs a
+Stripe customer, `users.auth0_id` and `api_keys.prefix` are required, `usage_events`
+needs a route, request id and source, and `quota_version` starts at 1. A caller signs
+in with `set_config('request.jwt.claims', '{"sub": …}', true)`, as PostgREST does.
+Objects only production holds, never created by a migration (`handle_new_user`, three of
+the billing and Vault functions), are created in the seed.
 
 ## Running
 
@@ -97,8 +97,8 @@ Mutation-checked: run against an empty migration, T1a fails.
 
 Covers `migrations/20260929010000_default_org_from_first_membership.sql` (CR50),
 which sets a user's `default_organization_id` from their first active membership
-when it is null, and backfills it from the oldest active membership. The fixture
-applies the UA04 tier migration first, so `tier` following the new default is
+when it is null, and backfills it from the oldest active membership. The UA04 tier
+migration precedes it in the chain, so `tier` following the new default is
 tested too. Port 55435.
 
 | | assertion |
@@ -123,7 +123,7 @@ that block's invariant.
 Covers `migrations/20260930000000_api_keys_restrict_delete.sql` (UA13), which turns
 `api_keys`' two foreign keys from `ON DELETE CASCADE` into `RESTRICT`, so deleting a
 user or org can no longer drop key rows while their AUTH KV records keep
-authenticating. The fixture carries production's `auth.users → public.users` CASCADE,
+authenticating. The schema carries production's `auth.users → users.auth_user_id` CASCADE,
 so the Supabase admin delete path is tested too. Port 55436.
 
 | | assertion |
@@ -143,7 +143,7 @@ Mutation-checked: run against a no-op migration, the suite fails at T1a.
 
 Covers `migrations/20261001000000_default_org_set_at.sql`, which stamps
 `users.default_organization_set_at` whenever `default_organization_id` changes. The
-fixture reuses `default-org-from-membership/`'s and applies the CR50 migration, so
+seed is `default-org-from-membership/`'s and the CR50 migration precedes it, so
 the stamp is tested against the trigger that sets most defaults. Port 55437.
 
 | | assertion |
@@ -164,9 +164,9 @@ for `now()` (S2c), and `<>` for `is distinct from` (S2c) each fail the suite.
 
 Covers `migrations/20261005000000_drop_client_write_policies.sql`, which drops the three
 policies that let a signed-in caller write `users` and `api_keys` through PostgREST. The
-fixture carries every policy production holds on both tables and the hosted bodies of
-`auth.jwt()`, `auth.uid()` and `auth.role()`, so callers are set up the way PostgREST
-sets them up. Port 55438.
+schema carries every policy the migrations give both tables, and the platform file the
+hosted bodies of `auth.jwt()`, `auth.uid()` and `auth.role()`, so callers are set up the
+way PostgREST sets them up. Port 55438.
 
 | | assertion |
 |---|---|
@@ -189,9 +189,9 @@ service role's insert grant (S1), each fails the suite.
 
 Covers `migrations/20261006000000_retire_user_profiles.sql` (CR61 step 7), which drops the
 legacy `user_profiles` table, the `handle_new_user` trigger on `auth.users` that fed it, the
-`user_details` view that joined it, and `users`' last client write policy. The fixture
-reuses `client-write-policies/`'s with that migration applied, then adds the four objects as
-production holds them (the trigger function verbatim). Port 55439.
+`user_details` view that joined it, and `users`' last client write policy. The chain
+supplies the table, its policies and the view; the seed adds the `handle_new_user` trigger,
+which no migration created (the function verbatim). Port 55439.
 
 | | assertion |
 |---|---|
@@ -217,10 +217,9 @@ every `auth.uid()` read policy — 22 policies on 13 tables, plus `user_ancestor
 with one policy per table over `current_app_user_id()` (an Auth0 subject via
 `users.auth0_id`, a Supabase Auth uuid via `auth_user_links`) and
 `current_user_org_ids(roles)`, together with its follow-up
-`20261007010000_resolvers_revoke_anon_execute.sql` (the harness's `FOLLOWUPS`). The fixture
-chains `retire-user-profiles/` with its migration applied, adds the nine other tables with
-production's policies verbatim, sets the hosted project's default function privileges, and
-**pre-checks that a read under an `auth0|…` subject raises 22P02 before the migration**, so a
+`20261007010000_resolvers_revoke_anon_execute.sql` (the harness's `FOLLOWUPS`). The chain
+supplies the nine other tables and their policies; the seed reuses `client-write-policies/`'s
+and **pre-checks that a read under an `auth0|…` subject raises 22P02 before the migration**, so a
 fixture that is not production's shape fails before proving anything. Port 55440.
 
 | | assertion |
@@ -252,7 +251,7 @@ fixture the first migration alone now fails A7d, as production did.
 Covers `migrations/20261010000000_api_key_requests.sql`: the `api_key_requests` claim table
 and the two functions that share its primary key — `create_api_key_for_request` (claim, then
 insert the key, in one transaction) and `abandon_api_key_request` (claim or mark abandoned,
-return the key a committed create made). The fixture holds the `api_keys` slice with
+return the key a committed create made). The schema holds `api_keys` with
 production's types and constraints, the three API roles (`service_role` bypassing RLS) and
 the hosted default table and function privileges. `run.sh` adds two two-session checks after
 `verify.sql`. Port 55441.
@@ -277,7 +276,7 @@ Dropping the revokes fails T2a; skipping the claim check in the create fails T4b
 Covers `migrations/20261210000000_api_key_click_attempts.sql`: the `api_key_click_attempts`
 table and `supersede_api_key_attempts`, which under a per-click advisory lock abandons every
 earlier attempt of a click and records the new one (observability-toolkit sign-up review
-S8). The fixture is the `api-key-quota` one plus the quota migration, so creates run as
+S8). The quota migration precedes it in the chain, so creates run as
 production's do. `run.sh` adds two two-session checks after `verify.sql`. Port 55443.
 
 | | assertion |
@@ -298,8 +297,8 @@ production's do. `run.sh` adds two two-session checks after `verify.sql`. Port 5
 
 Covers `migrations/20261213000000_provider_accounts.sql`: `organizations.key_binding_policy`,
 the `provider_accounts` table, its binding trigger, the revoke cascade from `api_keys`, and
-`bind_provider_account`. The fixture is `api-key-access/`'s plus a stand-in
-`current_app_user_id()` read from a setting. `run.sh` adds one two-session check after
+`bind_provider_account`. The seed is `api-key-access/`'s, and callers sign in
+through the real `current_app_user_id()`. `run.sh` adds one two-session check after
 `verify.sql`. Port 55447.
 
 | | assertion |
@@ -341,7 +340,7 @@ failing step):
 
 ## Writing a new suite
 
-Copy the three-file shape: `fixture.sql`, `verify.sql`, `run.sh`. A `run.sh` is only
+Copy the three-file shape: `fixture.sql` (seed rows only), `verify.sql`, `run.sh`. A `run.sh` is only
 its header comment (lines 2-12 are its `--help`), `set -euo pipefail`, and `HERE`,
 `MIGRATION`, `PORT` (unique per suite) and `RUN_PREFIX`, then
 `source "$HERE/../_lib/pg-harness.sh" "$@"`, which does the rest. `_lib/` holds no
@@ -360,9 +359,11 @@ instead of passing quietly.
 
 **3. RLS enabled with no policy returns zero rows — including in a subquery.**
 If policy A on table X reads table Y, and Y has RLS on but no policy, A silently
-matches nothing. The fixture must carry *every* policy in the read chain, not
-just the one under test. This is what broke T3 on the first run: the fixture had
-`organizations` policies but not `organization_memberships` or `auth_user_links`.
+matches nothing. The migration chain supplies every policy in the read chain, but a
+policy production created outside the ledger arrives only at the migration that adopts
+it: `organization-hierarchy` adds `20260803010000` as a follow-up for that reason. This
+is what broke T3 on the first run: `organizations` had policies but
+`organization_memberships` and `auth_user_links` did not.
 
 **4. `security definer` functions do not observe RLS on the tables they read.**
 That is the point — it is how `user_ancestor_org_ids()` avoids infinite
@@ -375,9 +376,8 @@ the definer path keeps working while the inline path goes dark.
 that does `revoke … from public; grant … to authenticated, service_role` leaves `anon`'s
 explicit grant in place there, while a bare local cluster has no such default and the
 suite reads "authenticated+service_role" — measured on 2026-10-06 after `20261007000000`
-pushed. A fixture that creates the API roles must also run
-`alter default privileges for role <owner> in schema public grant execute on functions to
-anon, authenticated, service_role`, or every grant assertion is weaker than production.
+pushed. `_lib/supabase-platform.sql` sets the same default
+privileges; without them every grant assertion is weaker than production.
 
 Prefer assertions that compare against an expected set (`assert_visible`) over
 ones that print rows for a human to eyeball; the latter is how a bypassed-RLS

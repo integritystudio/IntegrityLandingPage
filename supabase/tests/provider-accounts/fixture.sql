@@ -1,6 +1,6 @@
 -- Seed rows for the provider-accounts migration test: the api-key-access seed (users,
 -- organizations, memberships, keys) and the keys the assertions bind to. The schema comes
--- from the migrations before it (FROM_MIGRATIONS in run.sh), current_app_user_id() included,
+-- from the migrations before it (pg-harness.sh), current_app_user_id() included,
 -- so a signed-in caller is named by an Auth0 subject in request.jwt.claims.
 
 \ir ../api-key-access/fixture.sql

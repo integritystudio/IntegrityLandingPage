@@ -1,5 +1,5 @@
 -- Seed rows for the api-key-access migration test. The schema, both reader roles' migrations
--- included, comes from the migrations before it (FROM_MIGRATIONS in run.sh).
+-- included, comes from the migrations before it (pg-harness.sh).
 --
 -- Orgs: ...0a growth/active, ...0b free/active, ...0c enterprise/past_due,
 -- ...0d 'GROWTH'/active (the mapping is case-insensitive), ...0e 'legacy-pro'/active.

@@ -2,16 +2,11 @@
 # supabase/tests/*/run.sh, so this file must never be named run.sh.
 #
 # Sourced by a run.sh that has already set:
-#   HERE       the suite directory (holds fixture.sql and verify.sql)
+#   HERE       the suite directory (holds fixture.sql, seed rows only, and verify.sql)
 #   MIGRATION  the migration under test (overridable with --migration)
 #   PORT       the cluster port (overridable with --port)
 #   RUN_PREFIX the mktemp prefix for the throwaway cluster
 # and optionally:
-#   FROM_MIGRATIONS=1  build the schema from supabase/migrations instead of a hand-written
-#              fixture: _lib/supabase-platform.sql (what hosted Supabase provides), then every
-#              migration that sorts before MIGRATION, then fixture.sql holds seed rows only.
-#              The cut-off is MIGRATION as run.sh set it, so --migration swaps in a mutant
-#              without changing the schema it is applied to.
 #   FOLLOWUPS  an array of migrations applied after MIGRATION, in order, so a suite can
 #              assert the state a later fix-up leaves (--migration still swaps only the
 #              migration under test, so mutants of it run with the fix-ups in place).
@@ -19,7 +14,6 @@
 # The caller's `set -euo pipefail` applies here too.
 
 : "${HERE:?}" "${MIGRATION:?}" "${PORT:?}" "${RUN_PREFIX:?}"
-FROM_MIGRATIONS="${FROM_MIGRATIONS:-0}"
 CHAIN_CUTOFF="$(basename "$MIGRATION")"
 MIGRATIONS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../migrations" && pwd)"
 PLATFORM_SQL="$(dirname "${BASH_SOURCE[0]}")/supabase-platform.sql"
@@ -87,16 +81,17 @@ done
 
 psql_run() { "$PGBIN/psql" -h "$SOCK" -p "$PORT" -U pgtest -d testdb -v ON_ERROR_STOP=1 "$@"; }
 
-if [[ $FROM_MIGRATIONS -eq 1 ]]; then
-  psql_run -q -f "$PLATFORM_SQL"
-  applied=0
-  for earlier in "$MIGRATIONS_DIR"/*.sql; do
-    [[ "$(basename "$earlier")" < "$CHAIN_CUTOFF" ]] || break
-    psql_run -q -f "$earlier" >/dev/null
-    applied=$((applied + 1))
-  done
-  echo "schema built from $applied migrations before $CHAIN_CUTOFF"
-fi
+# The schema is production's as the migrations build it: _lib/supabase-platform.sql (what
+# hosted Supabase provides), then every migration that sorts before MIGRATION. The cut-off is
+# MIGRATION as run.sh set it, so --migration swaps in a mutant without changing the schema.
+psql_run -q -f "$PLATFORM_SQL"
+applied=0
+for earlier in "$MIGRATIONS_DIR"/*.sql; do
+  [[ "$(basename "$earlier")" < "$CHAIN_CUTOFF" ]] || break
+  psql_run -q -f "$earlier" >/dev/null
+  applied=$((applied + 1))
+done
+echo "schema built from $applied migrations before $CHAIN_CUTOFF"
 
 psql_run -q -f "$HERE/fixture.sql"
 echo "fixture loaded"

@@ -15,7 +15,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATION="$HERE/../../migrations/20261213000000_provider_accounts.sql"
 PORT=55447
 RUN_PREFIX=provideraccounts
-FROM_MIGRATIONS=1
 
 # shellcheck source=../_lib/pg-harness.sh
 source "$HERE/../_lib/pg-harness.sh" "$@"

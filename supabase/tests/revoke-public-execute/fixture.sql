@@ -1,6 +1,5 @@
 -- Seed for the revoke-public-function-execute migration test. The schema, both reader roles
--- and every function the chain creates come from the migrations before it (FROM_MIGRATIONS
--- in run.sh); this adds the api-key-access seed, a table whose trigger shows the trigger
+-- and every function the chain creates come from the migrations before it (pg-harness.sh); this adds the api-key-access seed, a table whose trigger shows the trigger
 -- functions still fire, and the production-only functions.
 
 \ir ../api-key-access/fixture.sql

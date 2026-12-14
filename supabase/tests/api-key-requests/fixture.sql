@@ -1,5 +1,5 @@
 -- Seed rows for the api-key-requests migration test. The schema, the API roles and the hosted
--- default privileges come from the migrations before it (FROM_MIGRATIONS in run.sh), so the
+-- default privileges come from the migrations before it (pg-harness.sh), so the
 -- migration's revokes are tested against the grants they must remove (20261007010000).
 
 insert into public.organizations (id, slug, name) values

@@ -38,20 +38,32 @@ create table auth.users (
   created_at timestamptz default now()
 );
 
--- PostgREST sets request.jwt.claims per request; tests set it with set_config.
+-- The hosted project's bodies (pg_get_functiondef, 2026-10-05). They read the claims PostgREST
+-- puts in a GUC, so a test signs in with set_config('request.jwt.claims', ...). uid() and
+-- role() read the setting themselves rather than call auth.jwt(): Postgres inlines them into
+-- RLS policies with the caller's privileges, and a nested call would need USAGE on schema auth.
 create function auth.jwt() returns jsonb language sql stable as $$
-  select coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb
+  select
+    coalesce(
+        nullif(current_setting('request.jwt.claim', true), ''),
+        nullif(current_setting('request.jwt.claims', true), '')
+    )::jsonb
 $$;
 
--- As on the hosted project, uid() and role() read the setting themselves rather than call
--- auth.jwt(): Postgres inlines them into RLS policies with the caller's privileges, and a
--- nested auth.jwt() would need USAGE on schema auth that a custom role does not have.
 create function auth.uid() returns uuid language sql stable as $$
-  select nullif(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub', '')::uuid
+  select
+  coalesce(
+    nullif(current_setting('request.jwt.claim.sub', true), ''),
+    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')
+  )::uuid
 $$;
 
 create function auth.role() returns text language sql stable as $$
-  select nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role'
+  select
+  coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')
+  )::text
 $$;
 
 grant execute on all functions in schema auth to anon, authenticated, service_role, supabase_auth_admin;

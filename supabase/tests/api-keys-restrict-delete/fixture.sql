@@ -1,5 +1,5 @@
 -- Seed rows for the api-keys-restrict-delete migration test (UA13). The schema is built from
--- the migrations before it (FROM_MIGRATIONS in run.sh): api_keys' two CASCADE foreign keys,
+-- the migrations before it (pg-harness.sh): api_keys' two CASCADE foreign keys,
 -- and the auth.users -> users.auth_user_id CASCADE that a Supabase admin deleteUser fires.
 
 insert into auth.users (id) values

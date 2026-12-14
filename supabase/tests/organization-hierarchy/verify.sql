@@ -99,7 +99,7 @@ end $$;
 \echo '--- T3  member of child org sees child AND parent, nothing else'
 begin;
   set local role authenticated;
-  set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000001';
+  set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000001"}';
   select public.assert_role('authenticated');
   select public.assert_visible('T3  chandra (member of team-integritystudio.ai)',
     'integrity-studio-ai, team-integritystudio.ai');
@@ -109,7 +109,7 @@ rollback;
 \echo '--- T4  unrelated user sees only their own org (no parent leak)'
 begin;
   set local role authenticated;
-  set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000002';
+  set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000002"}';
   select public.assert_role('authenticated');
   select public.assert_visible('T4  outsider (member of parentless team-gmail.com)',
     'team-gmail.com');
@@ -119,7 +119,7 @@ rollback;
 \echo '--- T5  no JWT -> zero rows'
 begin;
   set local role authenticated;
-  set local test.auth_uid = '';
+  set local request.jwt.claims = '';
   select public.assert_role('authenticated');
   select public.assert_visible('T5  anonymous', '');
 rollback;
@@ -127,15 +127,15 @@ rollback;
 \echo ''
 \echo '--- T6  inactive membership confers nothing'
 begin;
-  insert into public.users (id, email) values
-    ('33333333-3333-3333-3333-333333333333', 'inactive@integritystudio.ai');
+  insert into public.users (id, auth0_id, email) values
+    ('33333333-3333-3333-3333-333333333333', 'auth0|inactive', 'inactive@integritystudio.ai');
   insert into public.auth_user_links (app_user_id, auth_user_id) values
     ('33333333-3333-3333-3333-333333333333', 'aaaaaaaa-0000-0000-0000-000000000003');
   insert into public.organization_memberships (organization_id, user_id, role, status) values
     ('38567a26-c19c-4b34-9c42-d377761bb50c', '33333333-3333-3333-3333-333333333333', 'admin', 'invited');
 
   set local role authenticated;
-  set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000003';
+  set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000003"}';
   select public.assert_role('authenticated');
   select public.assert_visible('T6  invited-but-not-active member', '');
 rollback;
@@ -143,15 +143,15 @@ rollback;
 \echo ''
 \echo '--- T7  walk is UPWARD only: parent member gains no children'
 begin;
-  insert into public.users (id, email) values
-    ('44444444-4444-4444-4444-444444444444', 'umbrella@integritystudio.ai');
+  insert into public.users (id, auth0_id, email) values
+    ('44444444-4444-4444-4444-444444444444', 'auth0|umbrella', 'umbrella@integritystudio.ai');
   insert into public.auth_user_links (app_user_id, auth_user_id) values
     ('44444444-4444-4444-4444-444444444444', 'aaaaaaaa-0000-0000-0000-000000000004');
   insert into public.organization_memberships (organization_id, user_id, role, status) values
     ('29edb193-ae7f-4863-9bb6-e245da74ec1f', '44444444-4444-4444-4444-444444444444', 'owner', 'active');
 
   set local role authenticated;
-  set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000004';
+  set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000004"}';
   select public.assert_role('authenticated');
   select public.assert_visible('T7  owner of the umbrella org', 'integrity-studio-ai');
 rollback;
@@ -172,7 +172,7 @@ begin;
   -- If UNION dedup failed to absorb the cycle this raises 57014 instead of hanging.
   set local statement_timeout = '5s';
   set local role authenticated;
-  set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000001';
+  set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000001"}';
   select public.assert_role('authenticated');
   select public.assert_visible('T8  member of cycle-a (also still in team-integritystudio.ai)',
     'cycle-a, cycle-b, integrity-studio-ai, team-integritystudio.ai');
@@ -188,7 +188,7 @@ begin;
     ('f4286657-da73-4174-9e49-937f1bb6097f', '22222222-2222-2222-2222-222222222222', 'admin', 'active');
 
   set local role authenticated;
-  set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000002';
+  set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000002"}';
   select public.assert_role('authenticated');
   select public.assert_visible('T9  member of home, two levels below the umbrella',
     'home, integrity-studio-ai, team-gmail.com, team-integritystudio.ai');
@@ -210,7 +210,7 @@ begin
 
   begin
     set local role authenticated;
-    set local test.auth_uid = 'aaaaaaaa-0000-0000-0000-000000000001';
+    set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-000000000001"}';
     perform 1 from public.organizations;
     reset role;
     execute 'drop policy "naive_parent_probe" on public.organizations';
