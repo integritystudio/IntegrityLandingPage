@@ -795,6 +795,7 @@ It never calls `/v1/internal/provision` or Auth0 (it is a sender-worker smoke te
 Rows written under the old encoding can collide with new ones for ids containing `-` or non-ASCII; a long subject can exceed RFC 5321's 64-octet local part (no DB check today); the format test's regex also passes on the old encoding, and there is no astral-character case.
 **Done:** the placeholder is now `unverified-<first 32 hex of sha256(auth0_id)>@invalid`: a fixed 43-octet local part for any id, and the `-` prefix keeps it disjoint from legacy `unverified+` rows. Tests pin a `shasum` vector, the 64-octet bound for long, astral and empty ids, and distinct placeholders for the old colliding pairs.
 
-### TA15: the SQL key-access suites use hand-copied schema slices
+### ✅ TA15: the SQL key-access suites use hand-copied schema slices — done (2026-12-14)
 **Priority:** P3 | `supabase/tests/api-key-*/fixture.sql`
 They run real Postgres and roles but not the migration chain, so they can drift from production. **Fix:** build the fixture from `supabase/migrations`.
+**Done:** `pg-harness.sh` `FROM_MIGRATIONS=1` builds the schema from `_lib/supabase-platform.sql` plus every earlier migration; fixtures are seeds only. Converted the five key suites and `provider-accounts`, `revoke-public-execute`, `drop-billing-rpcs`; all 17 suites pass and each converted suite fails on an empty migration. The real schema corrected four expectations (reader reach before the PUBLIC revoke, authenticated's resolvers, `quota_version` default 1, a signed-in subject for the organizations policy). The other nine suites still use slices.
