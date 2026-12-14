@@ -790,9 +790,10 @@ It never calls `/v1/internal/provision` or Auth0 (it is a sender-worker smoke te
 `contact-form` has `pnpm-lock.yaml` but the job runs `npm install`; `workers/lib` and `sender-worker` have no lockfile, so CI resolves unpinned versions; api-gateway and stripe-webhook have `package-lock.json` but are installed with `npm install`, not `npm ci`. **Fix:** `npm ci` where a lock exists, pnpm for contact-form, lockfiles for the other two.
 **Done:** the root `.gitignore` excluded every `package-lock.json`, so api-gateway's and stripe-webhook's locks were local only; all four npm Workers now commit one (`!workers/*/package-lock.json`) and CI runs `npm ci`; contact-form runs `pnpm install --frozen-lockfile` with `packageManager: pnpm@12.29.0`. pnpm's strict layout exposed that contact-form imported `zod` without declaring it (npm had hoisted a transitive copy); now declared.
 
-### TA14: placeholder encoding edge cases (review)
+### ✅ TA14: placeholder encoding edge cases — done (2026-12-14)
 **Priority:** P4 | `workers/api-gateway/src/routes/provision.ts` `unverifiedPlaceholderEmail`
 Rows written under the old encoding can collide with new ones for ids containing `-` or non-ASCII; a long subject can exceed RFC 5321's 64-octet local part (no DB check today); the format test's regex also passes on the old encoding, and there is no astral-character case.
+**Done:** the placeholder is now `unverified-<first 32 hex of sha256(auth0_id)>@invalid`: a fixed 43-octet local part for any id, and the `-` prefix keeps it disjoint from legacy `unverified+` rows. Tests pin a `shasum` vector, the 64-octet bound for long, astral and empty ids, and distinct placeholders for the old colliding pairs.
 
 ### TA15: the SQL key-access suites use hand-copied schema slices
 **Priority:** P3 | `supabase/tests/api-key-*/fixture.sql`
