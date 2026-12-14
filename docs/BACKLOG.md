@@ -759,7 +759,8 @@ Unrouted requests now fail the test; a stateful `users` fake with the real uniqu
 **Priority:** P2 | `workers/api-gateway/src/routes/provision.test.ts:71-79,176,408,456-468`
 The comment says an unrouted request fails the test by name; `lib/supabase.ts:127` catches the throw and the handler answers 503, so a stray request passes the 503 tests. Unique and NOT NULL constraints are scripted, not enforced; the S14 race is a canned 409, never two concurrent `handleProvision` calls; idempotency is tested only against a row that already exists, never insert-then-repeat. **Fix:** a stateful fake with unique keys (like `supabase/tests/edge-functions/fake-backend.ts`), or a tier on `supabase/tests/_lib/pg-harness.sh` with the real `users` DDL.
 
-### TA08: `workers/lib/api-keys.test.ts` mocks our own client and asserts weakly
+### ✅ TA08 — done (2026-12-14): `workers/lib/api-keys.test.ts` mocks our own client and asserts weakly
+The tests run the real client over a filtering `api_keys` stub, cover `revoked_at` with an active status, assert status and message, and use a full-length wrong hash (branch `fix/provisioning-audit`).
 **Priority:** P3 | `workers/lib/api-keys.test.ts:106-321,127,165,206,226,328,343-350`
 A `vi.fn()` Supabase client ignores filters. The revoked tests set `status:'revoked'`, which a later check also rejects, so `revoked_at` set with `status:'active'` is untested. Several cases assert only `ok === false`; the `deadbeef` hash exercises a length mismatch, not a hash mismatch. **Fix:** `createSupabaseFetchStub`, the revoked-only case, status and message assertions, a full-length wrong hash.
 
