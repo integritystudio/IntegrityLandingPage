@@ -32,12 +32,8 @@ sealed class ProvisioningResponse {
 /// Successful provisioning response with API key.
 class ProvisioningSuccess extends ProvisioningResponse {
   final String apiKey;
-  final Map<String, dynamic> received;
 
-  const ProvisioningSuccess({
-    required this.apiKey,
-    required this.received,
-  });
+  const ProvisioningSuccess({required this.apiKey});
 }
 
 /// Provisioning error response.
@@ -311,12 +307,7 @@ class ProvisioningService {
             return const ProvisioningError(
                 error: _errorUnexpected, outcomeUnknown: true);
           }
-          return ProvisioningSuccess(
-            apiKey: apiKey,
-            received: data['received'] is Map
-                ? Map<String, dynamic>.from(data['received'] as Map)
-                : const <String, dynamic>{},
-          );
+          return ProvisioningSuccess(apiKey: apiKey);
         }
 
         // Non-retryable: client error or unexpected status

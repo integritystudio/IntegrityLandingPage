@@ -68,12 +68,11 @@ void main() {
   });
 
   group('sendEvent', () {
-    test('returns ProvisioningSuccess with apiKey and received on 200',
+    test('returns ProvisioningSuccess with the token on 200',
         () async {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-test-key-123',
-        'received': <String, dynamic>{},
       });
 
       final event = ProvisioningEvent(
@@ -86,7 +85,6 @@ void main() {
 
       expect(result, isA<ProvisioningSuccess>());
       expect((result as ProvisioningSuccess).apiKey, 'sk-test-key-123');
-      expect(result.received, isA<Map<String, dynamic>>());
     });
 
     test('retries on 500 and succeeds on third attempt', () async {
@@ -95,7 +93,6 @@ void main() {
       adapter.enqueueJson('POST', {
           'ok': true,
           'token': 'sk-recovered',
-          'received': <String, dynamic>{},
         }, statusCode: 200);
 
       final event = ProvisioningEvent(
@@ -266,7 +263,6 @@ void main() {
       adapter.enqueueJson('POST', {
           'ok': true,
           'token': 'sk-recovered',
-          'received': <String, dynamic>{},
         }, statusCode: 200);
 
       final event = ProvisioningEvent(
@@ -286,7 +282,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
-        'received': <String, dynamic>{},
       });
 
       final event = ProvisioningEvent(
@@ -309,7 +304,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
-        'received': <String, dynamic>{},
       });
 
       final event = ProvisioningEvent(
@@ -331,7 +325,6 @@ void main() {
       adapter.enqueueJson('POST', {
           'ok': true,
           'token': 'sk-key',
-          'received': <String, dynamic>{},
         }, statusCode: 200);
 
       final event = ProvisioningEvent(
@@ -357,7 +350,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
-        'received': <String, dynamic>{},
       });
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -380,7 +372,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
-        'received': <String, dynamic>{},
       });
       final event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -414,7 +405,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
-        'received': <String, dynamic>{},
       });
 
       final event = ProvisioningEvent(

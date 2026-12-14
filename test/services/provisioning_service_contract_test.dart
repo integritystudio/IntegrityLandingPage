@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:integrity_studio_ai/services/provisioning_error_messages.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
 
 import '../helpers/mock_http_adapter.dart';
+import '../helpers/provisioning_contract.dart';
 
 /// Contract tests for ProvisioningService.
 ///
@@ -42,7 +44,7 @@ void main() {
   group('SendRequestSchema contract', () {
     /// Links to: workers/sender-worker/src/types.ts:82–92
     test('sends action, name, email and the request id, with no tier or extras, when orgName is null', () async {
-      adapter.stubJson('POST', {'ok': true, 'token': 'sk-test123', 'received': {}});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -54,7 +56,7 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: POST body matches SendRequestSchema (no org_name when null)
       expect(adapter.jsonBodies('POST').last, {
@@ -68,7 +70,7 @@ void main() {
     });
 
     test('sends org_name in snake_case when provided', () async {
-      adapter.stubJson('POST', {'ok': true, 'token': 'sk-test123', 'received': {}});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -81,7 +83,7 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: POST body includes org_name in snake_case (SendRequestSchema)
       expect(adapter.jsonBodies('POST').last, {
@@ -94,7 +96,7 @@ void main() {
     });
 
     test('action is always provision_api_key', () async {
-      adapter.stubJson('POST', {'ok': true, 'token': 'sk-test123', 'received': {}});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -112,7 +114,7 @@ void main() {
     });
 
     test('JWT is sent in x-session-data header as base64', () async {
-      adapter.stubJson('POST', {'ok': true, 'token': 'sk-test123', 'received': {}});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -124,7 +126,7 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: JWT is sent via the x-session-data header, base64-encoded,
       // and not in the POST body
@@ -134,7 +136,7 @@ void main() {
     });
 
     test('Content-Type is application/json', () async {
-      adapter.stubJson('POST', {'ok': true, 'token': 'sk-test123', 'received': {}});
+      adapter.stubJson('POST', receiverSuccess.body);
 
       const event = ProvisioningEvent(
         action: 'provision_api_key',
@@ -146,7 +148,7 @@ void main() {
       // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt);
 
-      // Assert: response is a success (received field is an object, not a string)
+      // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: the request declares a JSON body, and the body decodes as one
       expect(adapter.requestLog.last.headers[Headers.contentTypeHeader],
@@ -186,7 +188,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'apiKey': _productionToken,
-        'received': <String, dynamic>{},
       });
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
@@ -207,7 +208,6 @@ void main() {
       adapter.stubJson('POST', {
         'ok': true,
         'token': '',
-        'received': {'action': 'provision_api_key'},
       });
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
@@ -289,47 +289,43 @@ void main() {
     });
   });
 
-  group('Error response contract', () {
-    /// Links to: workers/lib/http/responses.ts (errorResponse helper)
-    test('all error status codes return { error: string }', () async {
-      const errorStatuses = [400, 401, 403, 500];
-      const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
+  // Every answer the receiver builds (see helpers/provisioning_contract.dart).
+  group('Receiver answers from the golden file', () {
+    const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
+    const event = ProvisioningEvent(
+      action: 'provision_api_key',
+      name: 'test',
+      email: 'test@example.com',
+    );
+    const retriedStatuses = {500, 504};
 
-      for (final status in errorStatuses) {
-        adapter.stubJson('POST', {'error': 'test error'}, statusCode: status);
+    test('the success answer yields its token', () async {
+      adapter.stubJson('POST', receiverSuccess.body, statusCode: receiverSuccess.status);
 
-        const event = ProvisioningEvent(
-          action: 'provision_api_key',
-          name: 'test',
-          email: 'test@example.com',
-        );
-
-        // Act
-        final result = await ProvisioningService.sendEvent(event, jwt: jwt);
-
-        // Assert
-        expect(result, isA<ProvisioningError>(), reason: 'status code $status');
-      }
-    });
-
-    test('{ error: string } on 401 returns ProvisioningError', () async {
-      adapter.stubJson('POST',
-        {'error': 'invalid signature'},
-        statusCode: 401,
-      );
-      const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
-
-      const event = ProvisioningEvent(
-        action: 'provision_api_key',
-        name: 'test',
-        email: 'test@example.com',
-      );
-
-      // Act
       final result = await ProvisioningService.sendEvent(event, jwt: jwt);
 
-      // Assert
-      expect(result, isA<ProvisioningError>());
+      expect((result as ProvisioningSuccess).apiKey, receiverSuccess.body['token']);
     });
+
+    for (final answer in receiverErrors) {
+      test('${answer.name} (${answer.status}) yields its code and reason', () async {
+        adapter.stubJson('POST', answer.body, statusCode: answer.status);
+
+        final result = await ProvisioningService.sendEvent(event, jwt: jwt);
+
+        final error = result as ProvisioningError;
+        expect(error.code, answer.body['code']);
+        expect(error.reason, answer.body['reason']);
+        expect(error.details.retryAfterSeconds,
+            (answer.body['details'] as Map<String, dynamic>?)?['retryAfterSeconds']);
+        // Outcome-unknown keeps the request id for the next click: after a retried 5xx,
+        // or when the receiver says a key may be live.
+        expect(
+          error.outcomeUnknown,
+          retriedStatuses.contains(answer.status) ||
+              answer.body['reason'] == ProvisioningErrorReason.keyCleanupFailed,
+        );
+      });
+    }
   });
 }
