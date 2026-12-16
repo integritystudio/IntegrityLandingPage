@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../theme/theme.dart';
 
 /// Shared hero used by marketing sub-pages (Features, Status, etc.).

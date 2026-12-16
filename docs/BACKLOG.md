@@ -719,6 +719,47 @@ Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys
 `api-keys-revoke` and `api-keys-list` have no handler tests; no test runs the sender's real output through the receiver's real signature check; the sender's `RequestData` Sentry filter is tested only against a mocked SDK; `api-keys-rotate` copies the old key's tier rather than resolving the org's plan.
 
 
+## Bug-detective follow-ups 2026-12-16 (BD01–BD07)
+
+Left open by the `/bug-detective` run of 2026-12-16 and the `/code-review` of its fix branch (`fix/bug-detective-2026-12-16`, PR #47, which closes PR01–PR04 and PR06–PR10). The other leftovers of that run are already filed above and need no new entry: PR05, the `RequestData` and tier-copy halves of PR11, W13, CR48, CR32, CR60 and TS33. The receiver-side halves of PR05 and PR11 are filed in observability-toolkit `docs/BACKLOG.md` as `SENDER-RECEIVER-SIGNATURE-CONTRACT`.
+
+### BD01: a failed "Deploy Coverage Report" job cannot be re-run
+**Priority:** P4 | `.github/workflows/ci.yml` `deploy-coverage` (`continue-on-error`, so nothing is blocked)
+Run 49865625183 (2026-12-16) failed once with `No artifacts named "github-pages"`: `deploy-pages` listed the run's artifacts 0.7 s after `upload-pages-artifact` finalized one and saw only `coverage-report`, though the artifact was there. Re-running the failed job then failed differently, `Multiple artifacts named "github-pages" were unexpectedly found` (artifact count 2): the first attempt's artifact stays on the run, so no re-run can ever pass. The published coverage report stays one merge behind until the next push. **Fix:** a short wait or retry between the upload and the deploy for the first failure; for the second, a `workflow_dispatch` or a fresh push is the only recovery, so say so in the job's comment.
+
+### BD02: `api-keys-list` answers `Access-Control-Allow-Origin: *`
+**Priority:** P3 | `supabase/functions/api-keys-list/handler.ts`
+Carried over unchanged when the handler was extracted for tests. CR46 says no worker answers `*`; this endpoint is authenticated by a bearer token, so the exposure is a convention breach more than an exploit, and the other `api-keys-*` functions (server to server) carry the same header. **Fix:** the env-driven allowlist in `workers/lib/http/cors.ts`, or no CORS headers at all if no browser calls it (check first).
+
+### BD03: reconcile's paged read is not a snapshot
+**Priority:** P4 | `supabase/functions/api-keys-set-status/handler.ts` `readAllKeyRows`
+PR07 pages `api_keys` by `id`. A key deleted or inserted below the current offset while the pages are read shifts the rest by one, so a row can be skipped or read twice; a skipped hash reads as "no api_keys row" and a non-dry-run reconcile switches that live key off. **Fix:** keyset paging (`id > last`) instead of offsets, or a second look-up of every hash about to be disabled.
+
+### BD04: two overlapping rotates can leave two live keys when bindings have moved
+**Priority:** P3 | `supabase/functions/_shared/api-key-rotate.ts`
+PR08 refuses the loser with 409 and rolls its key back, except when its provider-account bindings had already moved: rolling back would revoke them, so the new key is kept with a warning and the other call's replacement is live as well, past the org's key limit until someone revokes one. **Fix:** make the rotation one transaction (an RPC that revokes the old key, inserts the new one and moves the bindings together), as `create_api_key_for_request` does for creation.
+
+### BD05: an unset `AUTH0_*` var on the sender reports to Sentry on every request
+**Priority:** P4 | `workers/sender-worker/src/index.ts` `handleSend`
+With `AUTH0_DOMAIN` or `AUTH0_AUDIENCE` unbound, every `/send` answers 503 `jwt_verification_unavailable` and raises a Sentry event (one per request, grouped by fingerprint but counted against the quota). Deliberate, since a missing verifier must alert, but a mis-bound dev Worker under traffic would flood the project PR02 set out to protect. **Fix:** sample this one reason, or report it once per isolate.
+
+### BD06: `.single()` cannot tell a missing row from a duplicate one
+**Priority:** P4 | `api-keys-revoke/handler.ts`, `api-keys-list/handler.ts`
+PostgREST answers `PGRST116` for zero rows and for several, so two `users` rows sharing an `auth0_id` read as "User not found" (404) and hide the duplicate. Pre-existing; PR10 narrowed 404 to this code without separating the two cases. **Fix:** read with `.limit(2)` and answer 409/500 on two rows, or rely on a unique index on `users.auth0_id` and record that it exists.
+
+### BD07: unbind the sender's unused Supabase secrets (the manual half of PR06)
+**Priority:** P3 | `sender-worker` and `sender-worker-dev` (Cloudflare, not code)
+PR #47 removes `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the sender's `Env`, tests and docs, but a merge cannot unbind them: both are still bound as secrets on `sender-worker` and on `sender-worker-dev` (`wrangler secret list` on production, 2026-12-16, showed `ACTIVE_KEY_ID`, `SENTRY_DSN`, `SIGNING_KEYS`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL`; dev not listed). Until they are deleted, an RLS-bypassing key sits in an internet-facing Worker that no longer has any use for it. Not run by the session that wrote PR #47: deleting a production secret is outward-facing.
+**Fix:** after PR #47 has merged and deployed, so no running version still reads them:
+```bash
+cd workers/sender-worker
+doppler run --project integrity-studio --config prd -- npx wrangler secret delete SUPABASE_SERVICE_ROLE_KEY
+doppler run --project integrity-studio --config prd -- npx wrangler secret delete SUPABASE_URL
+doppler run --project integrity-studio --config dev -- npx wrangler secret delete SUPABASE_SERVICE_ROLE_KEY --env dev
+doppler run --project integrity-studio --config dev -- npx wrangler secret delete SUPABASE_URL --env dev
+```
+Then check `npx wrangler secret list --name sender-worker` (and `--env dev`) shows neither, and probe `GET /health` on both. A delete is not a revocation: the key itself lives on in Doppler and Supabase for the other Workers that hold it, so nothing needs rotating for this alone.
+
 ## Provisioning test audit 2026-12-14 (TA01–TA15)
 
 Read-only audit of the sign-up and key-provisioning tests for mocks that hide production behaviour and for weak tests, 2026-12-14. The receiver's findings are in observability-toolkit `docs/BACKLOG.md` `PROVISIONING-TEST-AUDIT-2026-12-14`.
