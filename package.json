@@ -2,16 +2,16 @@
   "type": "module",
   "devDependencies": {
     "@sentry/node": "11.11.0",
-    "@supabase/supabase-js": "^2.100.1",
-    "@types/node": "^25.5.0",
-    "repomix": "^1.13.1",
+    "@supabase/supabase-js": "^2.120.1",
+    "@types/node": "^25.9.13",
+    "repomix": "^1.19.0",
     "stripe": "^21.0.1",
-    "supabase": "^2.84.4",
-    "vitest": "^4.1.11",
-    "wrangler": "^4.131.0"
+    "supabase": "^2.122.1",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.175.0"
   },
   "dependencies": {
-    "typescript": "^6.0.2"
+    "typescript": "^6.0.3"
   },
   "scripts": {
     "dedup": "bash scripts/find_duplication.sh",

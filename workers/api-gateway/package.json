@@ -12,11 +12,11 @@
     "test:watch": "vitest"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20260923.1",
-    "@vitest/coverage-v8": "^4.1.11",
-    "typescript": "^6.0.2",
-    "vitest": "^4.1.11",
-    "wrangler": "^4.131.0"
+    "@cloudflare/workers-types": "^5.20261214.1",
+    "@vitest/coverage-v8": "^4.1.12",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.175.0"
   },
   "optionalDependencies": {
     "@rollup/rollup-darwin-arm64": "^4.55.1"
@@ -24,7 +24,7 @@
   "dependencies": {
     "email-providers": "^2.29.0",
     "stripe": "^20.4.1",
-    "tldts": "^7.6.6"
+    "tldts": "^7.6.9"
   },
   "allowScripts": {
     "esbuild": true,
