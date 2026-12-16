@@ -1,5 +1,6 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { TEST_AUTH0_AUDIENCE, TEST_AUTH0_DOMAIN } from "../lib/test-helpers/auth0-jwt-stub.ts";
 
 /**
  * E2E config — runs the worker in the real workerd runtime via
@@ -19,13 +20,6 @@ import { defineConfig } from "vitest/config";
  * so the values only have to match the hosts the suite mocks, and no real
  * credential or deployed service is ever contacted.
  */
-
-/**
- * Deliberately not intercepted by `src/index.e2e.test.ts`: the checkout route's org lookup
- * is best-effort, so the unmatched call throws inside the mock and the session proceeds
- * unattributed.
- */
-const E2E_SUPABASE_URL = "https://supabase.e2e.test";
 
 /** Compatibility settings mirror wrangler.toml so behaviour matches production. */
 const COMPATIBILITY_DATE = "2026-03-19";
@@ -71,8 +65,10 @@ export default defineConfig({
           SHARED_SECRET: "e2e-shared-secret",
           SIGNING_KEYS: E2E_SIGNING_KEYS,
           ACTIVE_KEY_ID: E2E_KEY_ID,
-          SUPABASE_URL: E2E_SUPABASE_URL,
-          SUPABASE_SERVICE_ROLE_KEY: "e2e-service-role-key",
+          // What /send verifies the token against (PR01). The suite signs its own tokens with
+          // the fixture in lib/test-helpers and serves the matching JWKS through fetchMock.
+          AUTH0_DOMAIN: TEST_AUTH0_DOMAIN,
+          AUTH0_AUDIENCE: TEST_AUTH0_AUDIENCE,
           STRIPE_SECRET_KEY: "sk_test_e2e",
           // Must cover every tier the suite requests checkout for.
           STRIPE_PLAN_TO_PRICE_JSON: JSON.stringify({

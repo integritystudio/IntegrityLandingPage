@@ -84,7 +84,13 @@ export function createApiKeysRevokeHandler(
       .eq("id", keyId)
       .single();
 
-    if (keyError || !key) {
+    // Only PGRST116 (no row) means the key does not exist; any other failure is the
+    // database, and reporting it as a missing key would tell the caller nothing needs retrying.
+    if (keyError && keyError.code !== "PGRST116") {
+      console.error(`api-keys-revoke: reading ${keyId} failed: ${keyError.message ?? keyError.code}`);
+      return errorResponse("Database error reading the key", 503);
+    }
+    if (!key) {
       return errorResponse("Key not found", 404);
     }
 

@@ -20,6 +20,7 @@ export const HTTP_STATUS = {
   NOT_FOUND: 404,
   INTERNAL_SERVER_ERROR: 500,
   BAD_GATEWAY: 502,
+  SERVICE_UNAVAILABLE: 503,
 } as const;
 
 export const ERROR_CODE = {
@@ -110,6 +111,7 @@ export const SENDER_REASON = {
   SEND_FAILED: "send_failed",
   SIGNING_KEY_UNRESOLVED: "signing_key_unresolved",
   REQUEST_FIELDS_INVALID: "request_fields_invalid",
+  JWT_VERIFICATION_UNAVAILABLE: "jwt_verification_unavailable",
 } as const;
 export type SenderReason = (typeof SENDER_REASON)[keyof typeof SENDER_REASON];
 
@@ -164,6 +166,9 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
 
 export const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
 export const CORS_ALLOW_HEADERS = "content-type, authorization, x-session-data";
+// A browser reads only the CORS-safelisted response headers unless told otherwise; the
+// receiver's Retry-After on a 429 is not one of them (PR04).
+export const CORS_EXPOSE_HEADERS = "Retry-After";
 
 export const RECEIVER_PATHS = {
   INBOX: "/inbox",
@@ -179,6 +184,7 @@ export const HEADER_NAMES = {
   // Analytics Engine metrics can index by real client IP (per-IP 401 monitoring).
   CF_CONNECTING_IP: "CF-Connecting-IP",
   X_FORWARDED_FOR: "X-Forwarded-For",
+  RETRY_AFTER: "retry-after",
 } as const;
 
 export const CONTENT_TYPES = {
@@ -227,8 +233,15 @@ export interface Env {
   ACTIVE_KEY_ID?: string;
   /** Service binding to api-provisioning-receiver. */
   RECEIVER: Fetcher;
-  SUPABASE_URL: string;
-  SUPABASE_SERVICE_ROLE_KEY: string;
+  /**
+   * The Auth0 tenant, its optional custom domain and the API audience that `/send` checks a
+   * token against (PR01). Plain `vars` in wrangler.toml, not secrets. Unset, `/send` answers
+   * 503 `jwt_verification_unavailable` for every request: a token is never forwarded
+   * unverified because the configuration is missing.
+   */
+  AUTH0_DOMAIN?: string;
+  AUTH0_CUSTOM_DOMAIN?: string;
+  AUTH0_AUDIENCE?: string;
   ALLOWED_ORIGINS_JSON?: string;
   /** Optional: unset disables Sentry reporting; nothing else changes. */
   SENTRY_DSN?: string;

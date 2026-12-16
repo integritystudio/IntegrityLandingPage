@@ -68,6 +68,8 @@ function baseTables(): Record<string, Row[]> {
 interface SetupOptions {
   tables?: Record<string, Row[]>;
   env?: Record<string, string | undefined>;
+  /** Runs before each request reaches the backend: a way to interleave another caller's write. */
+  beforeFetch?: (request: Request) => void;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -80,7 +82,10 @@ function setup(options: SetupOptions = {}) {
   const env = { ...BASE_ENV, ...options.env };
   const handler = createApiKeysRotateHandler({
     env: (name) => env[name],
-    fetch: backend.fetch,
+    fetch: async (input, init) => {
+      options.beforeFetch?.(new Request(input, init));
+      return backend.fetch(input, init);
+    },
     createClient,
   });
 
@@ -327,6 +332,63 @@ describe('api-keys-rotate: a failure leaves the old key working', () => {
     expect(res.status).toBe(500);
     expect(backend.rows('api_keys')).toHaveLength(1);
     expect(keyRow(OLD_KEY_ID)?.status).toBe('active');
+  });
+});
+
+describe('api-keys-rotate: a concurrent rotation of the same key', () => {
+  // Both calls read the key as active and mint a replacement; the other call's revoke lands
+  // first. This call's revoke then matches no row, so it must not keep a second live key.
+  it('answers 409 and rolls back its own replacement when the old key was revoked meanwhile', async () => {
+    let raced = false;
+    const { post, backend, keyRow, kvValue } = setup({
+      beforeFetch: (request) => {
+        const isRevoke = request.method === 'PATCH' && new URL(request.url).pathname.endsWith('/api_keys');
+        if (isRevoke && !raced) {
+          raced = true;
+          const old = backend.rows('api_keys').find((row) => row.id === OLD_KEY_ID);
+          if (old) Object.assign(old, { status: 'revoked', revoked_at: '2026-12-16T00:00:00Z' });
+        }
+      },
+    });
+
+    const res = await post(VALID_BODY);
+
+    expect(res.status).toBe(409);
+    expect(keyRow(OLD_KEY_ID)?.status).toBe('revoked');
+    // No second live key: the replacement row and its KV record are gone.
+    expect(backend.rows('api_keys').filter((row) => row.status === 'active')).toHaveLength(0);
+    expect(backend.rows('api_keys')).toHaveLength(1);
+    expect([...backend.kv.keys()].filter((key) => key.includes('/apikey:') && !key.endsWith(OLD_KV_KEY))).toHaveLength(0);
+    void kvValue;
+  });
+});
+
+describe('api-keys-rotate: losing a race after the bindings moved', () => {
+  // Rolling the new key back would revoke the bindings it now holds, so it is kept, with a warning.
+  it('keeps the new key and warns when the old key was revoked meanwhile and the bindings had moved', async () => {
+    const tables = baseTables();
+    tables.provider_accounts = [{ id: 'pa-1', api_key_id: OLD_KEY_ID, organization_id: KEY_ORG, account_ref_digest: 'a'.repeat(64), revoked_at: null }];
+    let raced = false;
+    const { post, backend } = setup({
+      tables,
+      beforeFetch: (request) => {
+        const isRevoke = request.method === 'PATCH' && new URL(request.url).pathname.endsWith('/api_keys');
+        if (isRevoke && !raced) {
+          raced = true;
+          const old = backend.rows('api_keys').find((row) => row.id === OLD_KEY_ID);
+          if (old) Object.assign(old, { status: 'revoked', revoked_at: '2026-12-16T00:00:00Z' });
+        }
+      },
+    });
+
+    const res = await post(VALID_BODY);
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.warning).toContain('rotated by another request');
+    const live = backend.rows('api_keys').filter((row) => row.status === 'active');
+    expect(live).toHaveLength(1);
+    expect(backend.rows('provider_accounts')[0]).toMatchObject({ api_key_id: live[0].id, revoked_at: null });
   });
 });
 
