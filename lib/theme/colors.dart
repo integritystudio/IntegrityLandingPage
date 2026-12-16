@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Brand colors for Integrity Studio
 /// Based on Brand Guidelines v1.0

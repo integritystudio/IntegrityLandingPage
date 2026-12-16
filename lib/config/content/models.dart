@@ -4,7 +4,7 @@
 /// Content instances are defined in their respective content files.
 library;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 // =============================================================================
 // HERO SECTION MODELS
