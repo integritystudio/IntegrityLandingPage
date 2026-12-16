@@ -38,6 +38,8 @@ interface SetupOptions {
   seed?: Record<string, string>;
   /** Rows added to `api_keys` beside the three base ones. */
   extraKeyRows?: Row[];
+  /** Runs before each request reaches the backend: a way to interleave another caller's write. */
+  beforeFetch?: (request: Request) => void;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -61,7 +63,14 @@ function setup(options: SetupOptions = {}) {
     KV_NAMESPACE_ID,
     ...options.env,
   };
-  const handler = createApiKeysSetStatusHandler({ env: (name) => env[name], fetch: backend.fetch, createClient });
+  const handler = createApiKeysSetStatusHandler({
+    env: (name) => env[name],
+    fetch: async (input, init) => {
+      options.beforeFetch?.(new Request(input, init));
+      return backend.fetch(input, init);
+    },
+    createClient,
+  });
   const post = (body: unknown, authorization: string | null = `Bearer ${SERVICE_KEY}`) =>
     handler(new Request(FUNCTION_URL, {
       method: 'POST',
@@ -193,6 +202,27 @@ describe('api-keys-set-status — one key', () => {
   });
 });
 
+describe('api-keys-set-status — a revoke landing mid-call', () => {
+  // The row is read as active, then another caller revokes it before this call's write.
+  it('answers 409 and leaves the key revoked instead of switching it back', async () => {
+    let revoked = false;
+    const { post, rowStatus, backend } = setup({
+      beforeFetch: (request) => {
+        if (request.method === 'PATCH' && !revoked) {
+          revoked = true;
+          const row = backend.rows('api_keys').find((r) => r.id === 'key-active');
+          if (row) Object.assign(row, { status: 'revoked', revoked_at: '2026-12-16T00:00:00Z' });
+        }
+      },
+    });
+
+    const res = await post({ keyId: 'key-active', status: 'inactive' });
+
+    expect(res.status).toBe(409);
+    expect(rowStatus('key-active')).toBe('revoked');
+  });
+});
+
 describe('api-keys-set-status — reconcile', () => {
   const world = {
     [ACTIVE_HASH]: record('active'),
@@ -203,21 +233,32 @@ describe('api-keys-set-status — reconcile', () => {
     [LEGACY_HASH]: 'valid',
   };
 
-  // PostgREST stops at max_rows without saying so; past it a live key would read as "no api_keys row".
-  it('says so, in the answer and in an error line, when the read may have been cut at the row cap', async () => {
+  // PostgREST stops at max_rows without saying so; unpaged, a live key past it read as "no api_keys row".
+  it('reads api_keys past the row cap, so a live key beyond the first page stays active', async () => {
     const POSTGREST_MAX_ROWS = 1000;
     const BASE_ROWS = 3;
-    const extraKeyRows = Array.from({ length: POSTGREST_MAX_ROWS - BASE_ROWS }, (_unused, n) => ({ id: `key-extra-${n}`, hash: `extra-${n}`, status: 'active' }));
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { post } = setup({ seed: world, extraKeyRows });
+    const TOTAL_ROWS = POSTGREST_MAX_ROWS + 500;
+    const LATE_HASH = 'late-key-hash';
+    // `zzz` sorts after every other id, so this row is read on the second page only.
+    const extraKeyRows: Row[] = Array.from({ length: TOTAL_ROWS - BASE_ROWS - 1 }, (_unused, n) => ({ id: `key-extra-${String(n).padStart(5, '0')}`, hash: `extra-${n}`, status: 'active' }));
+    extraKeyRows.push({ id: 'zzz-late', hash: LATE_HASH, status: 'active' });
+    const { post, kvRecord } = setup({ seed: { ...world, [LATE_HASH]: record('active') }, extraKeyRows });
 
-    const body = await (await post({ action: 'reconcile' })).json();
+    const body = await (await post({ action: 'reconcile', dryRun: false })).json();
 
-    expect(body).toMatchObject({ rowsRead: POSTGREST_MAX_ROWS, rowsMayBeTruncated: true });
-    expect(logged.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
-      { event: 'api_keys_reconcile.rows_may_be_truncated', level: 'error', rowsRead: POSTGREST_MAX_ROWS, maxRows: POSTGREST_MAX_ROWS, dryRun: true },
-    ]);
-    logged.mockRestore();
+    expect(body).toMatchObject({ rowsRead: TOTAL_ROWS, rowsMayBeTruncated: false });
+    expect(kvRecord(LATE_HASH).status).toBe('active');
+    expect(body.changes.map((c: { key: string }) => c.key)).not.toContain(LATE_HASH.slice(0, 8));
+  });
+
+  it('answers 503 and changes nothing when api_keys cannot be read', async () => {
+    const { post, backend, kvRecord } = setup({ seed: world });
+    backend.fail('select:api_keys', { kind: 'http', status: 500, body: {} });
+
+    const res = await post({ action: 'reconcile', dryRun: false });
+
+    expect(res.status).toBe(503);
+    expect(kvRecord(ORPHAN_HASH).status).toBe('active');
   });
 
   it('reports the rows it read and no truncation below the cap', async () => {

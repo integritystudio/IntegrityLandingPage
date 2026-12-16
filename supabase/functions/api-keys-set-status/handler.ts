@@ -180,8 +180,18 @@ async function setStatus(kv: Kv, supabase: any, keyId: string, status: SettableS
   }
 
   if (row.status !== status) {
-    const { error: updateError } = await supabase.from("api_keys").update({ status }).eq("id", keyId);
+    // Conditional on the status just read: a revoke that lands between the read and this
+    // write must not be turned back into active/inactive. Zero rows means it changed.
+    const { data: updated, error: updateError } = await supabase
+      .from("api_keys")
+      .update({ status })
+      .eq("id", keyId)
+      .eq("status", row.status)
+      .select("id");
     if (updateError) return errorResponse("Database error updating the key", 503);
+    if (!updated || updated.length === 0) {
+      return errorResponse("API key changed while it was being switched; read it again and retry", 409);
+    }
   }
 
   const kvSync = await syncKvStatus(kv, row.hash, status);
@@ -205,21 +215,40 @@ interface Change {
 /** `[api] max_rows` in supabase/config.toml: the most rows one PostgREST read returns. */
 const POSTGREST_MAX_ROWS = 1000;
 
+/**
+ * Every `api_keys` (hash, status) pair, read a page at a time. One unpaged read stops at
+ * `max_rows` without saying so, and a hash left out reads as "no api_keys row", which would
+ * switch a live key off. Ordered by `id` so the pages do not overlap or skip. Null on a
+ * database error.
+ */
+// deno-lint-ignore no-explicit-any
+async function readAllKeyRows(supabase: any): Promise<{ hash: string; status: string }[] | null> {
+  const all: { hash: string; status: string }[] = [];
+  for (let from = 0; ; from += POSTGREST_MAX_ROWS) {
+    const { data, error } = await supabase
+      .from("api_keys")
+      .select("hash,status")
+      .order("id", { ascending: true })
+      .range(from, from + POSTGREST_MAX_ROWS - 1);
+    if (error) return null;
+    const page = data ?? [];
+    all.push(...page);
+    if (page.length < POSTGREST_MAX_ROWS) return all;
+  }
+}
+
 // deno-lint-ignore no-explicit-any
 async function reconcile(kv: Kv, supabase: any, dryRun: boolean, kvOnly: Set<string>): Promise<Response> {
   const names = await kv.list(KV_KEY_PREFIX);
   if (names === null) return errorResponse("Could not list the KV namespace", 502);
 
-  const { data: rows, error } = await supabase.from("api_keys").select("hash,status");
-  if (error) return errorResponse("Database error reading api_keys", 503);
-  // PostgREST returns at most `max_rows` rows and says nothing when it cut the result. A
-  // hash it left out reads below as "no api_keys row", which would switch a live key off.
-  const rowsRead = (rows ?? []).length;
-  const rowsMayBeTruncated = rowsRead >= POSTGREST_MAX_ROWS;
-  if (rowsMayBeTruncated) {
-    console.error(JSON.stringify({ event: "api_keys_reconcile.rows_may_be_truncated", level: "error", rowsRead, maxRows: POSTGREST_MAX_ROWS, dryRun }));
-  }
-  const statusByHash = new Map<string, string>((rows ?? []).map((r: { hash: string; status: string }) => [r.hash, r.status]));
+  const rows = await readAllKeyRows(supabase);
+  if (rows === null) return errorResponse("Database error reading api_keys", 503);
+  const rowsRead = rows.length;
+  // The read pages until a short page, so it is never cut at the row cap; the field stays in
+  // the answer for callers that already read it.
+  const rowsMayBeTruncated = false;
+  const statusByHash = new Map<string, string>(rows.map((r: { hash: string; status: string }) => [r.hash, r.status]));
 
   const changes: Change[] = [];
   let unchanged = 0;
