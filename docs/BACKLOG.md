@@ -723,6 +723,7 @@ Left open by the `/bug-detective` run of 2026-12-16 and the `/code-review` of it
 
 ### BD01: a failed "Deploy Coverage Report" job cannot be re-run
 **Priority:** P4 | `.github/workflows/ci.yml` `deploy-coverage` (`continue-on-error`, so nothing is blocked)
+✅ **Fixed** — `sleep 15` added between `upload-pages-artifact` and `deploy-pages`; job comment now explains that re-running after a failure always fails (duplicate `github-pages` artifact) and that a fresh push or `workflow_dispatch` is the only recovery.
 Run 49865625183 (2026-12-16) failed once with `No artifacts named "github-pages"`: `deploy-pages` listed the run's artifacts 0.7 s after `upload-pages-artifact` finalized one and saw only `coverage-report`, though the artifact was there. Re-running the failed job then failed differently, `Multiple artifacts named "github-pages" were unexpectedly found` (artifact count 2): the first attempt's artifact stays on the run, so no re-run can ever pass. The published coverage report stays one merge behind until the next push. **Fix:** a short wait or retry between the upload and the deploy for the first failure; for the second, a `workflow_dispatch` or a fresh push is the only recovery, so say so in the job's comment.
 
 ### BD02: `api-keys-list` answers `Access-Control-Allow-Origin: *`

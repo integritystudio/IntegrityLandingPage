@@ -368,7 +368,12 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    continue-on-error: true  # Don't fail CI if Pages isn't enabled
+    # BD01: continue-on-error because Pages may not be enabled, and because
+    # re-running this job after a failure always fails with "Multiple artifacts
+    # named 'github-pages' were unexpectedly found" — the first attempt's
+    # artifact stays on the run and there is no way to delete it. Recovery is
+    # a new push or a workflow_dispatch on ci.yml, not a re-run.
+    continue-on-error: true
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
@@ -390,6 +395,14 @@ jobs:
         uses: actions/upload-pages-artifact@v5
         with:
           path: coverage-report
+
+      # BD01: deploy-pages fetches artifact metadata immediately after
+      # upload-pages-artifact completes, but GitHub's artifact store can take a
+      # few seconds to make the new entry visible via the API. A short wait
+      # closes the race; without it the job intermittently fails with
+      # "No artifacts named 'github-pages' were found".
+      - name: Wait for artifact propagation
+        run: sleep 15
 
       - name: Deploy to GitHub Pages
         id: deployment
