@@ -6,14 +6,15 @@
 Enterprise AI Observability Platform landing page built with Flutter Web.
 
 **Production**: https://integritystudio.ai
-**Status**: ✅ Sender-Worker UI complete (auth, provision, health pages), API provisioning + ingest + Stripe billing workers live, ~3,017 Flutter (unit+contract+integration, 2026-07-31) + **1,249 worker tests** (2026-10-06: `npm run test:workers` measured 1,282, then the 33-test `receiver-worker` stub was deleted)
+**Status**: ✅ Sender-Worker UI complete (auth, provision, health pages), API provisioning + ingest + Stripe billing workers live, ~2,979 Flutter (unit+contract+integration, 2026-12-16) + **1,249 worker tests** (2026-10-06: `npm run test:workers` measured 1,282, then the 33-test `receiver-worker` stub was deleted)
 
 ## Quick Start
 
 ```bash
 flutter pub get          # Install dependencies
 flutter run -d chrome    # Development server (localhost:8080)
-flutter test             # Run tests (~3,017 passing, ~94% coverage)
+flutter analyze          # Static analysis (expect 0 issues)
+flutter test             # Run tests (~2,979 passing, ~94% coverage)
 flutter build web        # Production build
 ```
 
@@ -100,7 +101,7 @@ npx vitest run                    # Tests
 ## Testing
 
 ```bash
-# Flutter: Unit + Contract + Widget tests (~3,017, ~94% coverage)
+# Flutter: Unit + Contract + Widget tests (~2,979, ~94% coverage)
 flutter test                           # All tests
 flutter test --coverage                # With coverage report
 flutter test test/pages/               # Page tests only
