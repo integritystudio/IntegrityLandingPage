@@ -25,6 +25,7 @@ const KEY_PREFIX_CHARS = 8;
 const HEX_RADIX = 16;
 export const ROTATE_KEY_NOT_FOUND = "Key not found or already revoked";
 export const ROTATE_KEY_CONFLICT = "Key was rotated or revoked by another request; nothing changed";
+const ROTATE_RACED_KEEPING_BINDINGS = "The previous key was rotated by another request at the same time. This key holds its provider-account bindings and is live, as is the other request's replacement; revoke whichever you do not want";
 const OLD_KEY_NOT_REVOKED = "New key issued, but the previous key could not be revoked and still works; revoke previousKeyId";
 const BINDINGS_NOT_MOVED = "Failed to move the key's provider-account bindings to the new key. Old key is unchanged.";
 const BINDINGS_MOVE_UNKNOWN = "Whether the key's bindings moved is unknown; the old key still works. Rotate again to replace whichever key they are on.";
@@ -210,13 +211,19 @@ export async function rotateApiKey(deps: HandlerDeps, supabase: SupabaseClient, 
     .eq("user_id", userId)
     .eq("status", "active")
     .select("id");
-  if (!revokeError && (revokedRows ?? []).length === 0) {
+  const lostRace = !revokeError && (revokedRows ?? []).length === 0;
+  if (lostRace && movedDigests.length === 0) {
     console.error(`Old key ${oldKey.id} was revoked by another call during rotation; rolling back ${newKey.id}`);
-    await rollBackNewKey([newKvKey, ...(boundDigests.length > 0 ? [newAccountsKvKey] : [])]);
+    await rollBackNewKey([newKvKey]);
     return errorResponse(ROTATE_KEY_CONFLICT, 409);
   }
   let warning: string | undefined;
-  if (revokeError) {
+  if (lostRace) {
+    // The bindings already moved to this key, and rolling it back would revoke them with it
+    // (20261213000000). Keep it, and say so: the other call's replacement is live as well.
+    console.error(`Old key ${oldKey.id} was revoked by another call; keeping ${newKey.id}, which holds its bindings`);
+    warning = ROTATE_RACED_KEEPING_BINDINGS;
+  } else if (revokeError) {
     console.error(`Failed to revoke old key ${oldKey.id}: ${revokeError.message}`);
     warning = OLD_KEY_NOT_REVOKED;
   } else {

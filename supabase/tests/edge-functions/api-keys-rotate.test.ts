@@ -363,6 +363,35 @@ describe('api-keys-rotate: a concurrent rotation of the same key', () => {
   });
 });
 
+describe('api-keys-rotate: losing a race after the bindings moved', () => {
+  // Rolling the new key back would revoke the bindings it now holds, so it is kept, with a warning.
+  it('keeps the new key and warns when the old key was revoked meanwhile and the bindings had moved', async () => {
+    const tables = baseTables();
+    tables.provider_accounts = [{ id: 'pa-1', api_key_id: OLD_KEY_ID, organization_id: KEY_ORG, account_ref_digest: 'a'.repeat(64), revoked_at: null }];
+    let raced = false;
+    const { post, backend } = setup({
+      tables,
+      beforeFetch: (request) => {
+        const isRevoke = request.method === 'PATCH' && new URL(request.url).pathname.endsWith('/api_keys');
+        if (isRevoke && !raced) {
+          raced = true;
+          const old = backend.rows('api_keys').find((row) => row.id === OLD_KEY_ID);
+          if (old) Object.assign(old, { status: 'revoked', revoked_at: '2026-12-16T00:00:00Z' });
+        }
+      },
+    });
+
+    const res = await post(VALID_BODY);
+    const body = await res.json();
+
+    expect(res.status).toBe(201);
+    expect(body.warning).toContain('rotated by another request');
+    const live = backend.rows('api_keys').filter((row) => row.status === 'active');
+    expect(live).toHaveLength(1);
+    expect(backend.rows('provider_accounts')[0]).toMatchObject({ api_key_id: live[0].id, revoked_at: null });
+  });
+});
+
 describe('api-keys-rotate: provider-account bindings', () => {
   const PERSONAL = 'a'.repeat(64);
   const WORK = 'b'.repeat(64);

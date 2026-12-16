@@ -223,6 +223,28 @@ describe('api-keys-set-status — a revoke landing mid-call', () => {
   });
 });
 
+describe('api-keys-set-status — a revoke landing before the KV sync', () => {
+  // Asking for the status the row already has skips no check: the conditional write still
+  // runs, so a revoke that landed after the read is seen and the KV record is not re-activated.
+  it('answers 409 and leaves the KV record alone when the key was revoked after being read as active', async () => {
+    let revoked = false;
+    const { post, kvRecord, backend } = setup({
+      beforeFetch: (request) => {
+        if (request.method === 'PATCH' && !revoked) {
+          revoked = true;
+          const row = backend.rows('api_keys').find((r) => r.id === 'key-active');
+          if (row) Object.assign(row, { status: 'revoked', revoked_at: '2026-12-16T00:00:00Z' });
+        }
+      },
+    });
+
+    const res = await post({ keyId: 'key-active', status: 'active' });
+
+    expect(res.status).toBe(409);
+    expect(kvRecord(ACTIVE_HASH).status).toBe('active'); // untouched, not rewritten from a stale read
+  });
+});
+
 describe('api-keys-set-status — reconcile', () => {
   const world = {
     [ACTIVE_HASH]: record('active'),

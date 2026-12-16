@@ -179,7 +179,9 @@ async function setStatus(kv: Kv, supabase: any, keyId: string, status: SettableS
     return errorResponse(`API key is ${row.status}; only active and inactive keys can be switched`, 409);
   }
 
-  if (row.status !== status) {
+  {
+    // Written even when the status already matches: the conditional write is what proves the
+    // row is still as read, so the KV sync below cannot re-activate a key revoked meanwhile.
     // Conditional on the status just read: a revoke that lands between the read and this
     // write must not be turned back into active/inactive. Zero rows means it changed.
     const { data: updated, error: updateError } = await supabase
