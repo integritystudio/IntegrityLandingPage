@@ -674,7 +674,9 @@ Read-only reviews of `sender-worker`, the toolkit's `api-provisioning-receiver` 
 - `sender-worker` `2116f1f2` (07:50 UTC): every failure and every forward is a JSON log line (`6806a37`), and it describes `ORG_MEMBERSHIP_INACTIVE` (`401fbe4`). The app's copy for that code is committed, not released.
 - The provisioning signing key was rotated `v2` → `v3` on production, and `KEY_ROTATION_DATES` removed from both Doppler configs.
 
-**Open, from the reviewers' reading of the code (not reproduced):**
+**Fixed on branch `fix/bug-detective-2026-12-16` (2026-12-16; unmerged, undeployed until it merges):** PR01 (`/send` verifies the token, fails closed with 503 when `AUTH0_*` is unset), PR02 (4xx logged, not sent to Sentry), PR03, PR04 (with `Access-Control-Expose-Headers`), PR06 in code, PR07, PR08, PR09, PR10, and the `api-keys-list` half of PR11. **Still to do by hand:** `wrangler secret delete SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` on `sender-worker` and `--env dev` (PR06's unbinding); confirm a real sign-in still provisions a key after the deploy (PR01 refuses every request if the token's `iss` or `aud` is not the configured one). **Not done:** PR05 (needs the receiver's codes), the receiver-signature half of PR11 (the receiver lives in another repo), the Sentry `RequestData` filter test and the tier-copy note.
+
+**Open, from the reviewers' reading of the code (not reproduced; entries below marked above as fixed are kept for the record):**
 
 ### PR01: `/send` signs for any JWT-shaped token
 **Priority:** P2 | `workers/sender-worker/src/types.ts` (`z.string().jwt()`), `src/index.ts` (no `Origin` passes)

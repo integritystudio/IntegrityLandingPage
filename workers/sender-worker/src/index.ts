@@ -10,6 +10,7 @@ import {
   CONTENT_TYPES,
   CORS_ALLOW_METHODS,
   CORS_ALLOW_HEADERS,
+  CORS_EXPOSE_HEADERS,
   RECEIVER_PATHS,
   SERVICE_NAME,
   SendRequestSchema,
@@ -18,6 +19,7 @@ import {
 } from "./types.js";
 import * as Sentry from "@sentry/cloudflare";
 import { json } from "../../lib/http/responses.js";
+import { auth0IssuerFor, auth0JwtKey, verifyJwt } from "../../lib/auth.js";
 import { buildCors } from "../../lib/http/cors.js";
 import { errorResponse, resolveOutboundSigningKey, getClientIp, type ErrorExtras } from "./utils.js";
 import { signMessage } from "./crypto.js";
@@ -39,6 +41,7 @@ function senderCors(origin: string | null, env: Env) {
     previewHostSuffix: PAGES_PREVIEW_HOST_SUFFIX,
     allowMethods: CORS_ALLOW_METHODS,
     allowHeaders: CORS_ALLOW_HEADERS,
+    exposeHeaders: CORS_EXPOSE_HEADERS,
   });
 }
 
@@ -71,18 +74,22 @@ function logEvent(level: LogLevel, fields: Record<string, unknown>): void {
 }
 
 /**
- * Reports one of the sender's own failures to Sentry and returns its response: one event
- * per failure type, named `sender.<reason or code>`. Only the code, reason, status and
- * field names go with it; never the body, the JWT or the email (see sentryOptions).
+ * Records one of the sender's own failures and returns its response. Every failure gets a
+ * structured log line, `sender.<reason or code>`. Only the server's own faults (5xx) also go
+ * to Sentry, one event per type. A 4xx is the caller's doing and anyone can produce them
+ * without limit, so reporting them would let a loop burn the shared Sentry quota; the log
+ * lines carry them for counting. Only the code, reason, status and field names are recorded;
+ * never the body, the JWT or the email (see sentryOptions).
  *
  * The receiver's answers are not reported here: it raises its own event for each. A 404
- * is not reported either, since anyone can produce those without limit.
+ * is not reported either, for the same reason as the other 4xx.
  */
 function reported(response: Response, code: string, extras: ErrorExtras = {}): Response {
   const kind = extras.reason ?? code.toLowerCase();
   const fields = extras.details?.fields;
   const level = response.status >= HTTP_STATUS.INTERNAL_SERVER_ERROR ? "error" : "warning";
   logEvent(level, { event: `sender.${kind}`, code, status: response.status, ...(Array.isArray(fields) && { fields }) });
+  if (response.status < HTTP_STATUS.INTERNAL_SERVER_ERROR) return response;
   try {
     Sentry.captureMessage(`sender.${kind}`, {
       level,
@@ -138,15 +145,20 @@ async function forwardToReceiver(
     body: bodyStr,
   });
   const receiverBody = await receiverRes.text();
-  // The sender checks a token's shape only, so this line is the record of what it signed:
+  // This line is the record of what the sender signed after verifying the token:
   // each forward, the key it signed with and what the receiver answered. The receiver
   // raises the Sentry event for its own answer.
   logEvent("info", { event: "sender.forwarded", action: payload.action, keyId, receiverStatus: receiverRes.status });
   const contentType = receiverRes.headers.get(HEADER_NAMES.CONTENT_TYPE) ?? CONTENT_TYPES.JSON;
   const enrichedBody = enrichReceiverErrorBody(receiverRes.status, receiverBody, contentType);
+  const responseHeaders: Record<string, string> = { [HEADER_NAMES.CONTENT_TYPE]: contentType };
+  // A 429 tells the caller when to come back; dropping the header leaves a client with a
+  // number only in the body, which a generic HTTP client never reads.
+  const retryAfter = receiverRes.headers.get(HEADER_NAMES.RETRY_AFTER);
+  if (retryAfter !== null) responseHeaders[HEADER_NAMES.RETRY_AFTER] = retryAfter;
   return new Response(enrichedBody, {
     status: receiverRes.status,
-    headers: { [HEADER_NAMES.CONTENT_TYPE]: contentType },
+    headers: responseHeaders,
   });
 }
 
@@ -204,6 +216,31 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
   }
 
   const data = parsed.data;
+
+  // The token is verified here, against the tenant's key set, before anything is signed: the
+  // HMAC below only proves a request passed through this Worker, so signing an unchecked
+  // token would vouch for anything JWT-shaped. Fails closed, so a missing AUTH0_* var
+  // refuses every request instead of skipping the check.
+  const verified = await verifyJwt(data.jwt, auth0JwtKey({ auth0Domain: env.AUTH0_DOMAIN ?? "" }), {
+    issuerUrl: [
+      auth0IssuerFor(env.AUTH0_DOMAIN ?? ""),
+      ...(env.AUTH0_CUSTOM_DOMAIN ? [auth0IssuerFor(env.AUTH0_CUSTOM_DOMAIN)] : []),
+    ],
+    audience: env.AUTH0_AUDIENCE,
+    requireAudience: true,
+  });
+  if (!verified.ok) {
+    if (verified.reason !== undefined) {
+      return failure(
+        "token verification unavailable",
+        ERROR_CODE.INTERNAL_ERROR,
+        HTTP_STATUS.SERVICE_UNAVAILABLE,
+        { reason: SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE },
+      );
+    }
+    return failure("invalid or expired jwt", ERROR_CODE.INVALID_AUTH, HTTP_STATUS.UNAUTHORIZED);
+  }
+
   try {
     const outbound: Record<string, unknown> = {
       action: data.action,
@@ -236,11 +273,18 @@ function extractJwt(request: Request, body: Record<string, unknown>): string | u
 }
 
 async function parseJsonBody(request: Request): Promise<Record<string, unknown> | Response> {
+  let body: unknown;
   try {
-    return await request.json() as Record<string, unknown>;
+    body = await request.json();
   } catch {
     return failure("invalid json", ERROR_CODE.JSON_PARSE_ERROR, HTTP_STATUS.BAD_REQUEST);
   }
+  // `null`, a number, a string or an array is valid JSON but not a request: assigning
+  // `body.jwt` below would throw on null and the platform would answer a bare 500.
+  if (typeof body !== "object" || body === null || Array.isArray(body)) {
+    return failure("invalid json", ERROR_CODE.JSON_PARSE_ERROR, HTTP_STATUS.BAD_REQUEST);
+  }
+  return body as Record<string, unknown>;
 }
 
 async function routeRequest(request: Request, env: Env): Promise<Response> {

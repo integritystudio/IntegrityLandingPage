@@ -29,9 +29,9 @@ const EXPECTED_DOPPLER_SECRETS = [
   'SHARED_SECRET',
   'SIGNING_KEYS',
   'ACTIVE_KEY_ID',
-  'SUPABASE_URL',
-  'SUPABASE_SERVICE_ROLE_KEY',
   'ALLOWED_ORIGINS_JSON',
+  'AUTH0_DOMAIN',
+  'AUTH0_AUDIENCE',
 ];
 
 /**
@@ -47,6 +47,9 @@ const OPTIONAL_SECRETS = new Set([
   'SIGNING_KEYS',
   'ACTIVE_KEY_ID',
   'ALLOWED_ORIGINS_JSON',
+  'AUTH0_DOMAIN',
+  'AUTH0_CUSTOM_DOMAIN',
+  'AUTH0_AUDIENCE',
 ]);
 
 describe('Environment Variable Validation', () => {
@@ -79,5 +82,26 @@ describe('Environment Variable Validation', () => {
         `Secret '${secret}' is not documented in wrangler.toml`
       ).toBe(true);
     });
+  });
+
+  // PR06: a service-role key bypasses RLS; nothing in this Worker calls Supabase, so the
+  // type must not invite a caller to start.
+  it('types.ts Env interface no longer declares the Supabase credentials', () => {
+    const typesContent = readFileSync(resolve(moduleDir, './types.ts'), 'utf-8');
+
+    expect(typesContent).not.toMatch(/\bSUPABASE_(URL|SERVICE_ROLE_KEY)\b/);
+  });
+
+  it('wrangler.toml binds the Auth0 vars /send verifies against, in production and dev', () => {
+    const wranglerContent = readFileSync(resolve(moduleDir, '../wrangler.toml'), 'utf-8');
+    const [production, dev] = wranglerContent.split(/^\[env\.dev\]$/m);
+
+    for (const block of [production, dev]) {
+      expect(block).toMatch(/^AUTH0_DOMAIN = "/m);
+      expect(block).toMatch(/^AUTH0_AUDIENCE = "/m);
+    }
+    // Dev must not verify against the production tenant.
+    const domain = (block: string) => block.match(/^AUTH0_DOMAIN = "([^"]+)"/m)?.[1];
+    expect(domain(dev)).not.toBe(domain(production));
   });
 });
