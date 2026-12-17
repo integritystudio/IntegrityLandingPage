@@ -691,6 +691,42 @@ The Flutter docs recommend `Key`s for widgets that repeat. The widget tests use 
 
 **Check before fixing:** how many of the 253 are scrolling (convertible) rather than swiping a `Dismissible` or similar (not). Convert the scrolling ones, preferring the existing `WidgetTester.pumpPage` helper's neighbours in `test/helpers/test_helpers.dart`; leave the swipes.
 
+## Sender test mock review 2026-12-17 (TS40–TS43)
+
+Filed from reading `workers/sender-worker/src/index.test.ts` for mocks that production behaviour could replace, after `cacf596` removed the ones it could (the `captureMessage` mock, the silenced `console.error` spies, the local `Env` copy, hand-typed codes and headers). These four are what is left. Counts are from a grep on that date.
+
+### TS40: `mockReceiverFetch` stands in for the receiver in about 42 unit tests
+
+**Priority:** P3 | `workers/sender-worker/src/index.test.ts`, `workers/sender-worker/src/index.e2e.test.ts`, `workers/sender-worker/vitest.e2e.config.mts`
+
+`RECEIVER` is a service binding to `api-provisioning-receiver`, which lives in `observability-toolkit`, so the unit suite binds a `vi.fn` there. The workerd e2e suite already binds an inline receiver script instead, so the real binding path (service-binding `Fetcher`, header and body handling, `Response` streaming) is exercised there and not in the unit suite.
+
+**Fix (optional):** move the cases that only need a *well-formed* receiver answer (200 forwarding, signature and `x-key-id` headers, `X-Forwarded-For`, `Retry-After` pass-through, error-body enrichment) onto the e2e receiver script, and keep the unit mock for the cases a real receiver cannot be made to produce: a thrown `TypeError`, a thrown non-`Error`, a body with no `content-type`, an invalid-JSON error body. **Decide first** whether the duplicated coverage is worth the slower e2e run; `npm run test:e2e` is 25 tests in under 2 s today. Calling the *deployed* `api-provisioning-receiver-dev` instead is a different, opt-in suite (`test:live`): it needs a dev-tenant Auth0 token and `dev1`'s signing key, mints real keys in the dev project, and cannot assert "the receiver was never called".
+
+### ❌ TS41 — accepted (2026-12-17): the JWKS-serving `fetch` stub stays
+
+**Priority:** none | `workers/lib/test-helpers/auth0-jwt-stub.ts`, `workers/sender-worker/src/index.test.ts` (`testFetch`)
+
+`/send` verifies the Auth0 token against the tenant's key set, and the unit suite cannot fetch the real tenant's JWKS hermetically. The stub signs real RS256 tokens with a throwaway key and serves only the matching key set; `verifyJwt` itself runs unmocked, so issuer, audience and expiry are checked by production code. Everything else passes through to the real `fetch`.
+
+**Revisit if** the suite moves to workerd with a local JWKS endpoint, or the verifier gains an injectable key source that makes the `fetch` stub unnecessary.
+
+### ❌ TS42 — accepted (2026-12-17): the console spies stay
+
+**Priority:** none | `workers/sender-worker/src/index.test.ts` (about 10 `vi.spyOn(console, …)`)
+
+They are the assertions on the structured log lines (`sender.forwarded`, `sender.<reason>`), not stand-ins for behaviour, and they keep a run's output quiet. `jsonLines` ignores the plain-text lines the signing-key resolver and `lib/auth.ts` also write, so a spy never sees the resolver's own message as a failure.
+
+**Revisit if** the log lines move to a logger object with an injectable sink, at which point the tests can read the sink instead.
+
+### TS43: the Sentry tests carry a fake `ExecutionContext` and a `/health` drain request
+
+**Priority:** P3 | `workers/sender-worker/src/index.test.ts` (`sentryEventsDuring`)
+
+The Sentry SDK caches one client per isolate, built from the first request's options, so every test runs with the same DSN and `SENTRY_ENVIRONMENT: 'dev'`. Earlier tests pass no execution context, so their events stay queued in that client; `sentryEventsDuring` sends one `/health` request with a context to flush them, then discards what they posted. It also builds a minimal `ExecutionContext` (`waitUntil` collector) by hand and casts the handler to a three-argument `fetch`, because the handler's own type omits the context.
+
+**Fix (optional):** run the Sentry cases under workerd (the e2e config), where the context and the per-isolate client are the platform's, and drop the drain. **Check first** that the e2e config can bind `SENTRY_DSN` to a host its fetch mock answers (`src/e2e-fetch-mock.ts`) and read the posted envelope there. If it cannot, leave this item.
+
 ## Provisioning pipeline review 2026-12-11 (PR01–PR11)
 
 Read-only reviews of `sender-worker`, the toolkit's `api-provisioning-receiver` and the `api-keys-*` functions, 2026-12-11. None found an auth bypass, a forgeable signature or a leaked key. The receiver's findings are in observability-toolkit `docs/BACKLOG.md` `RECEIVER-REVIEW-2026-12-11`.
