@@ -29,6 +29,8 @@ function makeSubEvent(object: Record<string, unknown>): StripeEvent {
 }
 
 /** The `subscriptions` row the handler upserted. */
+type WorldDb = ReturnType<typeof world>['db'];
+
 const subscriptionRow = (w: ReturnType<typeof world>) => firstRow(w.supabase.find('POST', 'subscriptions'));
 
 /**
@@ -89,8 +91,8 @@ const SUBSCRIPTION_WITH_PERIOD = { ...VALID_SUBSCRIPTION, items: { data: [PERIOD
 // What both handlers do before any state is written, and how they fail. Only the upsert's
 // error text differs, so it is a column of the table, not a reason to write each test twice.
 describe.each([
-  { name: 'handleSubscriptionUpdated', handle: (e: StripeEvent, db: ReturnType<typeof world>['db']) => handleSubscriptionUpdated(e, db, MAPPED), upsertError: 'Failed to upsert subscription' },
-  { name: 'handleSubscriptionDeleted', handle: (e: StripeEvent, db: ReturnType<typeof world>['db']) => handleSubscriptionDeleted(e, db), upsertError: 'Failed to mark subscription canceled' },
+  { name: 'handleSubscriptionUpdated', handle: (e: StripeEvent, db: WorldDb) => handleSubscriptionUpdated(e, db, MAPPED), upsertError: 'Failed to upsert subscription' },
+  { name: 'handleSubscriptionDeleted', handle: (e: StripeEvent, db: WorldDb) => handleSubscriptionDeleted(e, db), upsertError: 'Failed to mark subscription canceled' },
 ])('$name: shared behaviour', ({ handle, upsertError }) => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     // id is required — omit it
