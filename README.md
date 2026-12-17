@@ -76,10 +76,10 @@ npm run test:sender-smoke
 
 **Stripe Webhook Worker** (`workers/stripe-webhook/`)
 - Stripe event verification and routing
-- Handles five events: `checkout.session.completed`, `invoice.paid`, `invoice.payment_failed`, `customer.subscription.updated`, `customer.subscription.deleted`
-- Dead-letter queue for failed events with reconciliation
-- Supabase sync: subscriptions, plan mapping via `STRIPE_PRICE_TO_PLAN_JSON`
-- Tests: 188 passing
+- Handles fifteen event types (checkout, invoice, subscription lifecycle, refunds, disputes, customer deletion; `src/events.ts`)
+- Dead-letter queue for failed events with reconciliation; ignores a stale terminal event for a subscription the org no longer holds
+- Supabase sync: subscriptions, plan mapping from the `plans` table
+- Tests: see `npm test`
 
 ```bash
 cd workers/stripe-webhook
@@ -115,12 +115,12 @@ flutter test test/services/provisioning_service_live_test.dart \
 
 # Workers — or run every package at once from the repo root:
 #   npm run test:workers   (1,249 tests)   npm run lint:workers   (tsc --noEmit x5; there is no ESLint here)
-# Per-package counts measured 2026-10-06:
-cd workers/lib && npm test              # Shared lib tests (352 passing)
-cd workers/contact-form && npm test     # Contact form worker tests (81 passing)
-cd workers/api-gateway && npm test      # API Gateway worker tests (422 passing)
-cd workers/sender-worker && npm test    # Sender worker tests (206 passing)
-cd workers/stripe-webhook && npm test   # Stripe webhook tests (188 passing)
+# Per-package counts measured 2026-12-17:
+cd workers/lib && npm test              # Shared lib tests (388 passing)
+cd workers/contact-form && npm test     # Contact form worker tests (88 passing)
+cd workers/api-gateway && npm test      # API Gateway worker tests (941 passing)
+cd workers/sender-worker && npm test    # Sender worker tests (115 passing)
+cd workers/stripe-webhook && npm test   # Stripe webhook tests (316 passing)
 # (bootstrap-worker was deleted 2026-07-31 — POST /bootstrap is now a route on api-gateway)
 
 # Opt-in worker suites (e2e 49/49 on 2026-10-06; the two live suites last recorded 2026-07-29,

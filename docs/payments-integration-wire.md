@@ -22,7 +22,7 @@ Canonical Zod schema: `ApiKeyTierSchema` in `workers/lib/types/schemas.ts`
 
 ### Stripe Webhook Pipeline
 
-The stripe-webhook worker handles five event types. All events are verified via Stripe signature before processing.
+The stripe-webhook worker handles fifteen event types (`HANDLED_EVENT_TYPES` in `workers/stripe-webhook/src/events.ts`); the diagram shows the five that carry the plan and billing state. `customer.subscription.paused` and `.resumed` take the `updated` path. `checkout.session.expired`, `checkout.session.async_payment_failed` and `invoice.payment_action_required` write the subscription's current state when a Stripe reader is bound and are only logged otherwise. `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed` and `customer.deleted` raise an `ALERT` and write nothing (S6, [observability-signals.md](observability-signals.md)). All events are verified via Stripe signature before processing.
 
 ```
 Stripe → stripe-webhook worker (POST /webhook)
@@ -39,14 +39,18 @@ Stripe → stripe-webhook worker (POST /webhook)
          │    └─ updateOrgBillingStatus(org, billingStatus, planKey, bumpQuotaVersion=true)
          │
          ├─ customer.subscription.deleted
-         │    └─ updateOrgBillingStatus(org, 'canceled', 'starter', bumpQuotaVersion=true)
+         │    ├─ ignored (ok, logged) when the org holds a different live subscription — a stale delete
+         │    └─ else updateOrgBillingStatus(org, 'canceled', 'starter', bumpQuotaVersion=true)
          │
          ├─ invoice.paid
-         │    └─ marks subscription active, bumps quota version
+         │    └─ with a Stripe reader: writes the subscription's current state (as `updated`); without: marks active, bumps quota version
          │
          └─ invoice.payment_failed
-              └─ marks billing_status past_due
+              └─ with a Stripe reader: writes the subscription's current state; without: marks billing_status past_due
+              (both: an invoice with no subscription, a one-off charge, is skipped — ok, logged, nothing written)
 ```
+
+A terminal write (`deleted`, or an `updated` whose state is `canceled` or `incomplete_expired`) for a subscription the org no longer holds is ignored, because `subscriptions` has one row per org and writing it would overwrite the live subscription and downgrade the org. Details: [WEBHOOK_DEAD_LETTER_ARCHITECTURE.md § Stale events](../workers/docs/WEBHOOK_DEAD_LETTER_ARCHITECTURE.md).
 
 Failed events are written to a dead-letter table and retried by a reconciliation cron every 15 minutes with exponential backoff.
 
@@ -131,7 +135,8 @@ When `quota_version` in the org row increases (bumped by Stripe events), the Dur
 | Stripe webhook entry | `workers/stripe-webhook/src/index.ts` |
 | Price-to-plan mapping | `workers/stripe-webhook/src/supabase.ts` (`loadPriceToPlan`) |
 | Checkout handler | `workers/stripe-webhook/src/handlers/checkout.ts` |
-| Subscription handlers | `workers/stripe-webhook/src/handlers/subscription.ts` |
+| Subscription handlers (incl. `staleForOrg`) | `workers/stripe-webhook/src/handlers/subscription.ts` |
+| Invoice handlers | `workers/stripe-webhook/src/handlers/invoice.ts` |
 | Supabase writes | `workers/stripe-webhook/src/supabase.ts` |
 | Quota enforcement | `workers/api-gateway/src/lib/quota.ts` |
 | Quota Durable Object | `workers/api-gateway/src/durable-objects/quota.ts` |

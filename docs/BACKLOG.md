@@ -761,6 +761,30 @@ doppler run --project integrity-studio --config dev -- npx wrangler secret delet
 ```
 Then check `npx wrangler secret list --name sender-worker` (and `--env dev`) shows neither, and probe `GET /health` on both. A delete is not a revocation: the key itself lives on in Doppler and Supabase for the other Workers that hold it, so nothing needs rotating for this alone.
 
+## stripe-webhook review 2026-12-17 (SW01–SW05)
+
+Left open by the `/code-review` and `/bug-detective` runs that followed the stale-event guards (`1edabfc`, `baeb95a`) and the one-time-invoice skip (`cc6e84e`), which are deployed and described in [docs/changelog/1.4/CHANGELOG.md](changelog/1.4/CHANGELOG.md). The review's other findings were fixed in the same pass.
+
+### SW01: the stale-event guard is skipped when the org holds no live subscription
+**Priority:** P4 | `workers/stripe-webhook/src/handlers/subscription.ts` `staleForOrg`
+`staleForOrg` treats "no live row" as "not stale". A delete or terminal update for an old subscription replayed after the new one has itself reached a terminal status (`incomplete_expired` counts) therefore still overwrites that row with the old subscription as `canceled` and bumps `quota_version`. The org ends in `canceled` / `starter` either way, which is correct, so the cost is only the clobbered row. **Fix, if it matters:** compare against the org's most recent subscription row, or read the customer's current subscriptions through the Stripe reader.
+
+### SW02: the terminal-status list is written out in two queries
+**Priority:** P4 | `workers/stripe-webhook/src/supabase.ts` `findLiveSubscriptionId`, `listLiveSubscriptionRows`
+Both filter `status neq canceled` and `neq incomplete_expired`, while `isTerminalSubscriptionStatus` in `workers/lib/billing.ts` is the stated single source of that policy and warns about the shorthand drifting. A new terminal status added there would leave the two queries treating it as live. **Fix:** export a `TERMINAL_SUBSCRIPTION_STATUSES` constant next to the function and derive the filters from it.
+
+### SW03: `handleSubscriptionDeleted` finds the org without `metadata.org_id`
+**Priority:** P3 | `workers/stripe-webhook/src/handlers/subscription.ts`
+Pre-existing. The update path resolves the org with `resolveOrgId`, which links an unlinked customer from `metadata.org_id`; the delete path calls `findOrgByStripeCustomerId` only. A delete for a subscription created outside Checkout, before the customer link is written, dead-letters with `No org found` and is replayed later against whatever the org holds by then (the stale guard now makes that replay safe). **Fix:** use `resolveOrgId` in both, so they resolve the org identically before the stale check.
+
+### SW04: `handleWebhook` validates `event.type` but not `event.id`
+**Priority:** P4 | `workers/stripe-webhook/src/index.ts` `handleWebhook`
+**Not verified against the code, reported by the review.** A signed body with no `id` would reach `isEventProcessed`, `claimEvent` and `addDeadLetter` with an undefined `stripe_event_id`, which serialises as `eq.undefined` or inserts a null key, so the answer is a confusing 500 or a bad row. Stripe always sends an id and the signature must verify, so this needs a signed malformed body. **Fix:** reject a missing or non-string `id` as a missing `type` is rejected; confirm first by reading the handler.
+
+### SW05: two gaps in what the cron tests prove
+**Priority:** P4 | `workers/stripe-webhook/src/index.test.ts`
+The routing table runs with no `STRIPE_SECRET_KEY`, so for `checkout.session.expired`, `checkout.session.async_payment_failed` and `invoice.payment_action_required` it asserts a log or warn line ("nothing to write", "writes nothing"), which discriminates between handlers but is tied to message text, and never exercises their with-reader behaviour (write Stripe's current state). Nor does any test run a stale delete or a stale terminal update through the router and the cron end to end; the guard is tested at handler level only. **Fix:** a with-reader variant of the three rows, and one cron test replaying a dead-lettered `deleted` for `sub_old` while the org holds `sub_new`.
+
 ## Provisioning test audit 2026-12-14 (TA01–TA15)
 
 Read-only audit of the sign-up and key-provisioning tests for mocks that hide production behaviour and for weak tests, 2026-12-14. The receiver's findings are in observability-toolkit `docs/BACKLOG.md` `PROVISIONING-TEST-AUDIT-2026-12-14`.

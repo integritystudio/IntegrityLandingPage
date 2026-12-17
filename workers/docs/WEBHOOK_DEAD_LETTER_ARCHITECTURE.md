@@ -10,6 +10,10 @@ The Stripe webhook system uses a two-layer retry model:
 
 **Why CR21 was reversed.** CR21 answered 2xx first, on Stripe's advice to respond quickly. But a handler cut off inside `waitUntil` (time limit, deploy) left the event claimed with no dead letter and no Stripe retry, a failed dead-letter write was only logged, and a failed un-claim made the cron resolve the dead letter unprocessed. The handlers make a few Supabase round trips and at most one Stripe read. If one is slow enough that Stripe times out, Stripe retries: the event is not yet logged, so it runs again, which is safe because every handler is idempotent.
 
+**Stale events.** Stripe does not order its events, and a dead-lettered one is replayed by the 15-minute cron after the customer may have resubscribed. `subscriptions` holds **one row per org** (`on_conflict=organization_id`), and `upsertSubscription` first cancels every row whose Stripe id differs, so writing a terminal state for the *old* subscription would overwrite the live one, clear `organizations.active_subscription_id` and downgrade an org that is still paying. `staleForOrg` (`handlers/subscription.ts`) prevents it: a `customer.subscription.deleted`, or any write whose state is terminal (`canceled`, `incomplete_expired`), is ignored with a `console.warn` (`Ignoring a terminal write for <sub>: org <org> now holds <sub>`) and answers `ok` when the org holds a *different* live subscription (`findLiveSubscriptionId`). The org's own subscription, or none, goes through, and so does a live-to-live replacement (the upgrade path). The state checked is the one about to be written, which is Stripe's own when a reader is bound, so a replayed `active` event for a subscription Stripe now reports `canceled` is caught. A failed lookup fails the event, so it is dead-lettered and retried. Replay order among dead letters (`payload.created`) does not help here: it cannot see an event that was processed live.
+
+**Invoices with no subscription** (one-off charges, setup intents) are a skip on every path, with or without a Stripe reader: the handler logs `<type> <event id> has no subscription; no org state to change` and answers `ok`, so nothing dead-letters and no org state changes. The line carries the event id because the same shape is what a Stripe payload change looks like (CR27).
+
 **Alerts.** Lines opening `ALERT <kind>` (`src/alert.ts`): `stripe_dead_letter_write_failed`, `stripe_dead_letter_abandoned` (its last retry failed, or no handler), `stripe_reconcile_failed`, `stripe_reconcile_drift`. The daily `worker-signals` workflow fails, and so emails the repo owner, when any appears in the last 26 hours (SIGNAL 7, `docs/observability-signals.md`).
 
 ---
@@ -134,7 +138,7 @@ This backoff window gives transient infrastructure issues time to resolve before
 | `workers/stripe-webhook/src/stripe-reconcile.ts` | The daily comparison with Stripe; report only |
 | `workers/stripe-webhook/src/alert.ts` | `ALERT <kind>` log lines |
 | `workers/stripe-webhook/src/handlers/` | Business logic handlers (must be idempotent) |
-| `workers/stripe-webhook/src/supabase.ts` | DB client: `claimEvent`, `isEventProcessed`, `listLiveSubscriptionRows`, `findOrgBillingBy`, `addDeadLetter`, `fetchPendingDeadLetters`, `failDeadLetter`, `resolveDeadLetter`, `abandonDeadLetter` |
+| `workers/stripe-webhook/src/supabase.ts` | DB client: `claimEvent`, `isEventProcessed`, `listLiveSubscriptionRows`, `findLiveSubscriptionId`, `findOrgBillingBy`, `addDeadLetter`, `fetchPendingDeadLetters`, `failDeadLetter`, `resolveDeadLetter`, `abandonDeadLetter` |
 | `workers/constants.ts` | `DEAD_LETTER_MAX_RETRIES`, `DEAD_LETTER_INITIAL_RETRY_DELAY_MS` |
 
 ---
@@ -146,4 +150,4 @@ cd workers/stripe-webhook
 npx vitest run
 ```
 
-Tests cover handling before the response, logging only after success, duplicate suppression, dead letter creation on handler failure, and reconciliation retry logic.
+Tests cover handling before the response, logging only after success, duplicate suppression, dead letter creation on handler failure, reconciliation retry logic, a cron routing row for each of the 15 handled event types (a test asserts the table matches `HANDLED_EVENT_TYPES`), and the stale-event guard at handler level. The Supabase and Stripe layers are real code over a stubbed `fetch`; see `src/test-support.ts`.
