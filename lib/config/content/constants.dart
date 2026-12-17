@@ -4,7 +4,7 @@
 /// Update these values in one place to change them across the entire app.
 library;
 
-import '../../services/content_loader.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
 
 // =============================================================================
 // COMPANY INFORMATION

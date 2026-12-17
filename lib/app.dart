@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import 'theme/theme.dart';
-import 'routing/app_router.dart';
-import 'routing/cookie_shell.dart';
-import 'services/analytics.dart';
-import 'services/consent_manager.dart';
-import 'services/tracking.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/routing/app_router.dart';
+import 'package:integrity_studio_ai/routing/cookie_shell.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/consent_manager.dart';
+import 'package:integrity_studio_ai/services/tracking.dart';
 
 class IntegrityStudioApp extends StatefulWidget {
   const IntegrityStudioApp({super.key});

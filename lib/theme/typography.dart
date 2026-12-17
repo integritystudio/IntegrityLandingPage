@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'colors.dart';
+import 'package:integrity_studio_ai/theme/colors.dart';
 
 /// Typography styles for Integrity Studio
 /// Based on Brand Guidelines v1.0

@@ -2,20 +2,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../config/content/constants.dart';
-import '../services/analytics.dart';
-import '../services/auth0_service.dart';
-import '../services/dashboard_service.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/dashboard_scaffold.dart';
-import '../widgets/common/error_card.dart';
-import 'billing_status_page.dart';
-import 'entitlements_page.dart';
-import 'provision_page.dart';
-import 'quota_status_page.dart';
-import 'usage_summary_page.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/auth0_service.dart';
+import 'package:integrity_studio_ai/services/dashboard_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_scaffold.dart';
+import 'package:integrity_studio_ai/widgets/common/error_card.dart';
+import 'package:integrity_studio_ai/pages/billing_status_page.dart';
+import 'package:integrity_studio_ai/pages/entitlements_page.dart';
+import 'package:integrity_studio_ai/pages/provision_page.dart';
+import 'package:integrity_studio_ai/pages/quota_status_page.dart';
+import 'package:integrity_studio_ai/pages/usage_summary_page.dart';
 
 /// Arguments passed to DashboardPage via GoRouter state.extra.
 class DashboardArgs {
@@ -279,7 +279,7 @@ class _DashboardPageState extends State<DashboardPage> {
               ],
             ),
           ),
-          Icon(
+          const Icon(
             LucideIcons.chevronRight,
             color: AppColors.textSecondary,
             size: 16,

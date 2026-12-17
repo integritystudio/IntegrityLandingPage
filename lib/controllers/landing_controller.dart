@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import '../services/analytics.dart';
-import '../config/content.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/config/content.dart';
 
 /// Controller for landing page business logic
 ///

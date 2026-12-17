@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import '../widgets/consent/cookie_banner.dart';
+import 'package:integrity_studio_ai/widgets/consent/cookie_banner.dart';
 
 /// Global notifier for cookie banner visibility.
 ///

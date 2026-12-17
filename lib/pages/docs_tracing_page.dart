@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/common/vertical_indicator_list.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/vertical_indicator_list.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// Distributed Tracing & EU AI Act Compliance documentation page.
 ///
@@ -433,10 +433,10 @@ class _FeatureGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: AppSpacing.md,
       runSpacing: AppSpacing.md,
-      children: const [
+      children: [
         DocFeatureCard(
           icon: LucideIcons.fileText,
           title: 'Automatic Logging',

@@ -2,15 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../config/content.dart';
-import '../services/analytics.dart';
-import '../services/content_loader.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/gradient_pill_badge.dart';
-import '../widgets/navigation/sub_page_shell.dart';
-import '../widgets/sections/contact_section.dart';
-import '../widgets/sections/marketing_hero_section.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/widgets/sections/contact_section.dart';
+import 'package:integrity_studio_ai/widgets/sections/marketing_hero_section.dart';
 
 /// Standalone contact page with multiple contact options.
 ///
@@ -234,26 +234,26 @@ class _SupportInfoSection extends StatelessWidget {
                   borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
                   border: Border.all(color: AppColors.gray700),
                 ),
-                child: Column(
+                child: const Column(
                   children: [
                     _InfoRow(
                       icon: LucideIcons.clock,
                       label: 'Response Time',
                       value: 'Within 24 hours for all inquiries',
                     ),
-                    const Divider(color: AppColors.gray700, height: 32),
+                    Divider(color: AppColors.gray700, height: 32),
                     _InfoRow(
                       icon: LucideIcons.headphones,
                       label: 'Enterprise Support',
                       value: '24/7 dedicated support for Enterprise plans',
                     ),
-                    const Divider(color: AppColors.gray700, height: 32),
+                    Divider(color: AppColors.gray700, height: 32),
                     _InfoRow(
                       icon: LucideIcons.globe,
                       label: 'Coverage',
                       value: 'Global support across all time zones',
                     ),
-                    const Divider(color: AppColors.gray700, height: 32),
+                    Divider(color: AppColors.gray700, height: 32),
                     _InfoRow(
                       icon: LucideIcons.bookOpen,
                       label: 'Documentation',

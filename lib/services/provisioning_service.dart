@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import '../models/provisioning_models.dart';
-import '../theme/timings.dart';
-import 'analytics.dart';
-import 'http_status.dart';
-import 'provisioning_error_messages.dart';
+import 'package:integrity_studio_ai/models/provisioning_models.dart';
+import 'package:integrity_studio_ai/theme/timings.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/http_status.dart';
+import 'package:integrity_studio_ai/services/provisioning_error_messages.dart';
 
 export '../models/provisioning_models.dart';
 

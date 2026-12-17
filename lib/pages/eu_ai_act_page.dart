@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/sections/page_hero_section.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/sections/page_hero_section.dart';
 
 /// EU AI Act Compliance documentation page.
 ///
@@ -416,39 +416,39 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Compliance Checklist Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.checkSquare,
           title: 'Compliance Checklist',
           accentColor: AppColors.success,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _ChecklistItem(text: 'Enable automatic event logging for all AI system interactions'),
-              const _ChecklistItem(text: 'Capture session start/end timestamps'),
-              const _ChecklistItem(text: 'Log model version and configuration per request'),
-              const _ChecklistItem(text: 'Record input data and corresponding outputs'),
-              const _ChecklistItem(text: 'Track human verification events (if applicable)'),
-              const _ChecklistItem(text: 'Implement 6+ month log retention'),
-              const _ChecklistItem(text: 'Maintain technical documentation and keep it updated'),
-              const _ChecklistItem(text: 'Enable traceability via trace IDs and session IDs'),
+              _ChecklistItem(text: 'Enable automatic event logging for all AI system interactions'),
+              _ChecklistItem(text: 'Capture session start/end timestamps'),
+              _ChecklistItem(text: 'Log model version and configuration per request'),
+              _ChecklistItem(text: 'Record input data and corresponding outputs'),
+              _ChecklistItem(text: 'Track human verification events (if applicable)'),
+              _ChecklistItem(text: 'Implement 6+ month log retention'),
+              _ChecklistItem(text: 'Maintain technical documentation and keep it updated'),
+              _ChecklistItem(text: 'Enable traceability via trace IDs and session IDs'),
             ],
           ),
         ),
 
         // Penalties Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.alertCircle,
           title: 'Penalties',
           accentColor: AppColors.error,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocCallout.danger(
+              DocCallout.danger(
                 title: 'Significant Financial Penalties',
                 message: 'Non-compliance can result in substantial fines based on violation severity.',
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const DocTable(
+              SizedBox(height: AppSpacing.lg),
+              DocTable(
                 headers: ['Violation', 'Fine'],
                 rows: [
                   ['Prohibited AI practices', 'Up to 35M EUR or 7% global turnover'],
@@ -578,7 +578,7 @@ class _ChecklistItem extends StatelessWidget {
               border: Border.all(color: AppColors.success, width: 2),
               borderRadius: BorderRadius.circular(4),
             ),
-            child: Icon(
+            child: const Icon(
               LucideIcons.check,
               size: 14,
               color: AppColors.success,

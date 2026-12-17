@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../theme/theme.dart';
-import '../../services/consent_manager.dart';
-import '../common/buttons.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/consent_manager.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 
 /// GDPR-compliant cookie consent banner
 ///

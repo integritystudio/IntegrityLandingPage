@@ -3,8 +3,8 @@
 /// Supports A/B testing with multiple positioning variants.
 library;
 
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// Hero content variants for A/B testing.
 abstract final class HeroContentVariants {

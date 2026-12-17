@@ -1,15 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../config/content/constants.dart';
-import '../services/analytics.dart';
-import '../services/dashboard_service.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/dashboard_card.dart';
-import '../widgets/common/dashboard_scaffold.dart';
-import '../widgets/common/error_card.dart';
-import '../widgets/common/status_badge.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/dashboard_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_card.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_scaffold.dart';
+import 'package:integrity_studio_ai/widgets/common/error_card.dart';
+import 'package:integrity_studio_ai/widgets/common/status_badge.dart';
 
 /// The next renewal as a date in the viewer's local time zone, e.g. "October 15, 2026".
 @visibleForTesting

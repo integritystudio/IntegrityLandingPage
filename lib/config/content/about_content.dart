@@ -2,8 +2,8 @@
 library;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// About section content.
 abstract final class AboutContentVariants {
@@ -71,7 +71,7 @@ abstract final class AboutContentVariants {
   ];
 
   static final _team = [
-    TeamMemberContent(
+    const TeamMemberContent(
       name: 'Chase Hoffman',
       role: 'Co-Founder and President',
       bio:
@@ -90,7 +90,7 @@ abstract final class AboutContentVariants {
       imageAlt: 'Alyshia Ledlie, Founder and CEO of Integrity Studio',
       linkedInUrl: ExternalUrls.founderLinkedIn,
     ),
-    TeamMemberContent(
+    const TeamMemberContent(
       name: 'Chandra Srivastava',
       role: 'Co-founder & CMO',
       bio:
@@ -100,7 +100,7 @@ abstract final class AboutContentVariants {
       linkedInUrl: 'https://www.linkedin.com/in/chandra-srivastava/',
       websiteUrl: 'https://www.chandrasrivastava.com/',
     ),
-    TeamMemberContent(
+    const TeamMemberContent(
       name: 'Micah Lindsay',
       role: 'Chief Data Scientist',
       bio:
@@ -109,7 +109,7 @@ abstract final class AboutContentVariants {
       imageAlt: 'Micah Lindsay, Chief Data Scientist at Integrity Studio',
       linkedInUrl: 'https://www.linkedin.com/in/micahlindsey/',
     ),
-    TeamMemberContent(
+    const TeamMemberContent(
       name: 'John Skelton',
       role: 'Head of Policy',
       bio:
@@ -117,7 +117,7 @@ abstract final class AboutContentVariants {
           'Advises enterprises on EU AI Act preparation and responsible AI deployment.',
       imageAlt: 'John Skelton, Head of Policy at Integrity Studio',
     ),
-    TeamMemberContent(
+    const TeamMemberContent(
       name: 'Isabel Budenz',
       role: 'AI Compliance Counsel',
       bio:

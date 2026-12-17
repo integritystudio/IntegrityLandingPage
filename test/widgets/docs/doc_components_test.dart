@@ -31,10 +31,10 @@ void main() {
   group('DocSection', () {
     testWidgets('renders correctly with all props and layout', (tester) async {
       await tester.pumpWidget(testableWidget(
-        DocSection(
+        const DocSection(
           icon: LucideIcons.activity,
           title: 'Test Section',
-          child: const Text('Section content'),
+          child: Text('Section content'),
         ),
       ));
 
@@ -54,11 +54,11 @@ void main() {
 
       // Custom accent color works
       await tester.pumpWidget(testableWidget(
-        DocSection(
+        const DocSection(
           icon: LucideIcons.shield,
           title: 'Custom Color',
           accentColor: AppColors.purple500,
-          child: const Text('Content'),
+          child: Text('Content'),
         ),
       ));
       expect(find.text('Custom Color'), findsOneWidget);
@@ -66,10 +66,10 @@ void main() {
 
     testWidgets('has semantics label', (tester) async {
       await tester.pumpWidget(testableWidget(
-        DocSection(
+        const DocSection(
           icon: LucideIcons.activity,
           title: 'Semantics Test',
-          child: const Text('Content'),
+          child: Text('Content'),
         ),
       ));
 
@@ -335,10 +335,10 @@ function example() {
   group('DocCallout', () {
     testWidgets('all variants render with correct icons', (tester) async {
       final variantData = [
-        (DocCallout.info(title: 'Info', message: 'msg'), LucideIcons.lightbulb),
-        (DocCallout.success(title: 'Success', message: 'msg'), LucideIcons.checkCircle),
-        (DocCallout.warning(title: 'Warning', message: 'msg'), LucideIcons.alertTriangle),
-        (DocCallout.danger(title: 'Danger', message: 'msg'), LucideIcons.alertCircle),
+        (const DocCallout.info(title: 'Info', message: 'msg'), LucideIcons.lightbulb),
+        (const DocCallout.success(title: 'Success', message: 'msg'), LucideIcons.checkCircle),
+        (const DocCallout.warning(title: 'Warning', message: 'msg'), LucideIcons.alertTriangle),
+        (const DocCallout.danger(title: 'Danger', message: 'msg'), LucideIcons.alertCircle),
       ];
 
       for (final (widget, icon) in variantData) {
@@ -490,7 +490,7 @@ function example() {
 
     testWidgets('applies custom backgroundColor, borderColor, borderRadius', (tester) async {
       await tester.pumpWidget(testableWidget(
-        DocStatCard(
+        const DocStatCard(
           value: '99%',
           label: 'SLA',
           backgroundColor: AppColors.gray700,

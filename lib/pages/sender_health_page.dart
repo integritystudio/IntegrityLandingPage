@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../services/analytics.dart';
-import '../services/provisioning_service.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/dashboard_card.dart';
-import '../widgets/common/gradient_page_shell.dart';
-import '../widgets/common/status_badge.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/provisioning_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_card.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_page_shell.dart';
+import 'package:integrity_studio_ai/widgets/common/status_badge.dart';
 
 /// Sender Worker health check page.
 ///

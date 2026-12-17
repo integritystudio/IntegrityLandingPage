@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/theme.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
 
 /// Shared content card for dashboard pages: bordered container with a header
 /// row (bold [title] on the left, [trailing] or an inline loading spinner on

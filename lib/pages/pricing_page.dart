@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../services/content_loader.dart';
-import '../theme/theme.dart';
-import '../services/analytics.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/navigation/sub_page_shell.dart';
-import '../widgets/sections/pricing_section.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/widgets/sections/pricing_section.dart';
 
 /// Standalone pricing page with full pricing details.
 ///
@@ -37,9 +37,9 @@ class PricingPage extends StatelessWidget {
       onShowCookieSettings: onShowCookieSettings,
       analyticsPageName: 'pricing',
       slivers: [
-        SliverToBoxAdapter(
-          key: const Key('pricing-hero-section'),
-          child: const _PricingHeroSection(),
+        const SliverToBoxAdapter(
+          key: Key('pricing-hero-section'),
+          child: _PricingHeroSection(),
         ),
         SliverToBoxAdapter(
           key: const Key('pricing-tiers-section'),
@@ -47,13 +47,13 @@ class PricingPage extends StatelessWidget {
             onSelectTier: (tier) => _handleSelectTier(context, tier),
           ),
         ),
-        SliverToBoxAdapter(
-          key: const Key('faq-section'),
-          child: const _FAQSection(),
+        const SliverToBoxAdapter(
+          key: Key('faq-section'),
+          child: _FAQSection(),
         ),
-        SliverToBoxAdapter(
-          key: const Key('pricing-cta-section'),
-          child: const _PricingCTASection(),
+        const SliverToBoxAdapter(
+          key: Key('pricing-cta-section'),
+          child: _PricingCTASection(),
         ),
       ],
     );
@@ -72,7 +72,7 @@ class _PricingHeroSection extends StatelessWidget {
         horizontal: AppSpacing.containerPadding(context),
         vertical: AppSpacing.sectionPadding(context),
       ),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,

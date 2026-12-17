@@ -1,7 +1,7 @@
 /// Security page content.
 library;
 
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// Security feature item with title and description.
 class SecurityFeatureItem {

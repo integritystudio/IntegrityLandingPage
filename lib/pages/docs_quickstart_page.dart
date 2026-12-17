@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content.dart';
-import '../theme/theme.dart';
-import '../widgets/common/info_card.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/info_card.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// Quick Start documentation page.
 ///
@@ -139,36 +139,36 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Step 1: Get API Key
-        DocSection(
+        const DocSection(
           icon: LucideIcons.key,
           title: 'Step 1: Get Your API Key',
           accentColor: AppColors.success,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _NumberedStep(
+              _NumberedStep(
                 number: '1',
                 title: 'Log in to your dashboard',
                 content: 'Navigate to integritystudio.ai and sign in.',
               ),
-              const _NumberedStep(
+              _NumberedStep(
                 number: '2',
                 title: 'Go to Settings \u2192 API Keys',
                 content: 'Find the API Keys section in your account settings.',
               ),
-              const _NumberedStep(
+              _NumberedStep(
                 number: '3',
                 title: 'Create a new key',
                 content:
                     'Click "Create API Key" and select the scopes you need (traces:write for ingestion).',
               ),
-              const _NumberedStep(
+              _NumberedStep(
                 number: '4',
                 title: 'Copy and store securely',
                 content: 'Save your API key in an environment variable.',
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const DocCodeBlock(
+              SizedBox(height: AppSpacing.lg),
+              DocCodeBlock(
                 title: 'Set Environment Variable',
                 code: '''# Add to your shell profile (.bashrc, .zshrc, etc.)
 export INTEGRITY_API_KEY="your-api-key-here"
@@ -176,8 +176,8 @@ export INTEGRITY_API_KEY="your-api-key-here"
 # Or use a .env file
 INTEGRITY_API_KEY=your-api-key-here''',
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const DocInlineWarning(
+              SizedBox(height: AppSpacing.lg),
+              DocInlineWarning(
                 message: SecurityContent.secretsWarning,
                 fullBorder: true,
               ),
@@ -457,14 +457,14 @@ export OTEL_RESOURCE_ATTRIBUTES="deployment.environment=production"''',
         ),
 
         // Troubleshooting Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.helpCircle,
           title: 'Troubleshooting',
           accentColor: AppColors.success,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _TroubleshootItem(
+              _TroubleshootItem(
                 problem: 'Traces not appearing in dashboard',
                 solutions: [
                   'Verify your API key is correct and has traces:write scope',
@@ -472,8 +472,8 @@ export OTEL_RESOURCE_ATTRIBUTES="deployment.environment=production"''',
                   'Ensure your firewall allows outbound HTTPS to *.integritystudio.ai',
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const _TroubleshootItem(
+              SizedBox(height: AppSpacing.lg),
+              _TroubleshootItem(
                 problem: 'Missing token counts',
                 solutions: [
                   'Ensure you\'re using a supported LLM client version',
@@ -481,8 +481,8 @@ export OTEL_RESOURCE_ATTRIBUTES="deployment.environment=production"''',
                   'For streaming responses, token counts appear after stream completes',
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const _TroubleshootItem(
+              SizedBox(height: AppSpacing.lg),
+              _TroubleshootItem(
                 problem: 'High latency on trace export',
                 solutions: [
                   'Traces are batched and sent asynchronously (no impact on your app)',
@@ -644,14 +644,14 @@ curl https://api.integritystudio.ai/health \\
         ),
 
         // Next Steps Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.arrowRight,
           title: 'Next Steps',
           accentColor: AppColors.success,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocBulletList(bulletColor: AppColors.success, items: [
+              DocBulletList(bulletColor: AppColors.success, items: [
                 'Set up alerts \u2014 /docs/alerts',
                 'Configure integrations \u2014 /docs/integrations',
                 'Explore the API \u2014 /api',
@@ -672,10 +672,10 @@ class _FeatureGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: AppSpacing.md,
       runSpacing: AppSpacing.md,
-      children: const [
+      children: [
         DocFeatureCard(
           icon: LucideIcons.activity,
           title: 'Trace Explorer',
@@ -845,7 +845,7 @@ class _TroubleshootItem extends StatelessWidget {
       children: [
         Row(
           children: [
-            Icon(LucideIcons.alertCircle, size: 18, color: AppColors.warning),
+            const Icon(LucideIcons.alertCircle, size: 18, color: AppColors.warning),
             const SizedBox(width: AppSpacing.sm),
             Expanded(
               child: Text(
@@ -891,10 +891,10 @@ class _HealthMetricsGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: AppSpacing.md,
       runSpacing: AppSpacing.md,
-      children: const [
+      children: [
         _HealthMetricCard(
           icon: LucideIcons.activity,
           title: 'Trace Backend',

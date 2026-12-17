@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// Claude Code Observability Guide documentation page.
 ///
@@ -86,10 +86,10 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Quick Start section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.rocket,
           title: 'Quick Start',
-          child: const DocCallout.info(
+          child: DocCallout.info(
             title: 'Coming Soon',
             items: [
               'One-command setup via MCP toolkit',
@@ -135,13 +135,13 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Tool Usage Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.wrench,
           title: 'Efficient Tool Usage',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocTable(
+              DocTable(
                 headers: ['Scenario', 'Recommended Tool'],
                 rows: [
                   ['Find files by name pattern', 'Glob'],
@@ -151,8 +151,8 @@ class _DocsContent extends StatelessWidget {
                   ['Open-ended exploration', 'Task/Subagent'],
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const DocCallout.warning(
+              SizedBox(height: AppSpacing.lg),
+              DocCallout.warning(
                 title: 'Memory Warning',
                 message: 'Claude Code stores all bash output in memory for the entire session. Large outputs (90GB+ reported) can crash the application. Always truncate verbose commands.',
               ),

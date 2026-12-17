@@ -5,9 +5,9 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:marionette_flutter/marionette_flutter.dart';
 import 'package:sentry_flutter/sentry_flutter.dart' hide ContentLoader;
 
-import 'app.dart';
-import 'services/content_loader.dart';
-import 'services/tracking.dart';
+import 'package:integrity_studio_ai/app.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/services/tracking.dart';
 
 // =============================================================================
 // Configuration Constants

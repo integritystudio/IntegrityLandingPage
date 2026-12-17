@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/sections/page_hero_section.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/sections/page_hero_section.dart';
 
 /// Security page displaying security practices and commitments.
 class SecurityPage extends StatelessWidget {
@@ -188,17 +188,17 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              _SubSection(
+              const _SubSection(
                 title: 'Encryption',
                 items: SecurityContent.encryptionItems,
               ),
               const SizedBox(height: AppSpacing.lg),
-              _SubSection(
+              const _SubSection(
                 title: 'Database Security',
                 items: SecurityContent.databaseSecurityItems,
               ),
               const SizedBox(height: AppSpacing.lg),
-              _AlertBanner(
+              const _AlertBanner(
                 message: SecurityContent.secretsWarning,
                 color: AppColors.warning,
               ),
@@ -236,7 +236,7 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              _SubSection(
+              const _SubSection(
                 title: 'Role-Based Permissions',
                 items: SecurityContent.rolePermissions,
               ),
@@ -310,17 +310,17 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              _SubSection(
+              const _SubSection(
                 title: 'Development Practices',
                 items: SecurityContent.devPractices,
               ),
               const SizedBox(height: AppSpacing.lg),
-              _SubSection(
+              const _SubSection(
                 title: 'Operational Security',
                 items: SecurityContent.opsPractices,
               ),
               const SizedBox(height: AppSpacing.lg),
-              _SubSection(
+              const _SubSection(
                 title: 'For Users',
                 items: SecurityContent.userPractices,
               ),
@@ -358,7 +358,7 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              _AlertBanner(
+              const _AlertBanner(
                 message: SecurityContent.vulnerabilityWarning,
                 color: AppColors.error,
                 icon: LucideIcons.alertCircle,
@@ -383,7 +383,7 @@ class _ChecklistItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.md),
-      decoration: BoxDecoration(
+      decoration: const BoxDecoration(
         border: Border(
           bottom: BorderSide(color: AppColors.gray700),
         ),
@@ -394,7 +394,7 @@ class _ChecklistItem extends StatelessWidget {
           Container(
             width: 24,
             height: 24,
-            decoration: BoxDecoration(
+            decoration: const BoxDecoration(
               color: AppColors.success,
               shape: BoxShape.circle,
             ),

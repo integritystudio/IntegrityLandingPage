@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/sections/page_hero_section.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/sections/page_hero_section.dart';
 
 /// MCP Toolkit API Reference page.
 ///
@@ -580,13 +580,13 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Environment Variables Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        const DocSection(accentColor: Color(0xFF8B5CF6), 
           icon: LucideIcons.settings,
           title: 'Environment Variables',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocTable(
+              DocTable(
                 headers: ['Variable', 'Default', 'Description'],
                 rows: [
                   ['TELEMETRY_DIR', '~/.claude/telemetry', 'Local telemetry directory'],
@@ -597,8 +597,8 @@ class _DocsContent extends StatelessWidget {
                   ['RETENTION_DAYS', '7', 'Days to retain telemetry files'],
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const DocCodeBlock(
+              SizedBox(height: AppSpacing.lg),
+              DocCodeBlock(
                 title: 'Example Configuration',
                 code: '''# Local-only mode
 export TELEMETRY_DIR=~/.claude/telemetry
@@ -648,13 +648,13 @@ export SIGNOZ_QUERY_URL=https://us.signoz.cloud/api/v3''',
         ),
 
         // Performance Features Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        const DocSection(accentColor: Color(0xFF8B5CF6), 
           icon: LucideIcons.zap,
           title: 'Performance Features',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocBulletList(bulletColor: AppColors.purple500, items: [
+              DocBulletList(bulletColor: AppColors.purple500, items: [
                 'LRU Query Caching \u2014 Configurable TTL with hit/miss tracking',
                 'File Indexing \u2014 .idx sidecar files for fast lookups without full scans',
                 'Gzip Compression \u2014 Transparent handling of .gz telemetry files',
@@ -668,13 +668,13 @@ export SIGNOZ_QUERY_URL=https://us.signoz.cloud/api/v3''',
         ),
 
         // Related Docs Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        const DocSection(accentColor: Color(0xFF8B5CF6), 
           icon: LucideIcons.bookOpen,
           title: 'Related Documentation',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocBulletList(bulletColor: AppColors.purple500, items: [
+              DocBulletList(bulletColor: AppColors.purple500, items: [
                 'Platform API Reference \u2014 /api',
                 'LLM Observability Guide \u2014 /docs/llm-observability',
                 'Distributed Tracing \u2014 /docs/tracing',

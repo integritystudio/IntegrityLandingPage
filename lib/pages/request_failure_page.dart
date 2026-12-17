@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content.dart';
-import '../pages/status_result_page.dart';
-import '../services/content_loader.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/pages/status_result_page.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
 
 /// Failure page shown when a contact form submission or signup fails.
 class RequestFailurePage extends StatefulWidget {
@@ -81,12 +81,12 @@ class _RequestFailurePageContent extends StatelessWidget {
         message: 'An account with this email address is already registered. Sign in to your existing account instead.',
         sectionTitle: 'Next steps',
         items: [
-          StatusResultItem(
+          const StatusResultItem(
             icon: LucideIcons.mail,
             label: 'Your email',
             value: 'Already has an active account',
           ),
-          StatusResultItem(
+          const StatusResultItem(
             icon: LucideIcons.logIn,
             label: 'Sign in now',
             value: 'Access your existing account',
@@ -115,12 +115,12 @@ class _RequestFailurePageContent extends StatelessWidget {
       message: 'We couldn\'t process your request. This might be a temporary issue. Please try again or contact us directly.',
       sectionTitle: 'Alternative ways to reach us',
       items: [
-        StatusResultItem(
+        const StatusResultItem(
           icon: LucideIcons.mail,
           label: 'Email us directly',
           value: CompanyInfo.email,
         ),
-        StatusResultItem(
+        const StatusResultItem(
           icon: LucideIcons.refreshCw,
           label: 'Try again',
           value: 'The request may work now',

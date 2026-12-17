@@ -135,8 +135,8 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: testTheme,
-            home: SubPageShell(
-              slivers: const [],
+            home: const SubPageShell(
+              slivers: [],
               analyticsPageName: 'page_a',
             ),
           ),
@@ -147,8 +147,8 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             theme: testTheme,
-            home: SubPageShell(
-              slivers: const [],
+            home: const SubPageShell(
+              slivers: [],
               analyticsPageName: 'page_b',
             ),
           ),

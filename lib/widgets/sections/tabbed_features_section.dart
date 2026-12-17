@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/theme.dart';
-import '../../services/analytics.dart';
-import '../common/containers.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Tabbed feature explorer with hover preview (AiSDR-inspired)
 ///

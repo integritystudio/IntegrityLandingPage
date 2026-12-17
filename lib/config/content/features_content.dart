@@ -2,7 +2,7 @@
 library;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'models.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
 
 /// Features content variants.
 abstract final class FeaturesContentVariants {

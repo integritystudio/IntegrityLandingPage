@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import '../../services/analytics.dart';
-import '../../theme/theme.dart';
-import '../sections/footer_section.dart';
-import 'shared_app_bar.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
+import 'package:integrity_studio_ai/widgets/navigation/shared_app_bar.dart';
 
 /// Standard scaffold for marketing sub-pages.
 ///

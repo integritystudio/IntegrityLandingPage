@@ -5,10 +5,10 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
-import '../config/content/constants.dart';
-import '../theme/timings.dart';
-import 'auth0_browser.dart';
-import 'auth0_config.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/theme/timings.dart';
+import 'package:integrity_studio_ai/services/auth0_browser.dart';
+import 'package:integrity_studio_ai/services/auth0_config.dart';
 
 export 'auth0_browser.dart' show Auth0Browser, BrowserStore;
 

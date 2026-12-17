@@ -106,21 +106,21 @@ void main() {
         formSuccessMessage: successMessage,
         formErrorMessage: errorMessage,
         formFields: [
-          ContactFormFieldContent(
+          const ContactFormFieldContent(
             name: 'name',
             label: 'Name',
             type: 'text',
             placeholder: 'Name',
             required: true,
           ),
-          ContactFormFieldContent(
+          const ContactFormFieldContent(
             name: 'email',
             label: 'Email',
             type: 'email',
             placeholder: 'Email',
             required: true,
           ),
-          ContactFormFieldContent(
+          const ContactFormFieldContent(
             name: 'message',
             label: 'Message',
             type: 'textarea',
@@ -440,9 +440,9 @@ void main() {
           (tester) async {
         setLargeViewport(tester);
 
-        await tester.pumpWidget(MaterialApp(
+        await tester.pumpWidget(const MaterialApp(
           home: MediaQuery(
-            data: const MediaQueryData(size: TestScreenSizes.desktopLarge),
+            data: MediaQueryData(size: TestScreenSizes.desktopLarge),
             child: Scaffold(
               body: SingleChildScrollView(
                 child: ContactSection(
@@ -470,28 +470,28 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                 name: 'firstName',
                 label: 'First Name',
                 type: 'text',
                 placeholder: 'First Name',
                 required: true,
               ),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                 name: 'lastName',
                 label: 'Last Name',
                 type: 'text',
                 placeholder: 'Last Name',
                 required: true,
               ),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                 name: 'email',
                 label: 'Email',
                 type: 'email',
                 placeholder: 'Email',
                 required: true,
               ),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                 name: 'message',
                 label: 'Message',
                 type: 'textarea',
@@ -639,18 +639,18 @@ void main() {
             subtitle: 'Test Subtitle',
             description: 'Test Description',
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'name', label: 'Name', type: 'text', placeholder: '', required: true),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'email', label: 'Email', type: 'email', placeholder: '', required: true),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'phone', label: 'Phone', type: 'phone', placeholder: '', required: false),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'website', label: 'Website', type: 'url', placeholder: '', required: false),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'dept', label: 'Department', type: 'select', placeholder: '',
                   required: false, options: ['Sales', 'Support']),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
             formSubmitText: 'Send',
@@ -673,9 +673,9 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'phone', label: 'Phone', type: 'phone', placeholder: '', required: false),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -693,9 +693,9 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'website', label: 'Website', type: 'url', placeholder: '', required: false),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -713,9 +713,9 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'custom', label: 'Custom', type: 'unknown_type', placeholder: '', required: false),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -735,10 +735,10 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'dept', label: 'Department', type: 'select', placeholder: 'Select',
                   required: true, options: ['Sales', 'Support', 'Engineering']),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -761,9 +761,9 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'category', label: 'Category', type: 'select', placeholder: 'Select', required: false),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -785,11 +785,11 @@ void main() {
           content: testContent(
             title: 'Test',
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'firstName', label: 'First Name', type: 'text', placeholder: '', required: true),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'lastName', label: 'Last Name', type: 'text', placeholder: '', required: true),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -819,11 +819,11 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'company', label: 'Company', type: 'text', placeholder: '', required: true),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'title', label: 'Job Title', type: 'text', placeholder: '', required: true),
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
           ),
@@ -844,11 +844,11 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
             contactMethods: [
-              ContactMethodContent(
+              const ContactMethodContent(
                 icon: Icons.email,
                 label: 'Email',
                 value: 'test@example.com',
@@ -869,11 +869,11 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
             contactMethods: [
-              ContactMethodContent(
+              const ContactMethodContent(
                 icon: Icons.location_on,
                 label: 'Location',
                 value: 'New York, USA',
@@ -892,11 +892,11 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
             contactMethods: [
-              ContactMethodContent(
+              const ContactMethodContent(
                 icon: Icons.link,
                 label: 'LinkedIn',
                 value: 'Follow us',
@@ -937,7 +937,7 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
             calendlyCtaText: 'Book Demo',
@@ -954,11 +954,11 @@ void main() {
         await tester.pumpWidget(buildTestWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                   name: 'message', label: 'Message', type: 'textarea', placeholder: '', required: true),
             ],
             contactMethods: [
-              ContactMethodContent(
+              const ContactMethodContent(
                 icon: Icons.email,
                 label: 'Email',
                 value: 'test@example.com',
@@ -988,11 +988,11 @@ void main() {
             content: testContent(
               subtitle: 'Subtitle',
               formFields: [
-                ContactFormFieldContent(
+                const ContactFormFieldContent(
                     name: 'name', label: 'Name', type: 'text', placeholder: '', required: true),
               ],
               contactMethods: [
-                ContactMethodContent(
+                const ContactMethodContent(
                   icon: Icons.email,
                   label: 'Email',
                   value: methodValue,
@@ -1174,7 +1174,7 @@ void main() {
         await tester.pumpWidget(buildRouterWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                 name: 'message',
                 label: 'Message',
                 type: 'textarea',
@@ -1210,7 +1210,7 @@ void main() {
         await tester.pumpWidget(buildRouterWidget(
           content: testContent(
             formFields: [
-              ContactFormFieldContent(
+              const ContactFormFieldContent(
                 name: 'message',
                 label: 'Message',
                 type: 'textarea',

@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/sections/contact_section.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/sections/contact_section.dart';
 
 /// Demo page with "Coming Soon" message and embedded contact form.
 class DemoPage extends StatelessWidget {
@@ -33,7 +33,7 @@ class DemoPage extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.xl),
               child: Column(
                 children: [
-                  Icon(
+                  const Icon(
                     LucideIcons.rocket,
                     size: 64,
                     color: AppColors.blue400,

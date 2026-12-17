@@ -4,15 +4,15 @@ import 'dart:math' show min;
 import 'package:flutter/foundation.dart' show listEquals, visibleForTesting;
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content/constants.dart';
-import '../services/analytics.dart';
-import '../services/dashboard_service.dart';
-import '../theme/theme.dart';
-import '../widgets/common/alert.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/dashboard_card.dart';
-import '../widgets/common/dashboard_scaffold.dart';
-import '../widgets/common/error_card.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/dashboard_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/alert.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_card.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_scaffold.dart';
+import 'package:integrity_studio_ai/widgets/common/error_card.dart';
 
 /// Aggregates usage buckets by date, summing totalQuantity across all metrics.
 ///
@@ -680,7 +680,7 @@ class _MetricTable extends StatelessWidget {
         ),
         const SizedBox(height: AppSpacing.sm),
         // Header row
-        _TableRow(
+        const _TableRow(
           metric: 'Metric',
           units: 'Units',
           requests: 'Requests',

@@ -1,8 +1,8 @@
 /// Comparison/migration page content for competitor alternatives.
 library;
 
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// Competitor comparison page content.
 abstract final class ComparisonPageVariants {

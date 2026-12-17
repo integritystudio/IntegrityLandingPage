@@ -109,7 +109,7 @@ class MockHttpAdapter implements HttpClientAdapter {
 
   /// Never respond to [method] requests (loading-state tests).
   void stubNever(String method) {
-    _stubs[method.toUpperCase()] = _Stub(never: true);
+    _stubs[method.toUpperCase()] = const _Stub(never: true);
   }
 
   @override

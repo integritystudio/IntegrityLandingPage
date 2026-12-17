@@ -1,4 +1,4 @@
-import 'auth0_browser_stub.dart'
+import 'package:integrity_studio_ai/services/auth0_browser_stub.dart'
     if (dart.library.js_interop) 'auth0_browser_web.dart' as platform;
 
 /// Which browser storage a value lives in.

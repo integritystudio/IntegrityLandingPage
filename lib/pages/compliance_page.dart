@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../services/content_loader.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/common/info_card.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/sections/page_hero_section.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/common/info_card.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/sections/page_hero_section.dart';
 
 /// General compliance and governance overview page.
 ///
@@ -176,19 +176,19 @@ class _ComplianceContent extends StatelessWidget {
         ),
 
         // HIPAA Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.heartPulse,
           title: 'HIPAA',
           accentColor: AppColors.warning,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocCallout.warning(
+              DocCallout.warning(
                 title: 'Healthcare Data Protection',
                 message: 'HIPAA-ready architecture available for healthcare deployments. Contact us for Business Associate Agreement (BAA).',
               ),
-              const SizedBox(height: AppSpacing.lg),
-              const DocBulletList(
+              SizedBox(height: AppSpacing.lg),
+              DocBulletList(
                 items: [
                   'PHI encryption and access controls',
                   'Audit logging for all data access',
@@ -361,7 +361,7 @@ class _ResourceLink extends StatelessWidget {
       ),
       descriptionStyle: AppTypography.bodySM.copyWith(color: AppColors.gray400),
       trailingWidget:
-          Icon(LucideIcons.chevronRight, size: 20, color: AppColors.gray500),
+          const Icon(LucideIcons.chevronRight, size: 20, color: AppColors.gray500),
     );
   }
 }

@@ -1,17 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../config/content.dart';
-import '../config/content/constants.dart';
-import '../services/analytics.dart';
-import '../services/contact_service.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/form_fields.dart';
-import '../widgets/common/gradient_page_shell.dart';
-import '../services/auth0_service.dart';
-import '../services/content_loader.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/contact_service.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/form_fields.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_page_shell.dart';
+import 'package:integrity_studio_ai/services/auth0_service.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
 
 /// Signup page with tier selection.
 ///
@@ -134,7 +134,7 @@ class _SignupPageState extends State<SignupPage> {
                 ),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.alertCircle, color: AppColors.error, size: 20),
+                    const Icon(LucideIcons.alertCircle, color: AppColors.error, size: 20),
                     const SizedBox(width: AppSpacing.sm),
                     Expanded(
                       child: Text(
@@ -182,7 +182,7 @@ class _SignupPageState extends State<SignupPage> {
                     value: _agreedToTerms,
                     onChanged: (value) => setState(() => _agreedToTerms = value ?? false),
                     activeColor: AppColors.blue500,
-                    side: BorderSide(color: AppColors.gray500),
+                    side: const BorderSide(color: AppColors.gray500),
                   ),
                   Expanded(
                     child: Padding(
@@ -247,7 +247,7 @@ class _SignupPageState extends State<SignupPage> {
         return Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(LucideIcons.check, color: AppColors.success, size: 14),
+            const Icon(LucideIcons.check, color: AppColors.success, size: 14),
             const SizedBox(width: AppSpacing.xs),
             Flexible(
               child: Text(

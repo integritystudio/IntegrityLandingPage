@@ -1,8 +1,8 @@
 /// CTA section content.
 library;
 
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// CTA section content variants.
 abstract final class CTAContentVariants {

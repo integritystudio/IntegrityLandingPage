@@ -2,9 +2,9 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/theme.dart';
-import 'buttons.dart';
-import 'containers.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Glass morphism card with performance optimization
 ///

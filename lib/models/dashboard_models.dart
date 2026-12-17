@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
-import '../services/analytics.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
 
 part 'dashboard_models.freezed.dart';
 part 'dashboard_models.g.dart';

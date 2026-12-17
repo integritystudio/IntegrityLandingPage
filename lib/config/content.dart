@@ -32,11 +32,11 @@ export 'content/contact_content.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../services/content_loader.dart';
-import 'content/constants.dart';
-import 'content/contact_content.dart';
-import 'content/models.dart';
-import 'content/comparison_content.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/config/content/contact_content.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/comparison_content.dart';
 
 // =============================================================================
 // ICON MAPPING

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../config/content.dart';
-import '../../theme/theme.dart';
-import '../common/cards.dart';
-import '../common/containers.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// About section showcasing company mission, values, and team.
 ///
@@ -102,7 +102,7 @@ class AboutSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              GradientIconContainer.translucent(
+              const GradientIconContainer.translucent(
                 icon: Icons.flag_outlined,
                 color: AppColors.blue500,
                 iconColor: AppColors.blue400,
@@ -134,7 +134,7 @@ class AboutSection extends StatelessWidget {
         children: [
           Row(
             children: [
-              GradientIconContainer.translucent(
+              const GradientIconContainer.translucent(
                 icon: Icons.visibility_outlined,
                 color: AppColors.indigo500,
                 iconColor: AppColors.indigo400,

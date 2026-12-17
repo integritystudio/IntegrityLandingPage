@@ -4,8 +4,8 @@
 /// This file contains only legacy placeholder content for reference.
 library;
 
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// Social proof content variants.
 ///

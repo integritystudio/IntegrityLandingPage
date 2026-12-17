@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/theme.dart';
-import '../common/containers.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Shared hero section used by content/compliance pages.
 ///

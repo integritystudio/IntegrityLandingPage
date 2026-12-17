@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/theme.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
 
 /// Text input field type.
 enum FormTextFieldType { text, email, phone, url }

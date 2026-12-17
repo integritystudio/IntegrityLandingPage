@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// Agent Observability documentation page.
 ///
@@ -380,14 +380,14 @@ result = agent.invoke({"input": "Help me with..."})''',
         ),
 
         // Next Steps
-        DocSection(
+        const DocSection(
           icon: LucideIcons.arrowRight,
           title: 'Next Steps',
           accentColor: AppColors.purple500,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocBulletList(bulletColor: AppColors.purple500, items: [
+              DocBulletList(bulletColor: AppColors.purple500, items: [
                 'Set up distributed tracing \u2014 /docs/tracing',
                 'Configure alerting for agent failures \u2014 /docs/alerts',
                 'Explore the API for custom metrics \u2014 /api',
@@ -406,10 +406,10 @@ class _FeatureGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: AppSpacing.md,
       runSpacing: AppSpacing.md,
-      children: const [
+      children: [
         DocFeatureCard(
           icon: LucideIcons.eye,
           title: 'Observation',

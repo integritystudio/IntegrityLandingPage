@@ -1,12 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../config/content.dart';
-import '../../theme/theme.dart';
-import '../../services/analytics.dart';
-import '../common/buttons.dart';
-import '../common/containers.dart';
-import '../common/trust_badge.dart';
-import '../decorative/animated_orb.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/common/trust_badge.dart';
+import 'package:integrity_studio_ai/widgets/decorative/animated_orb.dart';
 
 /// Hero section with gradient background and decorative orbs
 ///

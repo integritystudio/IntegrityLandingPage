@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/colors.dart';
-import '../../theme/spacing.dart';
-import '../../theme/typography.dart';
+import 'package:integrity_studio_ai/theme/colors.dart';
+import 'package:integrity_studio_ai/theme/spacing.dart';
+import 'package:integrity_studio_ai/theme/typography.dart';
 
 class InfoCard extends StatelessWidget {
   final IconData icon;

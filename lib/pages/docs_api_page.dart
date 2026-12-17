@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// API Reference documentation page.
 ///
@@ -104,21 +104,21 @@ X-API-Key: <your-api-key>''',
         ),
 
         // Base URL Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.globe,
           title: 'Base URLs',
           accentColor: AppColors.cyan500,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocTable(
+              DocTable(
                 headers: ['Environment', 'Base URL'],
                 rows: [
                   ['Production', 'https://api.integritystudio.ai/v1'],
                   ['OTLP Endpoint', 'https://ingest.integritystudio.ai'],
                 ],
               ),
-              const SizedBox(height: AppSpacing.lg),
+              SizedBox(height: AppSpacing.lg),
               DocCallout.info(
                 title: 'Rate Limits',
                 message:
@@ -493,14 +493,14 @@ span.SetAttribute("gen_ai.request.model", "claude-3-opus")''',
         ),
 
         // Related Docs Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.bookOpen,
           title: 'Related Documentation',
           accentColor: AppColors.cyan500,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocBulletList(bulletColor: AppColors.cyan400, items: [
+              DocBulletList(bulletColor: AppColors.cyan400, items: [
                 'Getting Started Guide \u2014 /docs/quickstart',
                 'Integrations \u2014 /docs/integrations',
                 'Distributed Tracing \u2014 /docs/tracing',

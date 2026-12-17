@@ -194,8 +194,8 @@ void main() {
       testWidgets('works with complex child widgets', (tester) async {
         await tester.pumpWidget(testableWidget(
           CookieBannerShell(
-            child: Column(
-              children: const [
+            child: const Column(
+              children: [
                 Text('Header'),
                 Text('Body'),
                 Text('Footer'),

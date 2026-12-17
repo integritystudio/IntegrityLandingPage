@@ -1,8 +1,8 @@
 /// Status section content.
 library;
 
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// Status section content.
 abstract final class StatusContentVariants {
@@ -24,12 +24,12 @@ abstract final class StatusContentVariants {
       value: PlatformMetrics.uptime,
       sublabel: PlatformMetrics.uptimeSla,
     ),
-    StatusMetricContent(
+    const StatusMetricContent(
       label: 'Cache Hit Rate',
       value: '>80%',
       sublabel: 'Query Performance',
     ),
-    StatusMetricContent(
+    const StatusMetricContent(
       label: 'Query Latency',
       value: '<500ms',
       sublabel: 'P95 Response Time',

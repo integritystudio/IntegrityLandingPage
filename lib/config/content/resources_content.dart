@@ -2,8 +2,8 @@
 library;
 
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'models.dart';
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/models.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// Resources section content.
 abstract final class ResourcesContentVariants {
@@ -116,7 +116,7 @@ abstract final class ResourcesContentVariants {
   ];
 
   static final _leadMagnets = [
-    LeadMagnetContent(
+    const LeadMagnetContent(
       icon: LucideIcons.clipboardCheck,
       title: 'EU AI Act Compliance Checklist',
       description:
@@ -137,7 +137,7 @@ abstract final class ResourcesContentVariants {
       url: '/blog',
       requiresEmail: false,
     ),
-    LeadMagnetContent(
+    const LeadMagnetContent(
       icon: LucideIcons.fileText,
       title: 'State of AI Observability 2025',
       description:

@@ -740,7 +740,7 @@ void main() {
     });
 
     testWidgets('/dashboard with DashboardArgs extra proceeds to /dashboard', (tester) async {
-      final args = DashboardArgs(jwt: 'test.jwt');
+      final args = const DashboardArgs(jwt: 'test.jwt');
       final path = await navigateTo(tester, Routes.dashboard, extra: args);
       expect(path, Routes.dashboard);
     });
@@ -751,7 +751,7 @@ void main() {
     });
 
     testWidgets('/billing with BillingStatusArgs extra proceeds to /billing', (tester) async {
-      final args = BillingStatusArgs(jwt: 'test.jwt', orgId: 'org-1');
+      final args = const BillingStatusArgs(jwt: 'test.jwt', orgId: 'org-1');
       final path = await navigateTo(tester, Routes.billingStatus, extra: args);
       expect(path, Routes.billingStatus);
     });
@@ -762,7 +762,7 @@ void main() {
     });
 
     testWidgets('/usage with UsageSummaryArgs extra proceeds to /usage', (tester) async {
-      final args = UsageSummaryArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
+      final args = const UsageSummaryArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
       final path = await navigateTo(tester, Routes.usageSummary, extra: args);
       expect(path, Routes.usageSummary);
     });
@@ -773,7 +773,7 @@ void main() {
     });
 
     testWidgets('/entitlements with EntitlementsArgs extra proceeds to /entitlements', (tester) async {
-      final args = EntitlementsArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
+      final args = const EntitlementsArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
       final path = await navigateTo(tester, Routes.entitlements, extra: args);
       expect(path, Routes.entitlements);
     });
@@ -784,7 +784,7 @@ void main() {
     });
 
     testWidgets('/quota with QuotaStatusArgs extra proceeds to /quota', (tester) async {
-      final args = QuotaStatusArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
+      final args = const QuotaStatusArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
       final path = await navigateTo(tester, Routes.quotaStatus, extra: args);
       expect(path, Routes.quotaStatus);
     });

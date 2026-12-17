@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/theme.dart';
-import '../common/vertical_indicator_list.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/vertical_indicator_list.dart';
 
 // ---------------------------------------------------------------------------
 // Doc component constants
@@ -228,12 +228,12 @@ class DocTable extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
           child: Table(
             defaultColumnWidth: const IntrinsicColumnWidth(),
-            border: TableBorder.symmetric(
+            border: const TableBorder.symmetric(
               inside: BorderSide(color: AppColors.gray700),
             ),
             children: [
               TableRow(
-                decoration: BoxDecoration(color: AppColors.gray800),
+                decoration: const BoxDecoration(color: AppColors.gray800),
                 children: headers
                     .map((h) => Padding(
                           padding: const EdgeInsets.all(AppSpacing.md),
@@ -301,8 +301,8 @@ class DocBulletList extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (checked)
-                      Padding(
-                        padding: const EdgeInsets.only(right: AppSpacing.sm),
+                      const Padding(
+                        padding: EdgeInsets.only(right: AppSpacing.sm),
                         child: Icon(
                           LucideIcons.checkSquare,
                           size: 18,
@@ -600,7 +600,7 @@ class DocInlineWarning extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(LucideIcons.alertTriangle, color: AppColors.warning, size: 18),
+            const Icon(LucideIcons.alertTriangle, color: AppColors.warning, size: 18),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: Text(

@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content.dart';
-import '../theme/theme.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/common/gradient_pill_badge.dart';
-import '../widgets/common/info_card.dart';
-import '../widgets/navigation/sub_page_shell.dart';
-import '../widgets/sections/marketing_hero_section.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
+import 'package:integrity_studio_ai/widgets/common/info_card.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/widgets/sections/marketing_hero_section.dart';
 
 /// Features page displaying detailed platform capabilities.
 ///
@@ -55,7 +55,7 @@ class _HeroSection extends StatelessWidget {
       isMobile: isMobile,
       headline: FeaturesContentVariants.pageTitle,
       subheadline: FeaturesContentVariants.pageSubtitle,
-      badge: GradientPillBadge(
+      badge: const GradientPillBadge(
         icon: LucideIcons.checkCircle,
         iconColor: AppColors.success,
         label: FeaturesContentVariants.complianceBadge,
@@ -204,7 +204,7 @@ class _QuerySection extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _SectionHeader(
+          const _SectionHeader(
             icon: LucideIcons.search,
             title: FeaturesContentVariants.queryTitle,
             description: FeaturesContentVariants.queryDescription,
@@ -227,7 +227,7 @@ class _QuerySection extends StatelessWidget {
                   itemBuilder: (feature, _) => Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(LucideIcons.check, size: 14, color: AppColors.success),
+                      const Icon(LucideIcons.check, size: 14, color: AppColors.success),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
@@ -248,7 +248,7 @@ class _QuerySection extends StatelessWidget {
                   itemBuilder: (feature, _) => Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(LucideIcons.check, size: 14, color: AppColors.success),
+                      const Icon(LucideIcons.check, size: 14, color: AppColors.success),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
@@ -269,7 +269,7 @@ class _QuerySection extends StatelessWidget {
                   itemBuilder: (feature, _) => Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(LucideIcons.check, size: 14, color: AppColors.success),
+                      const Icon(LucideIcons.check, size: 14, color: AppColors.success),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
                         child: Text(
@@ -320,7 +320,7 @@ class _IntegrationsSection extends StatelessWidget {
       ),
       child: Column(
         children: [
-          _SectionHeader(
+          const _SectionHeader(
             icon: LucideIcons.plug,
             title: FeaturesContentVariants.integrationsTitle,
             description: FeaturesContentVariants.integrationsDescription,
@@ -344,7 +344,7 @@ class _IntegrationsSection extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(LucideIcons.check, size: 16, color: AppColors.success),
+                    const Icon(LucideIcons.check, size: 16, color: AppColors.success),
                     const SizedBox(width: AppSpacing.sm),
                     Text(
                       integration,

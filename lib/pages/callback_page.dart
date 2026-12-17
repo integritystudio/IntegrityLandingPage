@@ -1,16 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import '../config/content/constants.dart';
-import '../services/analytics.dart';
-import '../services/auth0_service.dart';
-import '../services/dashboard_service.dart';
-import '../theme/theme.dart';
-import '../utils/security_utils.dart';
-import '../widgets/common/alert.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/gradient_page_shell.dart';
-import 'dashboard_page.dart';
-import 'provision_page.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/auth0_service.dart';
+import 'package:integrity_studio_ai/services/dashboard_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/utils/security_utils.dart';
+import 'package:integrity_studio_ai/widgets/common/alert.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_page_shell.dart';
+import 'package:integrity_studio_ai/pages/dashboard_page.dart';
+import 'package:integrity_studio_ai/pages/provision_page.dart';
 
 /// Where Auth0 returns the browser after Universal Login (`/callback?code=&state=`).
 ///

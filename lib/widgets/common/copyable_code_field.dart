@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/theme.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
 
 /// A reusable code display field with clipboard copy functionality.
 ///

@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
-import '../../config/content.dart';
-import '../../theme/theme.dart';
-import '../../services/analytics.dart';
-import '../common/cards.dart';
-import '../common/containers.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Pricing section with tier comparison
 ///

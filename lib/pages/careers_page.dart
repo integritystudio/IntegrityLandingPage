@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content/constants.dart';
-import '../theme/theme.dart';
-import '../services/analytics.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/gradient_pill_badge.dart';
-import '../widgets/navigation/sub_page_shell.dart';
-import '../widgets/sections/marketing_hero_section.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/widgets/sections/marketing_hero_section.dart';
 
 /// Careers page - displays open positions and recruitment info.
 class CareersPage extends StatelessWidget {

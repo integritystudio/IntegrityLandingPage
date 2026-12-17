@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/common/chip_badge.dart';
-import '../widgets/common/status_badge.dart';
-import '../widgets/navigation/sub_page_shell.dart';
-import '../widgets/sections/marketing_hero_section.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/common/chip_badge.dart';
+import 'package:integrity_studio_ai/widgets/common/status_badge.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/widgets/sections/marketing_hero_section.dart';
 
 /// Status page displaying platform operational health and internal observability.
 ///
@@ -514,7 +514,7 @@ class _DeveloperAppendixSectionState extends State<_DeveloperAppendixSection> {
                 ),
                 child: Row(
                   children: [
-                    Icon(LucideIcons.code2, color: AppColors.purple500, size: 24),
+                    const Icon(LucideIcons.code2, color: AppColors.purple500, size: 24),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
@@ -564,21 +564,21 @@ class _DeveloperAppendixSectionState extends State<_DeveloperAppendixSection> {
   }
 
   Widget _buildArchitectureDiagram() {
-    return _TechSection(
+    return const _TechSection(
       title: 'Architecture Diagram',
       icon: LucideIcons.layers,
-      child: const _ArchitectureDiagramWidget(),
+      child: _ArchitectureDiagramWidget(),
     );
   }
 
   Widget _buildQueryTimingDetails() {
-    return _TechSection(
+    return const _TechSection(
       title: 'Query Timing Implementation',
       icon: LucideIcons.timer,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const DocCodeBlock(
+          DocCodeBlock(
             code: '''import { withSpan } from './lib/instrumentation.js';
 
 const result = await withSpan(
@@ -591,8 +591,8 @@ const result = await withSpan(
   }
 );''',
           ),
-          const SizedBox(height: AppSpacing.md),
-          const DocTable(
+          SizedBox(height: AppSpacing.md),
+          DocTable(
             headers: ['Backend', 'Methods'],
             rows: [
               ['LocalJsonlBackend', 'queryTraces(), queryLogs(), queryMetrics(), queryLLMEvents()'],
@@ -636,10 +636,10 @@ const result = await withSpan(
   }
 
   Widget _buildCircuitBreakerDetails() {
-    return _TechSection(
+    return const _TechSection(
       title: 'Circuit Breaker States',
       icon: LucideIcons.shieldAlert,
-      child: const DocTable(
+      child: DocTable(
         headers: ['Transition', 'Level', 'Message'],
         rows: [
           ['closed → open', 'WARN', 'Circuit breaker OPENED after N failures'],
@@ -651,10 +651,10 @@ const result = await withSpan(
   }
 
   Widget _buildHealthCheckApi() {
-    return _TechSection(
+    return const _TechSection(
       title: 'Health Check API Response',
       icon: LucideIcons.heartPulse,
-      child: const DocCodeBlock(
+      child: DocCodeBlock(
         code: '''{
   "status": "ok",
   "backends": { "local": { "status": "ok" }, "signoz": { "status": "ok" } },
@@ -692,13 +692,13 @@ const result = await withSpan(
   }
 
   Widget _buildConfiguration() {
-    return _TechSection(
+    return const _TechSection(
       title: 'Environment Configuration',
       icon: LucideIcons.settings,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const DocTable(
+          DocTable(
             headers: ['Variable', 'Default'],
             rows: [
               ['OTEL_ENABLED', 'false'],
@@ -706,8 +706,8 @@ const result = await withSpan(
               ['CACHE_TTL_MS', '60000'],
             ],
           ),
-          const SizedBox(height: AppSpacing.md),
-          const DocTable(
+          SizedBox(height: AppSpacing.md),
+          DocTable(
             headers: ['Constant', 'Value'],
             rows: [
               ['SLOW_QUERY_THRESHOLD_MS', '500'],
@@ -755,37 +755,37 @@ class _ArchitectureDiagramWidget extends StatelessWidget {
           ),
           const SizedBox(height: AppSpacing.lg),
           // Top layer - Server, Backends, Tools
-          Wrap(
+          const Wrap(
             spacing: AppSpacing.md,
             runSpacing: AppSpacing.md,
             alignment: WrapAlignment.center,
             children: [
               _DiagramBox(
                 title: 'Server',
-                items: const ['Rate Limiter', 'Error Handler'],
+                items: ['Rate Limiter', 'Error Handler'],
                 color: AppColors.purple500,
               ),
               _DiagramBox(
                 title: 'Backends',
-                items: const ['LocalJsonl', 'SigNozApi'],
+                items: ['LocalJsonl', 'SigNozApi'],
                 color: AppColors.success,
               ),
               _DiagramBox(
                 title: 'Tools',
-                items: const ['obs_health_check', 'obs_query_*'],
+                items: ['obs_health_check', 'obs_query_*'],
                 color: AppColors.warning,
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.sm),
           // Arrows down
-          Row(
+          const Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(LucideIcons.arrowDown, color: AppColors.gray500, size: 20),
-              const SizedBox(width: 60),
+              SizedBox(width: 60),
               Icon(LucideIcons.arrowDown, color: AppColors.gray500, size: 20),
-              const SizedBox(width: 60),
+              SizedBox(width: 60),
               Icon(LucideIcons.arrowDown, color: AppColors.gray500, size: 20),
             ],
           ),
@@ -824,7 +824,7 @@ class _ArchitectureDiagramWidget extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.sm),
-          Icon(LucideIcons.arrowDown, color: AppColors.gray500, size: 20),
+          const Icon(LucideIcons.arrowDown, color: AppColors.gray500, size: 20),
           const SizedBox(height: AppSpacing.sm),
           // OTLP Export
           Container(

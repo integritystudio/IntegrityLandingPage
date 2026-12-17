@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../services/analytics.dart';
-import '../services/dashboard_service.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/dashboard_card.dart';
-import '../widgets/common/dashboard_scaffold.dart';
-import '../widgets/common/error_card.dart';
-import '../widgets/common/status_badge.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/dashboard_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_card.dart';
+import 'package:integrity_studio_ai/widgets/common/dashboard_scaffold.dart';
+import 'package:integrity_studio_ai/widgets/common/error_card.dart';
+import 'package:integrity_studio_ai/widgets/common/status_badge.dart';
 
 /// Arguments passed to EntitlementsPage via GoRouter state.extra.
 class EntitlementsArgs {
@@ -171,7 +171,7 @@ class _EntitlementsGrid extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _EntitlementRow(
+        const _EntitlementRow(
           feature: 'Feature',
           displayValue: 'Value',
           isHeader: true,

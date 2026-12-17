@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/spacing.dart';
+import 'package:integrity_studio_ai/theme/spacing.dart';
 
 class VerticalIndicatorList extends StatelessWidget {
   const VerticalIndicatorList({

@@ -225,10 +225,10 @@ void main() {
 
     testWidgets('respects reduced motion preference', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
+        const MaterialApp(
           home: MediaQuery(
-            data: const MediaQueryData(disableAnimations: true),
-            child: const Scaffold(
+            data: MediaQueryData(disableAnimations: true),
+            child: Scaffold(
               body: Stack(
                 children: [
                   DecorativeOrbs(animate: true),

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import 'colors.dart';
-import 'spacing.dart';
+import 'package:integrity_studio_ai/theme/colors.dart';
+import 'package:integrity_studio_ai/theme/spacing.dart';
 
 /// Reusable BoxDecoration patterns for Integrity Studio
 ///

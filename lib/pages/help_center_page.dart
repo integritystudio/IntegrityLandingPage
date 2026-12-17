@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../services/content_loader.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Help Center page with troubleshooting guides and common solutions.
 class HelpCenterPage extends StatelessWidget {
@@ -156,14 +156,14 @@ class _HelpContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Getting Started
         _HelpSection(
           icon: LucideIcons.rocket,
           title: 'Getting Started',
-          items: const [
+          items: [
             _HelpItem(
               question: 'How do I install the observability toolkit?',
               answer:
@@ -186,7 +186,7 @@ class _HelpContent extends StatelessWidget {
         _HelpSection(
           icon: LucideIcons.search,
           title: 'Query Troubleshooting',
-          items: const [
+          items: [
             _HelpItem(
               question: 'Why are my queries returning empty results?',
               answer:
@@ -214,7 +214,7 @@ class _HelpContent extends StatelessWidget {
         _HelpSection(
           icon: LucideIcons.zap,
           title: 'Performance Issues',
-          items: const [
+          items: [
             _HelpItem(
               question: 'Queries are running slowly. How can I improve performance?',
               answer:
@@ -237,7 +237,7 @@ class _HelpContent extends StatelessWidget {
         _HelpSection(
           icon: LucideIcons.messageSquare,
           title: 'LLM Events & OpenTelemetry',
-          items: const [
+          items: [
             _HelpItem(
               question: 'How do I query LLM events by operation type?',
               answer:
@@ -265,7 +265,7 @@ class _HelpContent extends StatelessWidget {
         _HelpSection(
           icon: LucideIcons.cloud,
           title: 'SigNoz Integration',
-          items: const [
+          items: [
             _HelpItem(
               question: 'How do I connect to SigNoz Cloud?',
               answer:
@@ -288,7 +288,7 @@ class _HelpContent extends StatelessWidget {
         _HelpSection(
           icon: LucideIcons.barChart3,
           title: 'Metrics & Aggregations',
-          items: const [
+          items: [
             _HelpItem(
               question: 'What aggregation types are supported?',
               answer:
@@ -439,7 +439,7 @@ class _HelpItemCardState extends State<_HelpItemCard> {
                 ),
                 child: SelectableText(
                   widget.item.answer,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontFamily: 'JetBrains Mono',
                     fontSize: 13,
                     color: AppColors.gray300,

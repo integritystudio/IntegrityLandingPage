@@ -3,11 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../config/content.dart';
-import '../../services/analytics.dart';
-import '../../theme/theme.dart';
-import '../common/containers.dart';
-import '../common/hover_text_link.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/common/hover_text_link.dart';
 
 /// Launch URL with web-compatible mode
 Future<void> _launchUrl(String url) async {

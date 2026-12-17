@@ -1,7 +1,7 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 import 'package:web/web.dart' as web;
 
-import 'auth0_browser.dart';
+import 'package:integrity_studio_ai/services/auth0_browser.dart';
 
 Auth0Browser createAuth0Browser() => const _WebAuth0Browser();
 

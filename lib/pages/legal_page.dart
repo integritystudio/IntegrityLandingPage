@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../config/content.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/docs/doc_components.dart' show DocTable, kDocBulletChar;
-import '../widgets/navigation/doc_page_scaffold.dart';
-import '../widgets/sections/page_hero_section.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart' show DocTable, kDocBulletChar;
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/widgets/sections/page_hero_section.dart';
 
 /// Legal page type enum.
 enum LegalPageType { privacy, terms, cookies, accessibility }

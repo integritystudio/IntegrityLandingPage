@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../theme/theme.dart';
-import 'containers.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Shared scaffold for dashboard pages: transparent AppBar with optional back
 /// button, gradient background, responsive container, heading + subtitle.

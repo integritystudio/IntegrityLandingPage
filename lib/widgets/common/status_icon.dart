@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/colors.dart';
+import 'package:integrity_studio_ai/theme/colors.dart';
 
 /// Displays a status icon with gradient background for success/error/processing states.
 ///

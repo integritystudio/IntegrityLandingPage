@@ -1,8 +1,8 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
-import '../models/consent_preferences.dart';
-import 'analytics.dart';
-import 'tracking.dart';
+import 'package:integrity_studio_ai/models/consent_preferences.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/tracking.dart';
 
 // Re-export for backward compatibility
 export '../models/consent_preferences.dart';

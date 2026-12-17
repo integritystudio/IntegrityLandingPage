@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/status_icon.dart';
-import '../widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/status_icon.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
 
 /// Status icon type for result pages.
 enum StatusIconType { success, warning }

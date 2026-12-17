@@ -120,7 +120,7 @@ void main() {
   testWidgets('renders custom code style when provided',
       (WidgetTester tester) async {
     const testCode = 'const x = 1;';
-    final customStyle = TextStyle(
+    final customStyle = const TextStyle(
       fontFamily: 'Custom',
       fontSize: 14,
       color: Colors.red,

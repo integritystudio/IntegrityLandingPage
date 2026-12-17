@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/theme.dart';
-import '../common/alert.dart';
-import '../common/buttons.dart';
-import '../common/cards.dart';
-import '../common/copyable_code_field.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/alert.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/copyable_code_field.dart';
 
 /// Modal dialog for displaying the one-time API key after provisioning.
 ///
@@ -59,7 +59,7 @@ class ApiKeyModal extends StatelessWidget {
                   // Header
                   Row(
                     children: [
-                      ExcludeSemantics(
+                      const ExcludeSemantics(
                         child: Icon(
                           LucideIcons.key,
                           color: AppColors.blue400,
@@ -78,7 +78,7 @@ class ApiKeyModal extends StatelessWidget {
                   ),
                 const SizedBox(height: AppSpacing.md),
                 // Warning — non-dismissible
-                Alert(
+                const Alert(
                   variant: AlertVariant.warning,
                   title: 'Save this key now',
                   message:

@@ -4,7 +4,7 @@
 /// Blog content is loaded from content.yaml at runtime.
 library;
 
-import '../../services/content_loader.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
 
 /// A single blog post entry.
 class BlogPost {

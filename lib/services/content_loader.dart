@@ -45,7 +45,10 @@ class ContentLoader {
   /// Throws [ContentLoadException] if the asset cannot be read or parsed.
   static Future<void> load() async {
     if (_isLoaded) return;
-    if (_loadCompleter != null) return _loadCompleter!.future;
+    if (_loadCompleter != null) {
+      await _loadCompleter!.future;
+      return;
+    }
     _loadCompleter = Completer<void>();
     _mapCache.clear();
     _listCache.clear();

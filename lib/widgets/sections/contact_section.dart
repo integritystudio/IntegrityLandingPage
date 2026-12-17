@@ -2,15 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../../config/content.dart';
-import '../../theme/theme.dart';
-import '../../services/analytics.dart';
-import '../../services/contact_service.dart';
-import '../common/alert.dart';
-import '../common/cards.dart';
-import '../common/containers.dart';
-import '../common/buttons.dart';
-import '../common/form_fields.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/contact_service.dart';
+import 'package:integrity_studio_ai/widgets/common/alert.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/form_fields.dart';
 
 /// Contact section with form and contact methods.
 ///
@@ -344,7 +344,7 @@ class _ContactSectionState extends State<ContactSection> {
             tier: GlassCardTier.primary,
             child: Column(
               children: [
-                GradientIconContainer(
+                const GradientIconContainer(
                   icon: LucideIcons.video,
                   size: 56,
                   iconSize: 28,

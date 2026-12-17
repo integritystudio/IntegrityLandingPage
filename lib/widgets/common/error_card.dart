@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../theme/theme.dart';
-import 'buttons.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 
 /// Shared error card with message and retry button.
 ///
@@ -35,7 +35,7 @@ class ErrorCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Icon(LucideIcons.alertCircle, size: 16, color: AppColors.error),
+              const Icon(LucideIcons.alertCircle, size: 16, color: AppColors.error),
               const SizedBox(width: AppSpacing.xs),
               Expanded(
                 child: Text(

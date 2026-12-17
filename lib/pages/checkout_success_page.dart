@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import '../services/analytics.dart';
-import '../theme/theme.dart';
-import '../utils/security_utils.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/gradient_page_shell.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/utils/security_utils.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/gradient_page_shell.dart';
 
 /// Post-payment confirmation page.
 ///

@@ -10,7 +10,7 @@ void main() {
     testWidgets('renders text with default color', (tester) async {
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'Test Link',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,
@@ -66,7 +66,7 @@ void main() {
 
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'Padded',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,
@@ -88,7 +88,7 @@ void main() {
     testWidgets('omits Padding widget when padding is null', (tester) async {
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'No Padding',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,
@@ -129,7 +129,7 @@ void main() {
     testWidgets('uses click cursor', (tester) async {
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'Cursor Test',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,
@@ -149,7 +149,7 @@ void main() {
     testWidgets('changes color on hover', (tester) async {
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'Hover Me',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,
@@ -184,7 +184,7 @@ void main() {
     testWidgets('handles null onTap gracefully', (tester) async {
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'No Action',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,
@@ -202,7 +202,7 @@ void main() {
     testWidgets('has Semantics label even without onTap', (tester) async {
       await tester.pumpWidget(
         testableWidget(
-          HoverTextLink(
+          const HoverTextLink(
             text: 'No Action Link',
             defaultColor: AppColors.gray400,
             hoverColor: AppColors.textPrimary,

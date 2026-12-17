@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// OpenTelemetry Interoperability documentation page.
 ///
@@ -373,11 +373,11 @@ await shutdown();''',
         ),
 
         // Related Docs Section
-        DocSection(
+        const DocSection(
           icon: LucideIcons.bookOpen,
           title: 'Related Documentation',
           accentColor: AppColors.purple500,
-          child: const DocBulletList(
+          child: DocBulletList(
             bulletColor: AppColors.purple400,
             items: [
               'Distributed Tracing Guide \u2014 /docs/tracing',

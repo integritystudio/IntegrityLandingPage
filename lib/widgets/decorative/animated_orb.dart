@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/theme.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
 
 /// Performance-optimized animated gradient orb
 ///

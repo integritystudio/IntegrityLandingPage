@@ -1,4 +1,4 @@
-import 'auth0_browser.dart';
+import 'package:integrity_studio_ai/services/auth0_browser.dart';
 
 /// Off the web there is no browser: nothing is stored and navigation does nothing.
 Auth0Browser createAuth0Browser() => const _InertAuth0Browser();

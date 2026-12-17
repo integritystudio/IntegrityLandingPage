@@ -3,11 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../config/content.dart';
-import '../services/content_loader.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// Documentation index page.
 ///
@@ -117,7 +117,7 @@ class _HeroSection extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
+                  const Icon(
                     LucideIcons.bookOpen,
                     size: 16,
                     color: AppColors.blue400,
@@ -171,7 +171,7 @@ class _HeroSection extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  Icon(LucideIcons.search, size: 20, color: AppColors.gray500),
+                  const Icon(LucideIcons.search, size: 20, color: AppColors.gray500),
                   const SizedBox(width: AppSpacing.md),
                   Flexible(
                     child: Text(
@@ -226,15 +226,15 @@ class _DocsGrid extends StatelessWidget {
         color: AppColors.success,
         topics: ['Python SDK', 'TypeScript', 'OpenTelemetry', 'Dashboard'],
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.code2,
         title: 'API Reference',
         description: 'Complete API documentation with examples for all endpoints and SDK methods.',
         url: '/api',
-        color: const Color(0xFF06B6D4),
+        color: Color(0xFF06B6D4),
         topics: ['Trace Ingestion', 'Query API', 'Alerts API', 'Auth'],
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.plug,
         title: 'Integrations',
         description: 'OpenTelemetry interoperability, backend compatibility, and data flow.',
@@ -242,7 +242,7 @@ class _DocsGrid extends StatelessWidget {
         color: AppColors.purple500,
         topics: ['OpenTelemetry', 'Dual Export', 'SigNoz', 'Langtrace'],
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.bell,
         title: 'Alerts & Monitoring',
         description: 'Configure budget alerts, anomaly detection, and incident routing.',
@@ -250,7 +250,7 @@ class _DocsGrid extends StatelessWidget {
         color: AppColors.warning,
         topics: ['Budget Alerts', 'Anomaly', 'PagerDuty', 'Slack'],
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.gitBranch,
         title: 'Distributed Tracing',
         description: 'End-to-end request tracing, span analysis, and performance debugging.',
@@ -258,7 +258,7 @@ class _DocsGrid extends StatelessWidget {
         color: AppColors.blue500,
         topics: ['Spans', 'Context', 'Correlation', 'Latency'],
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.activity,
         title: 'Observability Guide',
         description: 'Context management, token optimization, and cost efficiency strategies.',
@@ -266,21 +266,21 @@ class _DocsGrid extends StatelessWidget {
         color: AppColors.blue400,
         topics: ['Tokens', 'Cost', 'Context', 'Metrics'],
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.shield,
         title: 'Compliance',
         description: 'EU AI Act preparation, audit trails, and governance configuration.',
         url: '/compliance',
-        color: const Color(0xFF8B5CF6),
+        color: Color(0xFF8B5CF6),
         topics: ['EU AI Act', 'Risk Class', 'Audit Trails', 'GDPR'],
         comingSoon: true,
       ),
-      _DocCategory(
+      const _DocCategory(
         icon: LucideIcons.bot,
         title: 'Agent Observability',
         description: 'Monitor AI agents, tool calls, reasoning chains, and decision trees.',
         url: '/docs/agents',
-        color: const Color(0xFFEC4899),
+        color: Color(0xFFEC4899),
         topics: ['LangChain', 'Tool Calls', 'Reasoning', 'Multi-step'],
         comingSoon: true,
       ),
@@ -401,7 +401,7 @@ class _DocCard extends StatelessWidget {
                       ),
                     ),
                     if (!doc.comingSoon)
-                      Icon(
+                      const Icon(
                         LucideIcons.arrowRight,
                         size: 18,
                         color: AppColors.gray500,
@@ -473,12 +473,12 @@ class _QuickLinksSection extends StatelessWidget {
             spacing: AppSpacing.xl,
             runSpacing: AppSpacing.md,
             children: [
-              _QuickLink(
+              const _QuickLink(
                 icon: LucideIcons.code,
                 label: 'GitHub',
                 url: 'https://github.com/integritystudio',
               ),
-              _QuickLink(
+              const _QuickLink(
                 icon: LucideIcons.messageCircle,
                 label: 'Discord',
                 url: 'https://discord.gg/integritystudio',
@@ -488,7 +488,7 @@ class _QuickLinksSection extends StatelessWidget {
                 label: 'Support',
                 url: ContentLoader.contactUrl,
               ),
-              _QuickLink(
+              const _QuickLink(
                 icon: LucideIcons.fileText,
                 label: 'Changelog',
                 url: '/blog',

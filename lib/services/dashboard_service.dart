@@ -2,10 +2,10 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
-import '../models/dashboard_models.dart';
-import '../theme/timings.dart';
-import 'analytics.dart';
-import 'http_status.dart';
+import 'package:integrity_studio_ai/models/dashboard_models.dart';
+import 'package:integrity_studio_ai/theme/timings.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/http_status.dart';
 
 export '../models/dashboard_models.dart';
 

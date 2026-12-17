@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import '../config/content/constants.dart';
-import '../services/dashboard_service.dart';
-import '../services/provisioning_service.dart';
-import '../services/url_launcher.dart';
-import '../theme/theme.dart';
-import '../widgets/common/containers.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/dashboard_service.dart';
+import 'package:integrity_studio_ai/services/provisioning_service.dart';
+import 'package:integrity_studio_ai/services/url_launcher.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Checkout redirect page.
 ///

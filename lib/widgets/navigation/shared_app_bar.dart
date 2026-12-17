@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../../config/content/constants.dart';
-import '../../services/content_loader.dart';
-import '../../services/url_launcher.dart';
-import '../../theme/theme.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/content_loader.dart';
+import 'package:integrity_studio_ai/services/url_launcher.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
 
 /// Navigation link item configuration
 class NavItem {

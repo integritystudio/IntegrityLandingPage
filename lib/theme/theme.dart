@@ -6,9 +6,9 @@ export 'spacing.dart';
 export 'timings.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'colors.dart';
-import 'typography.dart';
-import 'spacing.dart';
+import 'package:integrity_studio_ai/theme/colors.dart';
+import 'package:integrity_studio_ai/theme/typography.dart';
+import 'package:integrity_studio_ai/theme/spacing.dart';
 
 /// Main theme configuration for Integrity Studio
 /// Exports all theme components for easy access

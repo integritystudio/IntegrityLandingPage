@@ -1,16 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
-import '../config/content/constants.dart';
-import '../services/analytics.dart';
-import '../services/auth0_service.dart';
-import '../services/provisioning_service.dart';
-import '../theme/theme.dart';
-import '../widgets/common/alert.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/containers.dart';
-import '../utils/security_utils.dart';
-import '../widgets/common/copyable_code_field.dart';
-import 'dashboard_page.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
+import 'package:integrity_studio_ai/services/analytics.dart';
+import 'package:integrity_studio_ai/services/auth0_service.dart';
+import 'package:integrity_studio_ai/services/provisioning_service.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/alert.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/utils/security_utils.dart';
+import 'package:integrity_studio_ai/widgets/common/copyable_code_field.dart';
+import 'package:integrity_studio_ai/pages/dashboard_page.dart';
 
 /// Arguments passed to ProvisionPage via GoRouter state.extra.
 class ProvisionArgs {

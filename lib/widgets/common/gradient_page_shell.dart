@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
-import '../../theme/theme.dart';
-import 'containers.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
 
 /// Scaffold shell for simple pages using a gradient background.
 ///

@@ -2,7 +2,7 @@
 /// and Accessibility Statement.
 library;
 
-import 'constants.dart';
+import 'package:integrity_studio_ai/config/content/constants.dart';
 
 /// A titled section of a legal document.
 class LegalSectionItem {

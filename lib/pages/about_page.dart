@@ -2,13 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
-import '../config/content.dart';
-import '../theme/theme.dart';
-import '../widgets/common/buttons.dart';
-import '../widgets/common/cards.dart';
-import '../widgets/common/containers.dart';
-import '../widgets/decorative/animated_orb.dart';
-import '../widgets/navigation/sub_page_shell.dart';
+import 'package:integrity_studio_ai/config/content.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+import 'package:integrity_studio_ai/widgets/common/cards.dart';
+import 'package:integrity_studio_ai/widgets/common/containers.dart';
+import 'package:integrity_studio_ai/widgets/decorative/animated_orb.dart';
+import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
 
 /// Dedicated About page with visually engaging design.
 ///
@@ -417,10 +417,10 @@ class _StatsSection extends StatelessWidget {
     final isMobile = ResponsiveUtils.isMobile(context);
 
     final stats = [
-      _StatData('6', 'Team Members', AppColors.blue500),
-      _StatData('12+', 'Avg Yrs Experience', AppColors.indigo500),
-      _StatData('2025', 'Founded', AppColors.purple500),
-      _StatData('${CompanyInfo.locationCity}, ${CompanyInfo.locationRegionAbbrev}', 'Headquarters', AppColors.blue500),
+      const _StatData('6', 'Team Members', AppColors.blue500),
+      const _StatData('12+', 'Avg Yrs Experience', AppColors.indigo500),
+      const _StatData('2025', 'Founded', AppColors.purple500),
+      const _StatData('${CompanyInfo.locationCity}, ${CompanyInfo.locationRegionAbbrev}', 'Headquarters', AppColors.blue500),
     ];
 
     return SectionContainer(
@@ -635,7 +635,7 @@ class _StoryTimelineSection extends StatelessWidget {
     final isMobile = ResponsiveUtils.isMobile(context);
 
     final storySteps = [
-      _StoryStep(
+      const _StoryStep(
         number: '01',
         title: 'The Problem',
         icon: LucideIcons.alertCircle,
@@ -646,7 +646,7 @@ class _StoryTimelineSection extends StatelessWidget {
             'we saw teams struggling with black-box AI decisions, unpredictable costs, and looming '
             'regulatory requirements like the EU AI Act.',
       ),
-      _StoryStep(
+      const _StoryStep(
         number: '02',
         title: 'The Insight',
         icon: LucideIcons.layers,
@@ -657,7 +657,7 @@ class _StoryTimelineSection extends StatelessWidget {
             'from the ground up for the unique challenges of LLM applications: token-level cost attribution, '
             'multi-step agent tracing, and compliance documentation that satisfies auditors.',
       ),
-      _StoryStep(
+      const _StoryStep(
         number: '03',
         title: 'The Mission',
         icon: LucideIcons.target,

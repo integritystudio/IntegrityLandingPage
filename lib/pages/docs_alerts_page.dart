@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import '../theme/theme.dart';
-import '../widgets/common/chip_badge.dart';
-import '../widgets/common/info_card.dart';
-import '../widgets/docs/doc_components.dart';
-import '../widgets/navigation/doc_page_scaffold.dart';
+import 'package:integrity_studio_ai/theme/theme.dart';
+import 'package:integrity_studio_ai/widgets/common/chip_badge.dart';
+import 'package:integrity_studio_ai/widgets/common/info_card.dart';
+import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
+import 'package:integrity_studio_ai/widgets/navigation/doc_page_scaffold.dart';
 
 /// Alerts & Incident Management documentation page.
 ///
@@ -123,14 +123,14 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Alert Types Section
-        DocSection(
-          key: const Key('alert-types-section'),
+        const DocSection(
+          key: Key('alert-types-section'),
           icon: LucideIcons.layers,
           title: 'Alert Types',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _AlertTypeCard(
+              _AlertTypeCard(
                 icon: LucideIcons.dollarSign,
                 title: 'Budget Alerts',
                 description:
@@ -141,8 +141,8 @@ class _DocsContent extends StatelessWidget {
                   'Single request cost > \$5',
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _AlertTypeCard(
+              SizedBox(height: AppSpacing.md),
+              _AlertTypeCard(
                 icon: LucideIcons.activity,
                 title: 'Anomaly Detection',
                 description:
@@ -153,8 +153,8 @@ class _DocsContent extends StatelessWidget {
                   'Abnormal error rate increase',
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _AlertTypeCard(
+              SizedBox(height: AppSpacing.md),
+              _AlertTypeCard(
                 icon: LucideIcons.gauge,
                 title: 'Performance Alerts',
                 description:
@@ -165,8 +165,8 @@ class _DocsContent extends StatelessWidget {
                   'Time to first token > 2 seconds',
                 ],
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _AlertTypeCard(
+              SizedBox(height: AppSpacing.md),
+              _AlertTypeCard(
                 icon: LucideIcons.alertTriangle,
                 title: 'Error Rate Alerts',
                 description:
@@ -416,38 +416,38 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Best Practices Section
-        DocSection(
-          key: const Key('best-practices-section'),
+        const DocSection(
+          key: Key('best-practices-section'),
           icon: LucideIcons.lightbulb,
           title: 'Best Practices',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const _BestPractice(
+              _BestPractice(
                 title: 'Start with budget alerts',
                 description:
                     'Set conservative daily limits first. You can always adjust thresholds as you understand your usage patterns.',
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _BestPractice(
+              SizedBox(height: AppSpacing.md),
+              _BestPractice(
                 title: 'Use anomaly detection for unknowns',
                 description:
                     'When you don\'t know what "normal" looks like, let the system learn patterns and alert on deviations.',
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _BestPractice(
+              SizedBox(height: AppSpacing.md),
+              _BestPractice(
                 title: 'Avoid alert fatigue',
                 description:
                     'Too many alerts lead to ignored alerts. Start with critical issues only, then add more as needed.',
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _BestPractice(
+              SizedBox(height: AppSpacing.md),
+              _BestPractice(
                 title: 'Test your alerts',
                 description:
                     'Use the "Test Alert" feature to verify notifications reach the right channels before going live.',
               ),
-              const SizedBox(height: AppSpacing.md),
-              const _BestPractice(
+              SizedBox(height: AppSpacing.md),
+              _BestPractice(
                 title: 'Document runbooks',
                 description:
                     'Include links to runbooks in alert descriptions so responders know exactly what to do.',
@@ -538,14 +538,14 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Related Docs Section
-        DocSection(
-          key: const Key('related-docs-section'),
+        const DocSection(
+          key: Key('related-docs-section'),
           icon: LucideIcons.bookOpen,
           title: 'Related Documentation',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const DocBulletList(bulletColor: AppColors.warning, items: [
+              DocBulletList(bulletColor: AppColors.warning, items: [
                 'Alerts API Reference \u2014 /api#alerts',
                 'Slack Integration \u2014 /docs/integrations',
                 'Cost Tracking \u2014 /docs/observability',
@@ -566,10 +566,10 @@ class _FeatureGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
+    return const Wrap(
       spacing: AppSpacing.md,
       runSpacing: AppSpacing.md,
-      children: const [
+      children: [
         DocFeatureCard(
           icon: LucideIcons.dollarSign,
           title: 'Budget Protection',
@@ -798,7 +798,7 @@ class _BestPractice extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(LucideIcons.checkCircle, size: 18, color: AppColors.success),
+        const Icon(LucideIcons.checkCircle, size: 18, color: AppColors.success),
         const SizedBox(width: AppSpacing.sm),
         Expanded(
           child: Column(

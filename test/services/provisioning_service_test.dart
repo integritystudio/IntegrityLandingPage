@@ -24,7 +24,7 @@ void main() {
 
   group('ProvisioningEvent', () {
     test('toJson includes all required fields', () {
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -39,7 +39,7 @@ void main() {
     });
 
     test('toJson matches SendRequestSchema keys exactly', () {
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'alice',
         email: 'alice@example.com',
@@ -54,7 +54,7 @@ void main() {
     });
 
     test('toJson omits org_name when null', () {
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'bob',
         email: 'bob@example.com',
@@ -75,7 +75,7 @@ void main() {
         'token': 'sk-test-key-123',
       });
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -95,7 +95,7 @@ void main() {
           'token': 'sk-recovered',
         }, statusCode: 200);
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -114,7 +114,7 @@ void main() {
         statusCode: 500,
       );
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -138,7 +138,7 @@ void main() {
         statusCode: 500,
       );
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -167,7 +167,7 @@ void main() {
         },
         statusCode: 503,
       );
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -190,7 +190,7 @@ void main() {
         },
         statusCode: 503,
       );
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -212,7 +212,7 @@ void main() {
         statusCode: 429,
       );
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -243,7 +243,7 @@ void main() {
         statusCode: 500,
       );
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -265,7 +265,7 @@ void main() {
           'token': 'sk-recovered',
         }, statusCode: 200);
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -284,7 +284,7 @@ void main() {
         'token': 'sk-key',
       });
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -306,7 +306,7 @@ void main() {
         'token': 'sk-key',
       });
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -327,7 +327,7 @@ void main() {
           'token': 'sk-key',
         }, statusCode: 200);
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -351,7 +351,7 @@ void main() {
         'ok': true,
         'token': 'sk-key',
       });
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -373,7 +373,7 @@ void main() {
         'ok': true,
         'token': 'sk-key',
       });
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -388,7 +388,7 @@ void main() {
     test('a settled answer is not marked outcome-unknown', () async {
       adapter.stubJson('POST', {'error': 'verify your email address, then try again'},
           statusCode: 403);
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -407,7 +407,7 @@ void main() {
         'token': 'sk-key',
       });
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -422,7 +422,7 @@ void main() {
     test('returns error on connectionTimeout after max retries', () async {
       adapter.stubError('POST', DioExceptionType.connectionTimeout);
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -439,7 +439,7 @@ void main() {
     test('returns error on connectionError after max retries', () async {
       adapter.stubError('POST', DioExceptionType.connectionError);
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -459,7 +459,7 @@ void main() {
         statusCode: 400,
       );
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
         email: 'user@example.com',
@@ -477,7 +477,7 @@ void main() {
         statusCode: 400,
       );
 
-      final event = ProvisioningEvent(
+      final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'invalid',
         email: 'invalid@example.com',
@@ -497,7 +497,7 @@ void main() {
         test('on $status yields a ProvisioningError without the raw HTML',
             () async {
           adapter.stubText('POST', htmlBody, statusCode: status);
-          final event = ProvisioningEvent(
+          final event = const ProvisioningEvent(
             action: 'provision_api_key',
             name: 'user-123',
             email: 'user@example.com',
@@ -518,7 +518,7 @@ void main() {
       // after a key was minted, so the caller keeps the request id (S8).
       test('marks an HTML 503 outcome-unknown', () async {
         adapter.stubText('POST', htmlBody, statusCode: 503);
-        final event = ProvisioningEvent(
+        final event = const ProvisioningEvent(
           action: 'provision_api_key',
           name: 'user-123',
           email: 'user@example.com',
@@ -532,7 +532,7 @@ void main() {
 
       test('leaves an HTML 502 settled', () async {
         adapter.stubText('POST', htmlBody, statusCode: 502);
-        final event = ProvisioningEvent(
+        final event = const ProvisioningEvent(
           action: 'provision_api_key',
           name: 'user-123',
           email: 'user@example.com',
