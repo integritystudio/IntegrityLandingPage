@@ -63,6 +63,8 @@ const mockEnv: Env = {
   // The SDK caches one client per isolate, built from the first request's options, so every test
   // runs with the same DSN, as production does. The fetch stub below answers its host.
   SENTRY_DSN: SENTRY_TEST_DSN,
+  // Read by the SDK itself. Without it every test event is tagged `production`.
+  SENTRY_ENVIRONMENT: 'dev',
 };
 
 // Helper to compute HMAC-SHA256 signature (matches receiver verification)
@@ -1172,7 +1174,7 @@ describe('Sender Worker', () => {
       });
 
       expect(events.map(({ message }) => message)).toEqual([`sender.${SENDER_REASON.RECEIVER_UNREACHABLE}`]);
-      expect(events[0]).toMatchObject({ level: 'error', tags: { code: ERROR_CODE.INTERNAL_ERROR, status: '502' } });
+      expect(events[0]).toMatchObject({ level: 'error', environment: 'dev', tags: { code: ERROR_CODE.INTERNAL_ERROR, status: '502' } });
       // Nothing from the request body or headers may ride along (the RequestData integration is off).
       const wire = JSON.stringify(events);
       for (const secret of ['not-an-email', validSendPayload.email, validSendPayload.jwt]) {
