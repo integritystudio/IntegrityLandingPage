@@ -158,6 +158,20 @@ afterEach(() => {
 
 
 describe('handleWebhook (fetch handler)', () => {
+  it.each([
+    ['no id', { type: 'checkout.session.completed', data: { object: {} } }],
+    ['a non-string id', { id: 42, type: 'checkout.session.completed', data: { object: {} } }],
+    ['an empty id', { id: '', type: 'checkout.session.completed', data: { object: {} } }],
+    ['no type', { id: 'evt_x', data: { object: {} } }],
+  ])('rejects a signed body with %s before it touches the database (SW04)', async (_name, event) => {
+    const w = world();
+
+    const response = await deliver(event);
+
+    expect(response.status).toBe(500);
+    expect(w.trail()).toEqual([]);
+  });
+
   it('invalid signature → 401 rejected, and nothing is read or written', async () => {
     const w = world();
     const request = new Request('https://example.com/webhook', {

@@ -186,7 +186,9 @@ async function handleWebhook(request: Request, env: Env): Promise<Response> {
     return serverError('Invalid JSON in request body');
   }
 
-  if (!event.type) {
+  // Both keys the idempotency log and the dead letters are written under: a body without a
+  // string `id` would be looked up as `eq.undefined` and logged under a null key (SW04).
+  if (!event.type || typeof event.id !== 'string' || event.id === '') {
     return serverError('Invalid Stripe event');
   }
 

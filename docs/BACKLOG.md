@@ -848,7 +848,9 @@ Was: pre-existing. The update path resolves the org with `resolveOrgId`, which l
 
 ### SW04: `handleWebhook` validates `event.type` but not `event.id`
 **Priority:** P4 | `workers/stripe-webhook/src/index.ts` `handleWebhook`
-**Not verified against the code, reported by the review.** A signed body with no `id` would reach `isEventProcessed`, `claimEvent` and `addDeadLetter` with an undefined `stripe_event_id`, which serialises as `eq.undefined` or inserts a null key, so the answer is a confusing 500 or a bad row. Stripe always sends an id and the signature must verify, so this needs a signed malformed body. **Fix:** reject a missing or non-string `id` as a missing `type` is rejected; confirm first by reading the handler.
+✅ **Fixed 2026-12-17, confirmed first** — four new tests (no id, non-string id, empty id, no type) run a signed body through the fetch handler and expect a 500 with no database call; the three id cases failed before the fix, so the gap was real. `handleWebhook` now refuses a missing, non-string or empty `id` with the same `Invalid Stripe event` answer as a missing `type`. **Not deployed.**
+
+Was (reported, not verified when filed): **Not verified against the code, reported by the review.** A signed body with no `id` would reach `isEventProcessed`, `claimEvent` and `addDeadLetter` with an undefined `stripe_event_id`, which serialises as `eq.undefined` or inserts a null key, so the answer is a confusing 500 or a bad row. Stripe always sends an id and the signature must verify, so this needs a signed malformed body. **Fix:** reject a missing or non-string `id` as a missing `type` is rejected; confirm first by reading the handler.
 
 ### SW05: two gaps in what the cron tests prove
 **Priority:** P4 | `workers/stripe-webhook/src/index.test.ts`
