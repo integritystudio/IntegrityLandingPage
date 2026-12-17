@@ -339,6 +339,33 @@ describe('handleSubscriptionDeleted', () => {
     expect(stateWrites(w)).toEqual([]);
   });
 
+  // The update path resolves the org through `resolveOrgId`, which links an unlinked customer
+  // from `metadata.org_id`; the delete path looked the customer up alone, so a delete for a
+  // subscription created outside Checkout, before the link existed, dead-lettered.
+  it('links an unlinked customer from metadata.org_id, then applies the delete to that org', async () => {
+    const orgId = '550e8400-e29b-41d4-a716-446655440000';
+    const w = world({ 'GET organizations': okRows([]) });
+
+    const result = await handleSubscriptionDeleted(makeSubEvent({ ...VALID_SUBSCRIPTION, metadata: { org_id: orgId } }), w.db);
+
+    expect(result).toEqual({ ok: true });
+    const link = w.supabase.findAll('PATCH', 'organizations').find((r) => r.url.searchParams.get('stripe_customer_id') === 'is.null')!;
+    expect(link.url.searchParams.get('id')).toBe(`eq.${orgId}`);
+    expect(link.body).toEqual({ stripe_customer_id: 'cus_1' });
+    expect(billingRequest(w.supabase)!.url.searchParams.get('id')).toBe(`eq.${orgId}`);
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'canceled', current_plan: 'starter' });
+  });
+
+  it('does not link on a metadata.org_id that is not a UUID', async () => {
+    const w = world({ 'GET organizations': okRows([]) });
+
+    const result = await handleSubscriptionDeleted(makeSubEvent({ ...VALID_SUBSCRIPTION, metadata: { org_id: 'not-a-uuid' } }), w.db);
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error).toContain('metadata.org_id is not a UUID');
+    expect(stateWrites(w)).toEqual([]);
+  });
+
   it('upserts the subscription as canceled when items are present, and clears the org\'s pointer to it', async () => {
     const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world();

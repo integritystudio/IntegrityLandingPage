@@ -193,14 +193,10 @@ export async function handleSubscriptionDeleted(
   }
   const subscription = parseResult.data;
 
-  const findResult = await db.findOrgByStripeCustomerId(subscription.customer);
-  if (!findResult.ok) {
-    return { ok: false, error: `Failed to find org: ${findResult.error}` };
-  }
-
-  if (!findResult.orgId) {
-    return { ok: false, error: `No org found for Stripe customer ${subscription.customer}` };
-  }
+  // The same resolution as the update path, so an unlinked customer is linked from
+  // `metadata.org_id` instead of the event dead-lettering until someone links it.
+  const findResult = await resolveOrgId(subscription.customer, db, subscription.metadata?.org_id);
+  if (!findResult.ok) return findResult;
 
   // A delete is always terminal, so it is stale when the org holds a different live subscription.
   const stale = await staleForOrg(db, findResult.orgId, subscription.id);

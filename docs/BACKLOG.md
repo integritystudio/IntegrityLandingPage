@@ -775,7 +775,8 @@ Both filter `status neq canceled` and `neq incomplete_expired`, while `isTermina
 
 ### SW03: `handleSubscriptionDeleted` finds the org without `metadata.org_id`
 **Priority:** P3 | `workers/stripe-webhook/src/handlers/subscription.ts`
-Pre-existing. The update path resolves the org with `resolveOrgId`, which links an unlinked customer from `metadata.org_id`; the delete path calls `findOrgByStripeCustomerId` only. A delete for a subscription created outside Checkout, before the customer link is written, dead-letters with `No org found` and is replayed later against whatever the org holds by then (the stale guard now makes that replay safe). **Fix:** use `resolveOrgId` in both, so they resolve the org identically before the stale check.
+✅ **Fixed 2026-12-17** — the delete path now calls `resolveOrgId`, as the update path does; two tests cover the link and a non-UUID `org_id`. **Not yet deployed** to production `stripe-webhook`.
+Was: pre-existing. The update path resolves the org with `resolveOrgId`, which links an unlinked customer from `metadata.org_id`; the delete path calls `findOrgByStripeCustomerId` only. A delete for a subscription created outside Checkout, before the customer link is written, dead-letters with `No org found` and is replayed later against whatever the org holds by then (the stale guard now makes that replay safe). **Fix:** use `resolveOrgId` in both, so they resolve the org identically before the stale check.
 
 ### SW04: `handleWebhook` validates `event.type` but not `event.id`
 **Priority:** P4 | `workers/stripe-webhook/src/index.ts` `handleWebhook`
