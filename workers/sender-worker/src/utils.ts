@@ -51,7 +51,7 @@ export type OutboundSigningKey =
  * cannot be enumerated — which means a keyless deploy would surface as an apparent attack on
  * production rather than as the misconfiguration it is.
  */
-export function resolveOutboundSigningKey(env: Env): OutboundSigningKey {
+export function resolveOutboundSigningKey(env: Pick<Env, "ACTIVE_KEY_ID" | "SIGNING_KEYS">): OutboundSigningKey {
   if (!env.ACTIVE_KEY_ID) {
     console.error('[resolveOutboundSigningKey] ACTIVE_KEY_ID is not set, so no key id can be sent; the receiver rejects keyless requests');
     return { secret: null, keyId: undefined, miss: "active_key_id_unset" };

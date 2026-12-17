@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { errorResponse, resolveOutboundSigningKey } from './utils';
-import { HTTP_STATUS, CONTENT_TYPES, type Env } from './types';
+import { HTTP_STATUS, CONTENT_TYPES } from './types';
 
 describe('errorResponse()', () => {
   it('returns a JSON response with error and code fields', async () => {
@@ -18,9 +18,11 @@ describe('errorResponse()', () => {
 });
 
 describe('resolveOutboundSigningKey()', () => {
-  const BASE_ENV = {
+  // Only what the resolver reads, plus the SHARED_SECRET decoy. No RECEIVER fake: the function
+  // takes `Pick<Env, 'ACTIVE_KEY_ID' | 'SIGNING_KEYS'>`, so the binding it never touches is not
+  // part of its input. The decoy is not in that Pick; it is carried through the object spread.
+  const BASE_ENV: { SHARED_SECRET: string; ACTIVE_KEY_ID?: string; SIGNING_KEYS?: string } = {
     SHARED_SECRET: 'base-secret',
-    RECEIVER: {} as Fetcher,
   };
 
   it('returns rotated secret and keyId when ACTIVE_KEY_ID is found in SIGNING_KEYS', () => {
