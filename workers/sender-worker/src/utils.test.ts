@@ -52,10 +52,10 @@ describe('resolveOutboundSigningKey()', () => {
       error.mockRestore();
     });
 
-    // SHARED_SECRET is deliberately still bound in BASE_ENV — production's state until step 3
-    // unbinds it. "Unreachable" has to be proven with the credential present, or the test only
-    // shows that an absent secret cannot be used.
-    it('does not fall back to SHARED_SECRET even though it is still bound', () => {
+    // SHARED_SECRET is a decoy in BASE_ENV. CR29 step 3 unbound it from production and nothing
+    // reads it any more; it stays here so "unreachable" is proven with the credential present,
+    // or the test only shows that an absent secret cannot be used. Do not tidy it out.
+    it('does not fall back to SHARED_SECRET even when it is present in the env', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
       expect(BASE_ENV.SHARED_SECRET).toBe('base-secret');
       expect(resolveOutboundSigningKey(BASE_ENV).secret).not.toBe('base-secret');
