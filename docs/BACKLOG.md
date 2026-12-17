@@ -816,7 +816,9 @@ PostgREST answers `PGRST116` for zero rows and for several, so two `users` rows 
 
 ### BD07: unbind the sender's unused Supabase secrets (the manual half of PR06)
 **Priority:** P3 | `sender-worker` and `sender-worker-dev` (Cloudflare, not code)
-PR #47 removes `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the sender's `Env`, tests and docs, but a merge cannot unbind them: both are still bound as secrets on `sender-worker` and on `sender-worker-dev` (`wrangler secret list` on production, 2026-12-16, showed `ACTIVE_KEY_ID`, `SENTRY_DSN`, `SIGNING_KEYS`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL`; dev not listed). Until they are deleted, an RLS-bypassing key sits in an internet-facing Worker that no longer has any use for it. Not run by the session that wrote PR #47: deleting a production secret is outward-facing.
+✅ **Done 2026-12-17** — `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` deleted from `sender-worker` and `sender-worker-dev`, after confirming the live version (`c7216e68`, deployed after PR #47) and the source no longer read them. `wrangler secret list` now shows `ACTIVE_KEY_ID`, `SENTRY_DSN`, `SIGNING_KEYS` on production and `ACTIVE_KEY_ID`, `SIGNING_KEYS` on dev; `GET /health` answers 200 on both.
+
+Was: PR #47 removes `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` from the sender's `Env`, tests and docs, but a merge cannot unbind them: both are still bound as secrets on `sender-worker` and on `sender-worker-dev` (`wrangler secret list` on production, 2026-12-16, showed `ACTIVE_KEY_ID`, `SENTRY_DSN`, `SIGNING_KEYS`, `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL`; dev not listed). Until they are deleted, an RLS-bypassing key sits in an internet-facing Worker that no longer has any use for it. Not run by the session that wrote PR #47: deleting a production secret is outward-facing.
 **Fix:** after PR #47 has merged and deployed, so no running version still reads them:
 ```bash
 cd workers/sender-worker
