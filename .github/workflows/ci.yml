@@ -212,8 +212,30 @@ jobs:
       - name: Generate code (freezed/json_serializable)
         run: dart run build_runner build --delete-conflicting-outputs
 
+      # The DSN is baked into the bundle (String.fromEnvironment), so it must be
+      # resolved before the build. Only a push to main ships, and only there is
+      # DOPPLER_TOKEN available; PR builds compile without Sentry, as before.
+      # `|| true` so an absent slot or a Doppler outage builds a no-Sentry bundle
+      # (console-only error handlers) instead of failing the deploy.
+      - name: Resolve Sentry DSN
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
+        run: |
+          curl -Ls https://cli.doppler.com/install.sh | sudo sh
+          dsn=$(doppler secrets get SENTRY_INTEGRITYSTUDIO_AUTH_DSN \
+            --project integrity-studio --config prd --plain 2>/dev/null || true)
+          if [ -z "$dsn" ]; then
+            echo "::warning::SENTRY_INTEGRITYSTUDIO_AUTH_DSN did not resolve; building without Sentry"
+          else
+            echo "::add-mask::$dsn"
+            echo "SENTRY_DSN=$dsn" >> "$GITHUB_ENV"
+          fi
+
       - name: Build web release
-        run: flutter build web --release
+        run: |
+          flutter build web --release \
+            ${SENTRY_DSN:+--dart-define=SENTRY_DSN="$SENTRY_DSN" --dart-define=ENVIRONMENT=production}
 
       - name: Validate SRI hashes
         run: |
