@@ -112,6 +112,8 @@ export function effectivePlan(
  * shorthand (`!isEntitled(status)`) reads as obviously correct and would orphan the
  * pointer the moment a payment failed.
  */
+export const TERMINAL_SUBSCRIPTION_STATUSES = ['canceled', 'incomplete_expired'] as const;
+
 export function isTerminalSubscriptionStatus(status: string): boolean {
-  return status === 'canceled' || status === 'incomplete_expired';
+  return (TERMINAL_SUBSCRIPTION_STATUSES as readonly string[]).includes(status);
 }

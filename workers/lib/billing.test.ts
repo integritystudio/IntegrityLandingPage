@@ -5,6 +5,8 @@ import {
   UNPAID_PLAN,
   PLAN_MIN_SEATS,
   toBillingStatus,
+  isTerminalSubscriptionStatus,
+  TERMINAL_SUBSCRIPTION_STATUSES,
   STRIPE_SUBSCRIPTION_STATUSES,
   type StripeSubscriptionStatus,
 } from './billing';
@@ -124,5 +126,13 @@ describe('BillingStatus declarations stay in sync', () => {
     const assignable: BillingStatus[] = [...STRIPE_SUBSCRIPTION_STATUSES];
     const roundTrip: StripeSubscriptionStatus[] = [...STRIPE_SUBSCRIPTION_STATUSES];
     expect(assignable).toHaveLength(roundTrip.length);
+  });
+});
+
+describe('terminal subscription statuses (SW02)', () => {
+  it('lists exactly the statuses the predicate calls terminal', () => {
+    const terminal = STRIPE_SUBSCRIPTION_STATUSES.filter(isTerminalSubscriptionStatus);
+
+    expect([...terminal].sort()).toEqual([...TERMINAL_SUBSCRIPTION_STATUSES].sort());
   });
 });

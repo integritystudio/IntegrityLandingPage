@@ -1,5 +1,5 @@
 import { createSupabaseClient } from '../../lib/supabase';
-import { isTerminalSubscriptionStatus } from '../../lib/billing';
+import { isTerminalSubscriptionStatus, TERMINAL_SUBSCRIPTION_STATUSES } from '../../lib/billing';
 import type { BillingStatus, ApiKeyTier } from '../../lib/types';
 import { ApiKeyTierSchema } from '../../lib/types/schemas';
 import { DEAD_LETTER_INITIAL_RETRY_DELAY_MS, DEAD_LETTER_MAX_RETRIES } from '../../constants';
@@ -23,6 +23,13 @@ interface SubscriptionUpsertRow extends Record<string, unknown> {
 }
 
 /** Current billing period as ISO-8601 timestamps, taken from the first subscription item. */
+/** PostgREST filters selecting a live (non-terminal) subscription; derived so the policy lives in billing.ts. */
+const LIVE_STATUS_FILTERS = TERMINAL_SUBSCRIPTION_STATUSES.map((value) => ({
+  column: 'status',
+  operator: 'neq' as const,
+  value,
+}));
+
 export interface SubscriptionPeriod {
   start: string;
   end: string;
@@ -416,8 +423,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     const result = await sb.query<LiveSubscriptionRow>('subscriptions', {
       select: 'organization_id, stripe_subscription_id, status',
       filters: [
-        { column: 'status', operator: 'neq', value: 'canceled' },
-        { column: 'status', operator: 'neq', value: 'incomplete_expired' },
+        ...LIVE_STATUS_FILTERS,
       ],
     });
     if (!result.ok) return { ok: false, error: result.error };
@@ -435,8 +441,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
       select: 'stripe_subscription_id',
       filters: [
         { column: 'organization_id', operator: 'eq', value: orgId },
-        { column: 'status', operator: 'neq', value: 'canceled' },
-        { column: 'status', operator: 'neq', value: 'incomplete_expired' },
+        ...LIVE_STATUS_FILTERS,
       ],
       limit: 1,
       single: true,

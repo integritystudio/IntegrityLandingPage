@@ -837,7 +837,9 @@ Left open by the `/code-review` and `/bug-detective` runs that followed the stal
 
 ### SW02: the terminal-status list is written out in two queries
 **Priority:** P4 | `workers/stripe-webhook/src/supabase.ts` `findLiveSubscriptionId`, `listLiveSubscriptionRows`
-Both filter `status neq canceled` and `neq incomplete_expired`, while `isTerminalSubscriptionStatus` in `workers/lib/billing.ts` is the stated single source of that policy and warns about the shorthand drifting. A new terminal status added there would leave the two queries treating it as live. **Fix:** export a `TERMINAL_SUBSCRIPTION_STATUSES` constant next to the function and derive the filters from it.
+✅ **Fixed 2026-12-17** — `TERMINAL_SUBSCRIPTION_STATUSES` is exported from `workers/lib/billing.ts`, `isTerminalSubscriptionStatus` reads it, and both queries derive their filters from it; a test pins the constant to the predicate. Not deployed: the filters it produces are identical, so nothing changes at runtime until the next `stripe-webhook` deploy. The cancel-the-others write in `upsertSubscription` filters on `canceled` alone, on purpose, and was left as it was.
+
+Was: Both filter `status neq canceled` and `neq incomplete_expired`, while `isTerminalSubscriptionStatus` in `workers/lib/billing.ts` is the stated single source of that policy and warns about the shorthand drifting. A new terminal status added there would leave the two queries treating it as live. **Fix:** export a `TERMINAL_SUBSCRIPTION_STATUSES` constant next to the function and derive the filters from it.
 
 ### SW03: `handleSubscriptionDeleted` finds the org without `metadata.org_id`
 **Priority:** P3 | `workers/stripe-webhook/src/handlers/subscription.ts`
