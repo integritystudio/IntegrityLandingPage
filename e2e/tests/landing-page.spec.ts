@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { waitForFlutter } from './helpers';
+import { waitForFlutter, settleCanvas } from './helpers';
 import {
   CLICK_SETTLE_MS,
   KEY_SETTLE_MS,
@@ -64,7 +64,7 @@ test.describe('IntegrityStudio Landing Page', () => {
 
     await page.screenshot({ path: SCREENSHOT_BEFORE_NAV_CLICK });
     await page.mouse.click(NAV_PRICING_X, NAV_Y);
-    await page.waitForTimeout(CLICK_SETTLE_MS);
+    await settleCanvas(page, CLICK_SETTLE_MS);
     await page.screenshot({ path: SCREENSHOT_AFTER_NAV_CLICK });
 
     expect(await hasFlutterSurface(page)).toBe(true);
@@ -75,7 +75,7 @@ test.describe('IntegrityStudio Landing Page', () => {
 
     await page.screenshot({ path: SCREENSHOT_BEFORE_CTA_CLICK });
     await page.mouse.click(NAV_CTA_X, NAV_Y);
-    await page.waitForTimeout(CLICK_SETTLE_MS);
+    await settleCanvas(page, CLICK_SETTLE_MS);
     await page.screenshot({ path: SCREENSHOT_AFTER_CTA_CLICK });
 
     expect(await hasFlutterSurface(page)).toBe(true);
@@ -83,9 +83,9 @@ test.describe('IntegrityStudio Landing Page', () => {
 
   test('should handle keyboard navigation', async ({ page }) => {
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(KEY_SETTLE_MS);
+    await settleCanvas(page, KEY_SETTLE_MS);
     await page.keyboard.press('Tab');
-    await page.waitForTimeout(KEY_SETTLE_MS);
+    await settleCanvas(page, KEY_SETTLE_MS);
     await page.screenshot({ path: SCREENSHOT_KEYBOARD_NAV });
     expect(await hasFlutterSurface(page)).toBe(true);
   });
@@ -93,7 +93,7 @@ test.describe('IntegrityStudio Landing Page', () => {
   test('should scroll the page', async ({ page }) => {
     await page.screenshot({ path: SCREENSHOT_BEFORE_SCROLL });
     await page.mouse.wheel(0, SCROLL_DELTA_PX);
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
     await page.screenshot({ path: SCREENSHOT_AFTER_SCROLL });
     expect(await hasFlutterSurface(page)).toBe(true);
   });

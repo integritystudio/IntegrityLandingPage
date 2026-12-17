@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { assertFlutterRendering, navigateAndWaitForFlutter, waitForFlutter } from './helpers';
+import { assertFlutterRendering, navigateAndWaitForFlutter, waitForFlutter, settleCanvas } from './helpers';
 import { CLICK_SETTLE_MS } from './constants';
 
 /**
@@ -38,7 +38,7 @@ test.describe('Contact Form Page', () => {
   test('contact page remains stable after scroll to form area', async ({ page }) => {
     await navigateAndWaitForFlutter(page, '/contact');
     await page.mouse.wheel(0, 600);
-    await page.waitForTimeout(CLICK_SETTLE_MS);
+    await settleCanvas(page, CLICK_SETTLE_MS);
     await assertFlutterRendering(page);
   });
 
@@ -46,7 +46,7 @@ test.describe('Contact Form Page', () => {
     await navigateAndWaitForFlutter(page, '/contact');
     for (let i = 0; i < 6; i++) {
       await page.keyboard.press('Tab');
-      await page.waitForTimeout(200);
+      await settleCanvas(page, 200);
     }
     await assertFlutterRendering(page);
   });
@@ -66,7 +66,7 @@ test.describe('Contact Form Page', () => {
 
   test('no console errors on contact page', async ({ page }) => {
     await navigateAndWaitForFlutter(page, '/contact');
-    await page.waitForTimeout(CLICK_SETTLE_MS);
+    await settleCanvas(page, CLICK_SETTLE_MS);
 
     const realErrors = consoleErrors.filter(
       (e) =>

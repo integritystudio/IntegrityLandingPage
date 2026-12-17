@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { waitForFlutter, assertFlutterRendering, consentJson, waitForScriptSrc } from './helpers';
+import { waitForFlutter, assertFlutterRendering, consentJson, waitForScriptSrc, settleCanvas } from './helpers';
 import {
   CONSENT_STORAGE_KEY,
   GTM_CONTAINER_ID,
@@ -85,7 +85,7 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
 
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
-    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
+    await settleCanvas(page, GTM_INJECT_SETTLE_MS);
 
     expect(consoleErrors.filter((e) => !isKnownFlutterError(e))).toHaveLength(0);
   });
@@ -130,7 +130,7 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
     // The settle wait is load-bearing on a negative assertion: without it this
     // passes simply because injection has not happened *yet*, which is what a
     // broken gate also looks like.
-    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
+    await settleCanvas(page, GTM_INJECT_SETTLE_MS);
     expect(await hasScriptSrc(page, 'meta-pixel.js')).toBe(false);
   });
 
@@ -142,7 +142,7 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
   test('meta-pixel.js is NOT injected for analytics-only consent', async ({ page }) => {
     await loadWithConsent(page, true, false);
     // Negative assertion: nothing to wait for, so the settle delay is the test.
-    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
+    await settleCanvas(page, GTM_INJECT_SETTLE_MS);
     expect(await hasScriptSrc(page, 'meta-pixel.js')).toBe(false);
   });
 });
@@ -156,7 +156,7 @@ test.describe('Web Platform: External Links (#75)', () => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
     await assertFlutterRendering(page);
   });
 
@@ -172,7 +172,7 @@ test.describe('Web Platform: External Links (#75)', () => {
     await waitForFlutter(page);
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
 
     // Intercept window.open to prevent actual navigation
     await page.evaluate(() => {
@@ -208,7 +208,7 @@ test.describe('Web Platform: External Links (#75)', () => {
     await waitForFlutter(page);
 
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
 
     await assertFlutterRendering(page);
     expect(consoleErrors.filter(isUnhandledError)).toHaveLength(0);
@@ -280,7 +280,7 @@ test.describe('Web Platform: Consent Manager Web Storage (#76)', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
-    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
+    await settleCanvas(page, GTM_INJECT_SETTLE_MS);
 
     await assertFlutterRendering(page);
     expect(consoleErrors.filter(isUnhandledError)).toHaveLength(0);

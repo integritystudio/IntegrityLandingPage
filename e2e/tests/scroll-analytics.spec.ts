@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { waitForFlutter, assertFlutterRendering } from './helpers';
+import { waitForFlutter, assertFlutterRendering, settleCanvas } from './helpers';
 import { SCROLL_SETTLE_MS } from './constants';
 
 /**
@@ -44,18 +44,18 @@ test.describe('Scroll Analytics Milestones', () => {
   test('incremental scrolling does not crash the app', async ({ page }) => {
     for (let i = 0; i < 10; i++) {
       await page.mouse.wheel(0, 800);
-      await page.waitForTimeout(300);
+      await settleCanvas(page, 300);
     }
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
     await assertFlutterRendering(page);
   });
 
   test('rapid scroll does not produce console errors', async ({ page }) => {
     for (let i = 0; i < 20; i++) {
       await page.mouse.wheel(0, 500);
-      await page.waitForTimeout(50);
+      await settleCanvas(page, 50);
     }
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
     await assertFlutterRendering(page);
     expect(consoleErrors.filter((e) => !isKnownError(e))).toHaveLength(0);
   });
@@ -63,11 +63,11 @@ test.describe('Scroll Analytics Milestones', () => {
   test('scroll to bottom and back to top', async ({ page }) => {
     test.slow();
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
     await assertFlutterRendering(page);
 
     await page.evaluate(() => window.scrollTo(0, 0));
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
+    await settleCanvas(page, SCROLL_SETTLE_MS);
     await assertFlutterRendering(page);
   });
 });

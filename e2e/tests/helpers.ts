@@ -159,3 +159,19 @@ export async function waitForScriptSrc(page: Page, srcSubstring: string, timeout
     { timeout }
   );
 }
+
+/**
+ * Let a Flutter canvas page run for `ms` before the next assertion.
+ *
+ * Use this ONLY where nothing observable changes: after a wheel, click, Tab or scroll on
+ * the CanvasKit surface, a test that asserts "the app did not crash" has no DOM state to
+ * wait on, and for a negative assertion ("never injected") the elapsed time IS the test.
+ * Anywhere a condition exists, wait on it instead: `waitForScriptSrc`, `waitForRoute`,
+ * `waitForFlutter`, or an auto-retrying `expect(locator)`.
+ *
+ * Two animation frames run first so the input has been processed before the clock starts.
+ */
+export async function settleCanvas(page: Page, ms: number): Promise<void> {
+  await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+  await page.waitForTimeout(ms);
+}

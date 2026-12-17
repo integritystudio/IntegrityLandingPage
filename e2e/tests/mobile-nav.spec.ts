@@ -5,6 +5,7 @@ import {
   enableFlutterSemantics,
   navigateAndWaitForFlutter,
   waitForSemantics,
+  settleCanvas,
 } from './helpers';
 import {
   ROUTE_CHANGE_TIMEOUT_MS,
@@ -86,7 +87,7 @@ test.describe('Mobile Navigation', () => {
       await navigateAndWaitForFlutter(page, '/privacy');
       await assertFlutterRendering(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForTimeout(SCROLL_SETTLE_MS);
+      await settleCanvas(page, SCROLL_SETTLE_MS);
       await assertFlutterRendering(page);
     });
 
@@ -94,7 +95,7 @@ test.describe('Mobile Navigation', () => {
       await navigateAndWaitForFlutter(page, '/docs');
       await assertFlutterRendering(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForTimeout(SCROLL_SETTLE_MS);
+      await settleCanvas(page, SCROLL_SETTLE_MS);
       await assertFlutterRendering(page);
     });
   });
@@ -110,7 +111,7 @@ test.describe('Mobile Navigation', () => {
       await navigateAndWaitForFlutter(page, '/pricing');
       await assertFlutterRendering(page);
       await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForTimeout(SCROLL_SETTLE_MS);
+      await settleCanvas(page, SCROLL_SETTLE_MS);
       await assertFlutterRendering(page);
     });
   });

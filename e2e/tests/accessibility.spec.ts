@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { waitForFlutter, assertFlutterRendering } from './helpers';
+import { waitForFlutter, assertFlutterRendering, settleCanvas } from './helpers';
 import { KEY_SETTLE_MS } from './constants';
 
 /**
@@ -58,9 +58,9 @@ test.describe('Accessibility', () => {
       await waitForFlutter(page);
 
       await page.keyboard.press('Tab');
-      await page.waitForTimeout(KEY_SETTLE_MS);
+      await settleCanvas(page, KEY_SETTLE_MS);
       await page.keyboard.press('Tab');
-      await page.waitForTimeout(KEY_SETTLE_MS);
+      await settleCanvas(page, KEY_SETTLE_MS);
 
       await assertFlutterRendering(page);
     });
@@ -77,7 +77,7 @@ test.describe('Accessibility', () => {
         for (let i = 0; i < 3; i++) {
           await page.keyboard.press('Tab');
         }
-        await page.waitForTimeout(KEY_SETTLE_MS);
+        await settleCanvas(page, KEY_SETTLE_MS);
 
         await assertFlutterRendering(page);
       });
