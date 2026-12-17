@@ -34,6 +34,7 @@ export const HAPPY_ROUTES: Record<string, RouteResponder> = {
   'GET webhook_dead_letters': okRows([]),
   'POST webhook_dead_letters': createdRows([{ id: 'dl-new' }]),
   'PATCH webhook_dead_letters': updatedRows([{ id: 'dl_1' }]),
+  'GET subscriptions': okRows([]), // the org holds no live subscription
   'GET plans': okRows([{ key: 'growth', stripe_price_id: PRICE_ID }]),
   'GET organizations': okRows([{ id: ORG_ID }]),
   'PATCH organizations': updatedRows([{ id: ORG_ID }]), // a row matched, so the link took

@@ -873,6 +873,29 @@ describe('listLiveSubscriptionRows', () => {
   });
 });
 
+describe('findLiveSubscriptionId', () => {
+  it('reads the org\'s one non-terminal subscription row', async () => {
+    const stub = stubSupabase({ [`GET ${SUBSCRIPTIONS_TABLE}`]: okRows([{ stripe_subscription_id: 'sub_1' }]) });
+
+    const result = await makeAdmin().findLiveSubscriptionId('org_1');
+
+    expect(result).toEqual({ ok: true, stripeSubscriptionId: 'sub_1' });
+    const get = stub.find('GET', SUBSCRIPTIONS_TABLE)!;
+    expect(get.url.searchParams.get('organization_id')).toBe('eq.org_1');
+    expect(get.url.searchParams.getAll('status')).toEqual(['neq.canceled', 'neq.incomplete_expired']);
+  });
+
+  it('is null when the org has no live subscription', async () => {
+    stubSupabase({ [`GET ${SUBSCRIPTIONS_TABLE}`]: okRows([]) });
+    expect(await makeAdmin().findLiveSubscriptionId('org_1')).toEqual({ ok: true, stripeSubscriptionId: null });
+  });
+
+  it('returns { ok: false, error } on DB failure', async () => {
+    stubSupabase({ [`GET ${SUBSCRIPTIONS_TABLE}`]: httpError(500, 'down') });
+    expect(await makeAdmin().findLiveSubscriptionId('org_1')).toEqual({ ok: false, error: 'HTTP 500: down' });
+  });
+});
+
 describe('findOrgBillingBy', () => {
   it('reads orgs by an in-list on the given column, in chunks of 100', async () => {
     const stub = stubSupabase({ [`GET ${ORGANIZATIONS_TABLE}`]: okRows([{ id: 'org_1', stripe_customer_id: 'cus_1', billing_status: 'active', current_plan: 'growth' }]) });

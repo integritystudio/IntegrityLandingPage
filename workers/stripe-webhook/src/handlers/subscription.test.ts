@@ -396,6 +396,46 @@ describe('handleSubscriptionDeleted', () => {
     const result = await handleSubscriptionDeleted(event, w.db);
     expect(result.ok).toBe(true);
   });
+
+  // A delete for a subscription the org no longer holds is stale: Stripe does not order
+  // events, and a dead-lettered delete is replayed by the cron after the customer has
+  // resubscribed. Applying it cancelled the live subscription's row, cleared the pointer and
+  // downgraded an org that was still paying.
+  describe('a delete for a subscription the org no longer holds', () => {
+    const LIVE_ROW = (id: string, status = 'active') => okRows([{ stripe_subscription_id: id, status }]);
+
+    it('changes nothing when the org holds a different live subscription', async () => {
+      const w = world({ 'GET subscriptions': LIVE_ROW('sub_new') });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const result = await handleSubscriptionDeleted(makeSubEvent({ ...VALID_SUBSCRIPTION, id: 'sub_old' }), w.db);
+
+      expect(result).toEqual({ ok: true });
+      expect(stateWrites(w)).toEqual([]);
+      expect(w.supabase.find('GET', 'subscriptions')!.url.searchParams.get('organization_id')).toBe(`eq.${ORG_ID}`);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('sub_old'));
+    });
+
+    // The positive control: the guard must not swallow the delete it exists to let through.
+    it('still downgrades when the live subscription is the one being deleted', async () => {
+      const w = world({ 'GET subscriptions': LIVE_ROW('sub_1') });
+
+      const result = await handleSubscriptionDeleted(makeSubEvent(VALID_SUBSCRIPTION), w.db);
+
+      expect(result).toEqual({ ok: true });
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'canceled', current_plan: 'starter' });
+      expect(subscriptionRow(w)).toMatchObject({ stripe_subscription_id: 'sub_1', status: 'canceled' });
+    });
+
+    it('fails the event, so it is retried, when the org\'s subscription cannot be read', async () => {
+      const w = world({ 'GET subscriptions': httpError(500, 'Connection timeout') });
+
+      const result = await handleSubscriptionDeleted(makeSubEvent(VALID_SUBSCRIPTION), w.db);
+
+      expect(result).toEqual({ ok: false, error: 'Failed to read the org\'s subscription: HTTP 500: Connection timeout' });
+      expect(stateWrites(w)).toEqual([]);
+    });
+  });
 });
 
 // Sign-up review S3: an event's own copy can be stale (out-of-order delivery, or a dead

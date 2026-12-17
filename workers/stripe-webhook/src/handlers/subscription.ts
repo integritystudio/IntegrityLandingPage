@@ -170,6 +170,19 @@ export async function handleSubscriptionDeleted(
     return { ok: false, error: `No org found for Stripe customer ${subscription.customer}` };
   }
 
+  // A delete for a subscription the org no longer holds is stale: Stripe does not order its
+  // events, and a dead-lettered delete is replayed by the cron after the customer has
+  // resubscribed. Applying it would cancel the live subscription's row, clear the pointer and
+  // downgrade an org that is still paying. The org's own current subscription, or none, goes on.
+  const live = await db.findLiveSubscriptionId(findResult.orgId);
+  if (!live.ok) {
+    return { ok: false, error: `Failed to read the org's subscription: ${live.error}` };
+  }
+  if (live.stripeSubscriptionId !== null && live.stripeSubscriptionId !== subscription.id) {
+    console.warn(`Ignoring customer.subscription.deleted for ${subscription.id}: org ${findResult.orgId} now holds ${live.stripeSubscriptionId}`);
+    return { ok: true };
+  }
+
   const firstItem = subscription.items?.data?.[0];
   if (firstItem) {
     const upsertResult = await db.upsertSubscription(

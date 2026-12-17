@@ -425,6 +425,27 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   }
 
   /**
+   * The Stripe id of the org's live (non-terminal) subscription row, or null when it has none.
+   * `subscriptions` holds one row per org, so this is the subscription the org currently has.
+   */
+  async function findLiveSubscriptionId(
+    orgId: string,
+  ): Promise<{ ok: true; stripeSubscriptionId: string | null } | Err> {
+    const result = await sb.query<{ stripe_subscription_id: string }>('subscriptions', {
+      select: 'stripe_subscription_id',
+      filters: [
+        { column: 'organization_id', operator: 'eq', value: orgId },
+        { column: 'status', operator: 'neq', value: 'canceled' },
+        { column: 'status', operator: 'neq', value: 'incomplete_expired' },
+      ],
+      limit: 1,
+      single: true,
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    return { ok: true, stripeSubscriptionId: result.data?.stripe_subscription_id ?? null };
+  }
+
+  /**
    * The billing state of every org whose `column` is in `values`, read in chunks so the
    * `in` list stays inside a URL.
    */
@@ -458,6 +479,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     failDeadLetter,
     abandonDeadLetter,
     listLiveSubscriptionRows,
+    findLiveSubscriptionId,
     findOrgBillingBy,
   };
 }
