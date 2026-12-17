@@ -17,6 +17,7 @@ import { SCROLL_DELTA_PX, SCROLL_SETTLE_MS } from './constants';
  */
 const FRAME_BUDGET_MS = 1000 / 60;
 const SCROLL_STEPS = 20;
+const MIN_FRAMES = 60;
 const OUT_DIR = 'test-results/perf';
 
 interface FrameStats {
@@ -27,6 +28,15 @@ interface FrameStats {
   jankRatio: number;
   longTasks: number;
   longTaskTotalMs: number;
+}
+
+/** A budget that is set but not a finite number must fail, not silently skip the check. */
+function budget(name: string): number | undefined {
+  const raw = process.env[name];
+  if (raw === undefined || raw === '') return undefined;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) throw new Error(`${name} must be a number, got "${raw}"`);
+  return n;
 }
 
 function summarize(deltas: number[], longTasks: number[]): FrameStats {
@@ -82,29 +92,34 @@ test.describe('Landing page scroll performance', () => {
     await page.mouse.move(viewport.width / 2, viewport.height / 2);
 
     const tracePath = `${OUT_DIR}/landing-scroll.trace.json`;
+    let raw: { deltas: number[]; longTasks: number[] };
     await browser.startTracing(page, {
       path: tracePath,
       categories: ['devtools.timeline', 'disabled-by-default-devtools.timeline', 'v8.execute', 'blink.user_timing', 'gpu'],
     });
-    await page.evaluate(() => {
-      const p = (window as unknown as { __perf: { deltas: number[]; longTasks: number[]; on: boolean } }).__perf;
-      p.deltas.length = 0;
-      p.longTasks.length = 0;
-      p.on = true;
-    });
+    try {
+      await page.evaluate(() => {
+        const p = (window as unknown as { __perf: { deltas: number[]; longTasks: number[]; on: boolean } }).__perf;
+        p.deltas.length = 0;
+        p.longTasks.length = 0;
+        p.on = true;
+      });
 
-    for (let i = 0; i < SCROLL_STEPS; i++) {
-      await page.mouse.wheel(0, SCROLL_DELTA_PX);
-      await page.waitForTimeout(100);
+      for (let i = 0; i < SCROLL_STEPS; i++) {
+        await page.mouse.wheel(0, SCROLL_DELTA_PX);
+        await page.waitForTimeout(100);
+      }
+      await page.waitForTimeout(SCROLL_SETTLE_MS);
+
+      raw = await page.evaluate(() => {
+        const p = (window as unknown as { __perf: { deltas: number[]; longTasks: number[]; on: boolean } }).__perf;
+        p.on = false;
+        return { deltas: p.deltas, longTasks: p.longTasks };
+      });
+    } finally {
+      // Always close the session, or a failed scroll leaves tracing open on the shared browser.
+      await browser.stopTracing();
     }
-    await page.waitForTimeout(SCROLL_SETTLE_MS);
-
-    const raw = await page.evaluate(() => {
-      const p = (window as unknown as { __perf: { deltas: number[]; longTasks: number[]; on: boolean } }).__perf;
-      p.on = false;
-      return { deltas: p.deltas, longTasks: p.longTasks };
-    });
-    await browser.stopTracing();
 
     const stats = summarize(raw.deltas, raw.longTasks);
     const report = {
@@ -121,11 +136,12 @@ test.describe('Landing page scroll performance', () => {
     console.log(JSON.stringify(report, null, 2));
 
     // Sampling sanity: an idle page that never painted would make every budget pass vacuously.
-    expect(stats.frames, 'no frames were sampled during the scroll').toBeGreaterThan(SCROLL_STEPS);
+    // The scroll plus settle lasts ~4 s; require at least a quarter of that at 60 fps.
+    expect(stats.frames, 'too few frames sampled during the scroll').toBeGreaterThanOrEqual(MIN_FRAMES);
 
-    const maxP95 = Number(process.env.PERF_MAX_P95_FRAME_MS);
-    if (maxP95) expect(stats.p95Ms).toBeLessThanOrEqual(maxP95);
-    const maxJank = Number(process.env.PERF_MAX_JANK_RATIO);
-    if (maxJank) expect(stats.jankRatio).toBeLessThanOrEqual(maxJank);
+    const maxP95 = budget('PERF_MAX_P95_FRAME_MS');
+    if (maxP95 !== undefined) expect(stats.p95Ms).toBeLessThanOrEqual(maxP95);
+    const maxJank = budget('PERF_MAX_JANK_RATIO');
+    if (maxJank !== undefined) expect(stats.jankRatio).toBeLessThanOrEqual(maxJank);
   });
 });
