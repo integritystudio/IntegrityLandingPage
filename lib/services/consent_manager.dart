@@ -173,7 +173,9 @@ class ConsentManager {
     try {
       final stored = _storage.get(_storageKey);
       if (stored == null) return null;
-      return ConsentPreferences.fromJson(jsonDecode(stored));
+      return ConsentPreferences.fromJson(
+        jsonDecode(stored) as Map<String, dynamic>,
+      );
     } catch (e) {
       return null;
     }
