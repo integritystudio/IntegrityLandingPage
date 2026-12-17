@@ -137,7 +137,9 @@ Future<void> _initializeWithSentry() async {
       options.enableAutoPerformanceTracing = true;
 
       // Error capture enhancements
-      options.attachScreenshot = true;
+      // Off: a screenshot of this public site can capture visitors' typed
+      // input (contact form, sign-in) and would be sent to Sentry.
+      options.attachScreenshot = false;
       // ignore: experimental_member_use
       options.attachViewHierarchy = true;
       options.reportSilentFlutterErrors = true;
