@@ -143,6 +143,14 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', jwtFixture.wrap(realFetch));
 });
 
+// Restore after every test, pass or fail, so a failed assertion cannot leave a console spy or a
+// rejecting fetch behind for the next test. Restoring the JWKS-serving fetch re-stubs the wrapper
+// rather than unstubbing, because unstubAllGlobals would expose the unwrapped realFetch.
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.stubGlobal('fetch', jwtFixture.wrap(realFetch));
+});
+
 afterAll(() => {
   vi.unstubAllGlobals();
 });
@@ -491,7 +499,6 @@ describe('Sender Worker', () => {
       expect(response.status).toBe(500);
       expect((await response.json() as ErrorResponse).code).toBe('SIGNING_KEY_UNRESOLVED');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
-      error.mockRestore();
     });
 
     // The legacy path itself: SHARED_SECRET bound, ACTIVE_KEY_ID unset. This used to be a valid
@@ -509,7 +516,6 @@ describe('Sender Worker', () => {
       expect(response.status).toBe(500);
       expect((await response.json() as ErrorResponse).code).toBe('SIGNING_KEY_UNRESOLVED');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
-      error.mockRestore();
     });
 
     // CR29 step 3 unbinds SHARED_SECRET once the legacy path is proven dead. A guard that
@@ -555,7 +561,6 @@ describe('Sender Worker', () => {
       // No key id, and no hint of which one was expected.
       expect(body.error).not.toContain('v99');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
-      error.mockRestore();
     });
 
     it('returns 500 and forwards nothing when SIGNING_KEYS is malformed', async () => {
@@ -566,7 +571,6 @@ describe('Sender Worker', () => {
       expect(response.status).toBe(500);
       expect((await response.json() as ErrorResponse).code).toBe('SIGNING_KEY_UNRESOLVED');
       expect(mockReceiverFetch).not.toHaveBeenCalled();
-      error.mockRestore();
     });
   });
 
@@ -588,7 +592,8 @@ describe('Sender Worker', () => {
     // CR49: the inline auth routes were removed (sign-in is Auth0 Universal Login). They must
     // fall through to the router's 404 rather than reach any handler or upstream call.
     it.each(['/signup', '/signin', '/forgot-password', '/create-checkout-session'])('returns 404 NOT_FOUND for removed route POST %s', async (path) => {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('unexpected outbound fetch'));
+      const fetchSpy = vi.fn().mockRejectedValue(new Error('unexpected outbound fetch'));
+      vi.stubGlobal('fetch', fetchSpy);
       const request = new Request(`https://worker.test${path}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -600,7 +605,6 @@ describe('Sender Worker', () => {
       expect(response.status).toBe(404);
       expect((await response.json() as ErrorResponse).code).toBe(ERROR_CODE.NOT_FOUND);
       expect(fetchSpy).not.toHaveBeenCalled();
-      fetchSpy.mockRestore();
     });
 
     it('returns 404 for unknown POST routes', async () => {
@@ -1105,7 +1109,6 @@ describe('Sender Worker', () => {
       expect(warn.mock.calls.map(([line]) => JSON.parse(line as string))).toContainEqual(
         expect.objectContaining({ event: 'sender.request_fields_invalid', status: 400, level: 'warning' }),
       );
-      warn.mockRestore();
     });
 
     it('marks an unreachable receiver with its own reason', async () => {
@@ -1238,7 +1241,6 @@ describe('Sender Worker', () => {
       const response = await rejected(validSendPayload.jwt, env as Env);
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ reason: 'jwt_verification_unavailable' });
-      error.mockRestore();
     });
 
     it('forwards a verified token to the receiver', async () => {
