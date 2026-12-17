@@ -16,7 +16,9 @@ export { httpError, okRows, createdRows, updatedRows };
 
 // ─── The world the Worker talks to ───────────────────────────────────────────
 //
-// Shared by every suite in this package that needs a database. // Nothing between the router and the database is mocked. The real handlers run over a real
+// Shared by every suite in this package that needs a database.
+//
+// Nothing between the router and the database is mocked. The real handlers run over a real
 // `createSupabaseAdmin`, which runs over a real `createSupabaseClient`; only the transport is
 // stubbed, so filters, `Prefer` headers, status handling and the result shapes each layer
 // hands the next are the production ones. (This suite used to mock `./supabase` and all three

@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import type { SubscriptionPeriod, SupabaseAdmin } from '../supabase';
 import type { HandlerResult, ApiKeyTier, StripeEvent } from '../../../lib/types';
-import { UNPAID_PLAN, isEntitled, toBillingStatus } from '../../../lib/billing';
+import { UNPAID_PLAN, isEntitled, isTerminalSubscriptionStatus, toBillingStatus } from '../../../lib/billing';
 import { alert } from '../alert';
 import { SubscriptionSchema, type Subscription, type SubscriptionItem } from '../stripe-schemas';
 import type { SubscriptionReader } from '../stripe-api';
@@ -23,6 +23,28 @@ export function subscriptionPeriod(item: SubscriptionItem | undefined): Subscrip
   };
 }
 
+
+/**
+ * Whether writing `subscriptionId` would clobber the org's current subscription. Stripe does
+ * not order its events, and a dead-lettered one is replayed by the cron after the customer has
+ * resubscribed, so an event for the subscription they replaced can arrive after the new one is
+ * live. `subscriptions` holds one row per org: writing the old one cancels the live row, clears
+ * `active_subscription_id` and downgrades an org that is still paying.
+ *
+ * Stale means the org holds a different live subscription. The org's own current subscription,
+ * or none, is never stale.
+ */
+async function staleForOrg(
+  db: SupabaseAdmin,
+  orgId: string,
+  subscriptionId: string,
+): Promise<{ ok: true; stale: boolean } | { ok: false; error: string }> {
+  const live = await db.findLiveSubscriptionId(orgId);
+  if (!live.ok) return { ok: false, error: `Failed to read the org's subscription: ${live.error}` };
+  if (live.stripeSubscriptionId === null || live.stripeSubscriptionId === subscriptionId) return { ok: true, stale: false };
+  console.warn(`Ignoring a terminal write for ${subscriptionId}: org ${orgId} now holds ${live.stripeSubscriptionId}`);
+  return { ok: true, stale: true };
+}
 
 // Status handling lives in `workers/lib/billing.ts`. `BillingStatus` mirrors Stripe's
 // vocabulary, so storing a status needs no mapping here — `toBillingStatus` is a
@@ -49,6 +71,16 @@ export async function writeSubscriptionState(
 ): Promise<HandlerResult> {
   const findResult = await resolveOrgId(subscription.customer, db, subscription.metadata?.org_id);
   if (!findResult.ok) return findResult;
+
+  // Only a terminal write can clobber: a new live subscription replacing the old one is the
+  // upgrade path and goes through. Checked on the state being written, which is Stripe's own
+  // when a reader is bound, so a replayed "active" event for a subscription Stripe now says is
+  // canceled is caught too.
+  if (isTerminalSubscriptionStatus(subscription.status)) {
+    const stale = await staleForOrg(db, findResult.orgId, subscription.id);
+    if (!stale.ok) return stale;
+    if (stale.stale) return { ok: true };
+  }
 
   const firstItem = subscription.items?.data?.[0];
   if (firstItem) {
@@ -170,18 +202,10 @@ export async function handleSubscriptionDeleted(
     return { ok: false, error: `No org found for Stripe customer ${subscription.customer}` };
   }
 
-  // A delete for a subscription the org no longer holds is stale: Stripe does not order its
-  // events, and a dead-lettered delete is replayed by the cron after the customer has
-  // resubscribed. Applying it would cancel the live subscription's row, clear the pointer and
-  // downgrade an org that is still paying. The org's own current subscription, or none, goes on.
-  const live = await db.findLiveSubscriptionId(findResult.orgId);
-  if (!live.ok) {
-    return { ok: false, error: `Failed to read the org's subscription: ${live.error}` };
-  }
-  if (live.stripeSubscriptionId !== null && live.stripeSubscriptionId !== subscription.id) {
-    console.warn(`Ignoring customer.subscription.deleted for ${subscription.id}: org ${findResult.orgId} now holds ${live.stripeSubscriptionId}`);
-    return { ok: true };
-  }
+  // A delete is always terminal, so it is stale when the org holds a different live subscription.
+  const stale = await staleForOrg(db, findResult.orgId, subscription.id);
+  if (!stale.ok) return stale;
+  if (stale.stale) return { ok: true };
 
   const firstItem = subscription.items?.data?.[0];
   if (firstItem) {

@@ -438,6 +438,71 @@ describe('handleSubscriptionDeleted', () => {
   });
 });
 
+// The same hazard as a stale delete, through the update path: a dead-lettered event for the
+// subscription the customer replaced is replayed after the new one is live. What it writes is
+// terminal (the event says canceled, or Stripe, read now, does), and writing it cancelled the
+// org's live row, cleared the pointer and downgraded an org that was still paying.
+describe('handleSubscriptionUpdated for a subscription the org no longer holds', () => {
+  const LIVE_ROW = (id: string) => okRows([{ stripe_subscription_id: id, status: 'active' }]);
+  const OLD = { ...VALID_SUBSCRIPTION, id: 'sub_old' };
+  const stripeSays = (status: string) => vi.fn(async () => Response.json({ ...OLD, status }));
+  const readerFor = (stripe: ReturnType<typeof stripeSays>) => createSubscriptionReader('sk_test_1', stripe as unknown as typeof fetch);
+
+  it('changes nothing when the event\'s own copy is terminal and the org holds another live subscription', async () => {
+    const w = world({ 'GET subscriptions': LIVE_ROW('sub_new') });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const result = await handleSubscriptionUpdated(makeSubEvent({ ...OLD, status: 'canceled' }), w.db, MAPPED);
+
+    expect(result).toEqual({ ok: true });
+    expect(stateWrites(w)).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('sub_old'));
+  });
+
+  it('changes nothing when Stripe, read now, says the old subscription is canceled', async () => {
+    const w = world({ 'GET subscriptions': LIVE_ROW('sub_new') });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    // The replayed event still says active; the read is what is terminal.
+    const stripe = stripeSays('canceled');
+
+    const result = await handleSubscriptionUpdated(makeSubEvent({ ...OLD, status: 'active' }), w.db, MAPPED, readerFor(stripe));
+
+    expect(result).toEqual({ ok: true });
+    expect(stripe).toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
+  });
+
+  // The controls: the guard must let through what it exists not to block.
+  it('still writes a terminal state for the subscription the org holds', async () => {
+    const w = world({ 'GET subscriptions': LIVE_ROW('sub_old') });
+
+    const result = await handleSubscriptionUpdated(makeSubEvent({ ...OLD, status: 'canceled' }), w.db, MAPPED);
+
+    expect(result).toEqual({ ok: true });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'canceled' });
+    expect(subscriptionRow(w)).toMatchObject({ stripe_subscription_id: 'sub_old', status: 'canceled' });
+  });
+
+  it('still lets a new live subscription replace the one the org holds (the upgrade path)', async () => {
+    const w = world({ 'GET subscriptions': LIVE_ROW('sub_old') });
+
+    const result = await handleSubscriptionUpdated(makeSubEvent({ ...VALID_SUBSCRIPTION, id: 'sub_new', status: 'active' }), w.db, MAPPED);
+
+    expect(result).toEqual({ ok: true });
+    expect(subscriptionRow(w)).toMatchObject({ stripe_subscription_id: 'sub_new', status: 'active' });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
+  });
+
+  it('fails the event, so it is retried, when the org\'s subscription cannot be read', async () => {
+    const w = world({ 'GET subscriptions': httpError(500, 'Connection timeout') });
+
+    const result = await handleSubscriptionUpdated(makeSubEvent({ ...OLD, status: 'canceled' }), w.db, MAPPED);
+
+    expect(result).toEqual({ ok: false, error: 'Failed to read the org\'s subscription: HTTP 500: Connection timeout' });
+    expect(stateWrites(w)).toEqual([]);
+  });
+});
+
 // Sign-up review S3: an event's own copy can be stale (out-of-order delivery, or a dead
 // letter replayed after later events). With a reader bound, what Stripe holds now is
 // written instead.
