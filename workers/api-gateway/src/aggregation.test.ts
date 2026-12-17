@@ -1,18 +1,15 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { rollupMonthlyBucket } from './aggregation';
 import { MonthlyUsageSummarySchema } from '../../lib/types/usage';
-
-const makeMockSupabaseClient = (
-  queryData: unknown,
-  mocks?: Record<string, any>
-) => ({
-  query: vi.fn().mockResolvedValue({ ok: true, data: queryData }),
-  insert: vi.fn(),
-  update: vi.fn(),
-  upsert: vi.fn().mockResolvedValue({ ok: true, data: null }),
-  rpc: vi.fn(),
-  ...mocks,
-});
+import { createSupabaseClient } from '../../lib/supabase';
+import {
+  TEST_SERVICE_ROLE_KEY,
+  TEST_SUPABASE_URL,
+  createSupabaseFetchStub,
+  httpError,
+  okRows,
+  type RouteResponder,
+} from '../../lib/test-helpers/supabase-fetch-stub';
 
 const makeDailyBuckets = (overrides: Partial<{
   organization_id: string;
@@ -30,40 +27,44 @@ const makeDailyBuckets = (overrides: Partial<{
     ...o,
   }));
 
-const makeMonthSb = (buckets: ReturnType<typeof makeDailyBuckets>) =>
-  makeMockSupabaseClient(buckets, { upsert: vi.fn() });
+afterEach(() => vi.unstubAllGlobals());
+
+/**
+ * Rolls up one month with a real `createSupabaseClient` over a fetch stub answering
+ * `GET usage_buckets_daily`, so the query the rollup builds is serialized and its answer parsed
+ * exactly as in production. Returns the stub too, so tests can read the request that went out.
+ */
+async function rollup(answer: RouteResponder | unknown[], yearMonth = '2026-03') {
+  const stub = createSupabaseFetchStub({
+    'GET usage_buckets_daily': Array.isArray(answer) ? okRows(answer) : answer,
+  });
+  vi.stubGlobal('fetch', stub.fetch);
+  const sb = createSupabaseClient(TEST_SUPABASE_URL, TEST_SERVICE_ROLE_KEY);
+  const result = await rollupMonthlyBucket(ORG_UUID, yearMonth, sb);
+  return { result, stub };
+}
 
 const ORG_UUID = '00000000-0000-4000-8000-000000000001';
 
 describe('rollupMonthlyBucket', () => {
   it('queries usage_buckets_daily for correct org and month range', async () => {
-    const sb = makeMonthSb([]);
-    await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { stub } = await rollup([]);
 
-    expect(sb.query).toHaveBeenCalledWith('usage_buckets_daily', expect.objectContaining({
-      filters: expect.arrayContaining([
-        { column: 'organization_id', operator: 'eq', value: ORG_UUID },
-        { column: 'bucket_date', operator: 'gte', value: '2026-03-01' },
-        { column: 'bucket_date', operator: 'lt', value: '2026-04-01' },
-      ]),
-    }));
+    const { url } = stub.find('GET', 'usage_buckets_daily')!;
+    expect(url.searchParams.get('organization_id')).toBe(`eq.${ORG_UUID}`);
+    expect(url.searchParams.getAll('bucket_date')).toEqual(['gte.2026-03-01', 'lt.2026-04-01']);
+    expect(stub.unexpected).toEqual([]);
   });
 
   it('handles December month rollover correctly', async () => {
-    const sb = makeMonthSb([]);
-    await rollupMonthlyBucket(ORG_UUID, '2026-12', sb as any);
+    const { stub } = await rollup([], '2026-12');
 
-    expect(sb.query).toHaveBeenCalledWith('usage_buckets_daily', expect.objectContaining({
-      filters: expect.arrayContaining([
-        { column: 'bucket_date', operator: 'gte', value: '2026-12-01' },
-        { column: 'bucket_date', operator: 'lt', value: '2027-01-01' },
-      ]),
-    }));
+    const { url } = stub.find('GET', 'usage_buckets_daily')!;
+    expect(url.searchParams.getAll('bucket_date')).toEqual(['gte.2026-12-01', 'lt.2027-01-01']);
   });
 
   it('returns zero totals and empty breakdown when no daily buckets', async () => {
-    const sb = makeMonthSb([]);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup([]);
 
     expect(result.organization_id).toBe(ORG_UUID);
     expect(result.year_month).toBe('2026-03');
@@ -79,8 +80,7 @@ describe('rollupMonthlyBucket', () => {
       { total_quantity: 10, request_count: 10, avg_latency_ms: 200 },
       { total_quantity: 3, request_count: 3, avg_latency_ms: null },
     ]);
-    const sb = makeMonthSb(buckets);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup(buckets);
 
     expect(result.total_quantity).toBe(18);
     expect(result.total_requests).toBe(18);
@@ -96,8 +96,7 @@ describe('rollupMonthlyBucket', () => {
       { metric_key: 'data_retention_days', total_quantity: 30, request_count: 1, avg_latency_ms: null },
       { metric_key: 'api_requests', total_quantity: 10, request_count: 10, avg_latency_ms: 100 },
     ]);
-    const sb = makeMonthSb(buckets);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup(buckets);
 
     expect(result.total_quantity).toBe(60);
     expect(result.total_requests).toBe(31);
@@ -119,39 +118,33 @@ describe('rollupMonthlyBucket', () => {
       { total_quantity: 1, request_count: 1, avg_latency_ms: null },
       { total_quantity: 2, request_count: 2, avg_latency_ms: null },
     ]);
-    const sb = makeMonthSb(buckets);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup(buckets);
 
     expect(result.avg_latency_ms).toBeNull();
     expect(result.metric_breakdown['api_requests'].avg_latency_ms).toBeNull();
   });
 
-  it('throws for invalid yearMonth format', async () => {
-    const sb = makeMonthSb([]);
-    await expect(rollupMonthlyBucket(ORG_UUID, '2026-3', sb as any)).rejects.toThrow('invalid yearMonth format');
-    await expect(rollupMonthlyBucket(ORG_UUID, '2026-03-01', sb as any)).rejects.toThrow('invalid yearMonth format');
-    await expect(rollupMonthlyBucket(ORG_UUID, 'bad', sb as any)).rejects.toThrow('invalid yearMonth format');
-    await expect(rollupMonthlyBucket(ORG_UUID, '2026-00', sb as any)).rejects.toThrow('invalid yearMonth format');
-    await expect(rollupMonthlyBucket(ORG_UUID, '2026-13', sb as any)).rejects.toThrow('invalid yearMonth format');
+  it('throws for invalid yearMonth format, before any request is made', async () => {
+    for (const bad of ['2026-3', '2026-03-01', 'bad', '2026-00', '2026-13']) {
+      const stub = createSupabaseFetchStub();
+      vi.stubGlobal('fetch', stub.fetch);
+      const sb = createSupabaseClient(TEST_SUPABASE_URL, TEST_SERVICE_ROLE_KEY);
+      await expect(rollupMonthlyBucket(ORG_UUID, bad, sb)).rejects.toThrow('invalid yearMonth format');
+      expect(stub.requests).toEqual([]);
+    }
   });
 
   it('throws when usage_buckets_daily query fails', async () => {
-    const sb = {
-      query: vi.fn().mockResolvedValue({ ok: false, error: 'DB error' }),
-      insert: vi.fn(),
-      update: vi.fn(),
-      upsert: vi.fn(),
-      rpc: vi.fn(),
-    };
-    await expect(rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any)).rejects.toThrow(
-      'usage_buckets_daily query failed',
-    );
+    await expect(rollup(httpError(500, 'DB error'))).rejects.toThrow('usage_buckets_daily query failed');
+  });
+
+  it('carries the HTTP status and body of a failed query in the error', async () => {
+    await expect(rollup(httpError(503, 'upstream timeout'))).rejects.toThrow(/HTTP 503: upstream timeout/);
   });
 
   it('returns a Zod-validated MonthlyUsageSummary shape', async () => {
     const buckets = makeDailyBuckets([{ total_quantity: 5, request_count: 5, avg_latency_ms: 100 }]);
-    const sb = makeMonthSb(buckets);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup(buckets);
 
     // Zod validation would throw on parse — reaching here confirms shape is valid
     expect(result.organization_id).toBe(ORG_UUID);
@@ -182,8 +175,7 @@ describe('rollupMonthlyBucket', () => {
       { total_quantity: 5.7, request_count: 3.9, avg_latency_ms: null },
       { total_quantity: 2.2, request_count: 1.1, avg_latency_ms: null },
     ]);
-    const sb = makeMonthSb(buckets);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup(buckets);
 
     // Math.trunc(5.7) + Math.trunc(2.2) = 5 + 2 = 7
     expect(result.total_quantity).toBe(7);
@@ -199,8 +191,7 @@ describe('rollupMonthlyBucket', () => {
       // float request_count should be truncated before weighting: trunc(9.9) = 9
       { total_quantity: 10, request_count: 9.9, avg_latency_ms: 100 },
     ]);
-    const sb = makeMonthSb(buckets);
-    const result = await rollupMonthlyBucket(ORG_UUID, '2026-03', sb as any);
+    const { result } = await rollup(buckets);
 
     // weighted sum = 100 * trunc(9.9) = 100 * 9 = 900; count = 9; avg = 100
     expect(result.avg_latency_ms).toBeCloseTo(100, 5);
