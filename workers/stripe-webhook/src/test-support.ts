@@ -51,6 +51,20 @@ export interface World {
   db: SupabaseAdmin;
 }
 
+/** Every world made since the last `takeUnexpected()`, so a suite can check them all at once. */
+const created: World[] = [];
+
+/**
+ * Requests the Supabase stub received for a route no test declared (answered 501), across every
+ * world made in the test that just ran. Call it from `afterEach`: a handler that reaches for a
+ * table the test never described then fails the test, instead of only the two that asserted it.
+ */
+export function takeUnexpected(): RecordedRequest[] {
+  const found = created.flatMap((w) => w.supabase.unexpected);
+  created.length = 0;
+  return found;
+}
+
 export function world(
   overrides: Record<string, RouteResponder> = {},
   stripe: (...args: unknown[]) => Promise<Response> = async () => new Response('{}', { status: 404 }),
@@ -60,12 +74,14 @@ export function world(
   vi.stubGlobal('fetch', (input: URL | RequestInfo, init?: RequestInit) =>
     String(input).startsWith(TEST_SUPABASE_URL) ? supabase.fetch(input, init) : stripeFetch(input, init),
   );
-  return {
+  const w: World = {
     supabase,
     stripeFetch,
     trail: () => supabase.requests.map((r) => `${r.method} ${r.table}`),
     db: createSupabaseAdmin(TEST_SUPABASE_URL, 'test-key'),
   };
+  created.push(w);
+  return w;
 }
 
 /** Rows for a request, chosen by the stripe_event_id it filters on (`eq.<id>`). */

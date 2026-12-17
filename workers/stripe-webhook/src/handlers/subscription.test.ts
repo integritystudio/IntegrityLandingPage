@@ -3,7 +3,7 @@ import { handleSubscriptionUpdated, handleSubscriptionDeleted, subscriptionPerio
 import type { StripeEvent } from '../../../lib/types';
 import { STRIPE_SUBSCRIPTION_STATUSES } from '../../../lib/billing';
 import { createSubscriptionReader } from '../stripe-api';
-import { ORG_ID, billingRequest, billingWrite, firstRow, httpError, okRows, stateWrites, world } from '../test-support';
+import { ORG_ID, billingRequest, billingWrite, firstRow, httpError, okRows, stateWrites, takeUnexpected, world } from '../test-support';
 
 const { captureMessage } = vi.hoisted(() => ({ captureMessage: vi.fn() }));
 // An ESM namespace cannot be spied on, so captureMessage is replaced at the module; every other
@@ -19,6 +19,9 @@ vi.mock('@sentry/cloudflare', async (importOriginal) => ({
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  // Every test, not just the two that used to say so: a request to a route the test did not
+  // describe was answered 501 and would otherwise only surface through whatever it broke.
+  expect(takeUnexpected()).toEqual([]);
 });
 
 function makeSubEvent(object: Record<string, unknown>): StripeEvent {
@@ -87,18 +90,20 @@ describe('handleSubscriptionUpdated', () => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     // id is required — omit it
     const event = makeSubEvent({ customer: 'cus_1', status: 'active' });
-    const { db } = world();
-    const result = await handleSubscriptionUpdated(event, db);
+    const w = world();
+    const result = await handleSubscriptionUpdated(event, w.db);
     expect(result.ok).toBe(false);
+    expect(w.supabase.requests).toEqual([]);
     if (!result.ok) expect(result.error).toMatch(/Invalid subscription payload/);
   });
 
   it('returns { ok: false } when customer field is absent', async () => {
     // customer is required by SubscriptionSchema
     const event = makeSubEvent({ id: 'sub_1', status: 'active' });
-    const { db } = world();
-    const result = await handleSubscriptionUpdated(event, db);
+    const w = world();
+    const result = await handleSubscriptionUpdated(event, w.db);
     expect(result.ok).toBe(false);
+    expect(w.supabase.requests).toEqual([]);
   });
 
   it('returns { ok: false } when the org lookup fails', async () => {
@@ -122,7 +127,7 @@ describe('handleSubscriptionUpdated', () => {
     const event = makeSubEvent({ ...VALID_SUBSCRIPTION, metadata: { org_id: orgId } });
     const w = world({ 'GET organizations': okRows([]) });
 
-    const result = await handleSubscriptionUpdated(event, w.db, { price_abc: 'growth' });
+    const result = await handleSubscriptionUpdated(event, w.db, MAPPED);
 
     expect(result).toEqual({ ok: true });
     const link = w.supabase.findAll('PATCH', 'organizations').find((r) => r.url.searchParams.get('stripe_customer_id') === 'is.null')!;
@@ -137,8 +142,9 @@ describe('handleSubscriptionUpdated', () => {
     const event = makeSubEvent({ ...VALID_SUBSCRIPTION, metadata: { org_id: '550e8400-e29b-41d4-a716-446655440000' } });
     const w = world();
 
-    await handleSubscriptionUpdated(event, w.db, {});
+    const result = await handleSubscriptionUpdated(event, w.db, MAPPED);
 
+    expect(result).toEqual({ ok: true });
     const links = w.supabase.findAll('PATCH', 'organizations').filter((r) => r.url.searchParams.get('stripe_customer_id') === 'is.null');
     expect(links).toEqual([]);
   });
@@ -146,7 +152,7 @@ describe('handleSubscriptionUpdated', () => {
   it('upserts the subscription with its price and status when items are present', async () => {
     const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world();
-    await handleSubscriptionUpdated(event, w.db, {});
+    expect(await handleSubscriptionUpdated(event, w.db, MAPPED)).toEqual({ ok: true });
     const row = subscriptionRow(w);
     expect(row).toMatchObject({ organization_id: ORG_ID, stripe_subscription_id: 'sub_1', stripe_price_id: 'price_abc', status: 'active' });
     expect(row).not.toHaveProperty('current_period_start');
@@ -159,7 +165,7 @@ describe('handleSubscriptionUpdated', () => {
   it("passes the first item's billing period through as ISO timestamps", async () => {
     const event = makeSubEvent(SUBSCRIPTION_WITH_PERIOD);
     const w = world();
-    await handleSubscriptionUpdated(event, w.db, {});
+    expect(await handleSubscriptionUpdated(event, w.db, MAPPED)).toEqual({ ok: true });
     expect(subscriptionRow(w)).toMatchObject({
       stripe_price_id: 'price_abc',
       current_period_start: PERIOD_START_ISO,
@@ -178,14 +184,14 @@ describe('handleSubscriptionUpdated', () => {
   it('returns { ok: false } when the subscription upsert fails', async () => {
     const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world({ 'POST subscriptions': httpError(409, 'Duplicate key violation') });
-    const result = await handleSubscriptionUpdated(event, w.db, {});
+    const result = await handleSubscriptionUpdated(event, w.db, MAPPED);
     expect(result).toEqual({ ok: false, error: 'Failed to upsert subscription: HTTP 409: Duplicate key violation' });
   });
 
   it('maps price to plan key when priceToPlan contains the price', async () => {
     const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world();
-    await handleSubscriptionUpdated(event, w.db, { price_abc: 'growth' });
+    await handleSubscriptionUpdated(event, w.db, MAPPED);
     expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth', quota_version: expect.any(Number) });
     expect(billingRequest(w.supabase)!.url.searchParams.get('id')).toBe(`eq.${ORG_ID}`);
   });
@@ -218,7 +224,10 @@ describe('handleSubscriptionUpdated', () => {
       expect(result.ok).toBe(true);
       expect(error).not.toHaveBeenCalled();
       // No ALERT, but Sentry still hears that the plan was replaced.
-      expect(captureMessage).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ level: 'error' }));
+      expect(captureMessage).toHaveBeenCalledWith(
+        expect.stringContaining('price_abc'),
+        expect.objectContaining({ level: 'error', fingerprint: ['stripe_unmapped_price', 'price_abc'] }),
+      );
     });
 
     it('leaves the plan as it is for a subscription with no item (a Checkout stub)', async () => {
@@ -283,7 +292,7 @@ describe('handleSubscriptionUpdated', () => {
   it('returns { ok: false } when the billing update fails', async () => {
     const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world({ 'PATCH organizations': billingWriteFails() });
-    const result = await handleSubscriptionUpdated(event, w.db, {});
+    const result = await handleSubscriptionUpdated(event, w.db, MAPPED);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toBe('Failed to update org: HTTP 500: DB connection error');
   });
@@ -293,24 +302,25 @@ describe('handleSubscriptionUpdated', () => {
     const w = world();
     const result = await handleSubscriptionUpdated(event, w.db, { price_abc: 'enterprise' });
     expect(result.ok).toBe(true);
-    expect(w.supabase.unexpected).toEqual([]);
   });
 });
 
 describe('handleSubscriptionDeleted', () => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     const event = makeSubEvent({ customer: 'cus_1', status: 'canceled' });
-    const { db } = world();
-    const result = await handleSubscriptionDeleted(event, db);
+    const w = world();
+    const result = await handleSubscriptionDeleted(event, w.db);
     expect(result.ok).toBe(false);
+    expect(w.supabase.requests).toEqual([]);
     if (!result.ok) expect(result.error).toMatch(/Invalid subscription payload/);
   });
 
   it('returns { ok: false } when customer field is absent', async () => {
     const event = makeSubEvent({ id: 'sub_1', status: 'canceled' });
-    const { db } = world();
-    const result = await handleSubscriptionDeleted(event, db);
+    const w = world();
+    const result = await handleSubscriptionDeleted(event, w.db);
     expect(result.ok).toBe(false);
+    expect(w.supabase.requests).toEqual([]);
   });
 
   it('returns { ok: false } when the org lookup fails', async () => {
@@ -385,7 +395,6 @@ describe('handleSubscriptionDeleted', () => {
     const w = world();
     const result = await handleSubscriptionDeleted(event, w.db);
     expect(result.ok).toBe(true);
-    expect(w.supabase.unexpected).toEqual([]);
   });
 });
 
@@ -434,7 +443,7 @@ describe('handleSubscriptionUpdated with a Stripe reader (S3)', () => {
   it('writes the event\'s copy, and warns, while no reader is bound', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const w = world();
-    const result = await handleSubscriptionUpdated(makeSubEvent(VALID_SUBSCRIPTION), w.db, { price_abc: 'growth' });
+    const result = await handleSubscriptionUpdated(makeSubEvent(VALID_SUBSCRIPTION), w.db, MAPPED);
     expect(result.ok).toBe(true);
     expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('STRIPE_SECRET_KEY unbound'));
