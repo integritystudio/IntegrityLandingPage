@@ -7,7 +7,6 @@ import {
   waitForSemantics,
 } from './helpers';
 import {
-  CLICK_SETTLE_MS,
   ROUTE_CHANGE_TIMEOUT_MS,
   SCROLL_SETTLE_MS,
   SEMANTICS_TIMEOUT_MS,
@@ -132,7 +131,6 @@ test.describe('Mobile Navigation', () => {
       if (!await waitForSemanticsOrSkip(page, /navigation menu/i)) return;
 
       await page.getByLabel(/navigation menu/i).first().click();
-      await page.waitForTimeout(CLICK_SETTLE_MS);
 
       await expect(page.getByLabel(/navigate to/i).first()).toBeAttached({ timeout: SEMANTICS_TIMEOUT_MS });
     });
@@ -143,7 +141,6 @@ test.describe('Mobile Navigation', () => {
       if (!await waitForSemanticsOrSkip(page, /navigation menu/i)) return;
 
       await page.getByLabel(/navigation menu/i).first().click();
-      await page.waitForTimeout(CLICK_SETTLE_MS);
 
       const docsItem = page.getByLabel(/navigate to docs/i).first();
       await expect(docsItem).toBeAttached({ timeout: SEMANTICS_TIMEOUT_MS });

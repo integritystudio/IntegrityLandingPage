@@ -1,11 +1,10 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { waitForFlutter, navigateAndWaitForFlutter, consentJson } from './helpers';
+import { waitForFlutter, navigateAndWaitForFlutter, consentJson, waitForScriptSrc } from './helpers';
 import {
   CONSENT_STORAGE_KEY,
   GOOGLE_TAG_GATEWAY_PATH,
   GTM_CONTAINER_ID,
-  GTM_INJECT_SETTLE_MS,
   IS_LOCAL_DEV,
   SKIP_REASON_EDGE_DATALAYER,
 } from './constants';
@@ -87,13 +86,7 @@ test.describe('Analytics Event Payload Validation (#112)', () => {
 
       await page.reload({ waitUntil: 'domcontentloaded' });
       await waitForFlutter(page);
-      await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
-
-      const hasGTM = await page.evaluate((id) => {
-        return Array.from(document.querySelectorAll('script[src]'))
-          .some((s) => (s as HTMLScriptElement).src.includes(`gtm.js?id=${id}`));
-      }, GTM_CONTAINER_ID);
-      expect(hasGTM).toBe(true);
+      await waitForScriptSrc(page, `gtm.js?id=${GTM_CONTAINER_ID}`);
     });
 
     test('no analytics requests before consent', async ({ page }) => {

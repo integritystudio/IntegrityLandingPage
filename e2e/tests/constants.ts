@@ -207,6 +207,9 @@ export const GTM_CONTAINER_ID = 'GTM-NLLQ5ZM3';
 export const FB_PIXEL_ID = '2038045626963282';
 
 /** Settle time for GTM script injection after consent-triggered reload. */
+/** Upper bound when waiting for a consent-gated script to be injected; the wait returns as soon as it appears. */
+export const SCRIPT_INJECT_TIMEOUT_MS = 15_000;
+
 export const GTM_INJECT_SETTLE_MS = 5_000;
 
 /**

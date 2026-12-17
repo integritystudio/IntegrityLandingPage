@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-import { assertFlutterRendering, navigateAndWaitForFlutter } from './helpers';
+import { assertFlutterRendering, navigateAndWaitForFlutter, waitForFlutter } from './helpers';
 import { CLICK_SETTLE_MS } from './constants';
 
 /**
@@ -58,7 +58,9 @@ test.describe('Contact Form Page', () => {
     await assertFlutterRendering(page);
 
     await page.goBack();
-    await page.waitForTimeout(CLICK_SETTLE_MS);
+    await page.waitForURL((u) => !u.pathname.includes('/contact'));
+    // goBack reloads the document (the page was reached with goto), so wait for Flutter to boot again.
+    await waitForFlutter(page);
     await assertFlutterRendering(page);
   });
 

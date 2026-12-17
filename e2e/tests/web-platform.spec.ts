@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { waitForFlutter, assertFlutterRendering, consentJson } from './helpers';
+import { waitForFlutter, assertFlutterRendering, consentJson, waitForScriptSrc } from './helpers';
 import {
   CONSENT_STORAGE_KEY,
   GTM_CONTAINER_ID,
@@ -122,7 +122,6 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
     );
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
-    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
   }
 
   test('meta-pixel.js is NOT injected before consent (GDPR)', async ({ page }) => {
@@ -137,11 +136,13 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
 
   test('meta-pixel.js is injected after marketing consent', async ({ page }) => {
     await loadWithConsent(page, false, true);
-    expect(await hasScriptSrc(page, 'meta-pixel.js')).toBe(true);
+    await waitForScriptSrc(page, 'meta-pixel.js');
   });
 
   test('meta-pixel.js is NOT injected for analytics-only consent', async ({ page }) => {
     await loadWithConsent(page, true, false);
+    // Negative assertion: nothing to wait for, so the settle delay is the test.
+    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
     expect(await hasScriptSrc(page, 'meta-pixel.js')).toBe(false);
   });
 });
@@ -296,9 +297,8 @@ test.describe('Web Platform: Consent Manager Web Storage (#76)', () => {
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
-    await page.waitForTimeout(GTM_INJECT_SETTLE_MS);
+    await waitForScriptSrc(page, `gtm.js?id=${GTM_CONTAINER_ID}`);
 
-    expect(await hasScriptSrc(page, `gtm.js?id=${GTM_CONTAINER_ID}`)).toBe(true);
     await assertFlutterRendering(page);
   });
 });

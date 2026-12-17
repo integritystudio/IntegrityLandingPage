@@ -5,6 +5,7 @@ import {
   ROUTE_RENDER_TIMEOUT_MS,
   SEMANTICS_CLICK_TIMEOUT_MS,
   SEMANTICS_TIMEOUT_MS,
+  SCRIPT_INJECT_TIMEOUT_MS,
 } from './constants';
 
 /**
@@ -142,4 +143,19 @@ export function consentJson(analytics: boolean, marketing: boolean): string {
     timestamp: new Date().toISOString(),
     consentVersion: '1.0',
   });
+}
+
+/**
+ * Wait until a `<script src>` containing `srcSubstring` is in the document.
+ *
+ * Use this for POSITIVE injection assertions instead of a fixed sleep: it returns as soon as
+ * the script appears and fails with a clear timeout if it never does. A NEGATIVE assertion
+ * ("never injected") has no condition to wait for and still needs a settle delay.
+ */
+export async function waitForScriptSrc(page: Page, srcSubstring: string, timeout = SCRIPT_INJECT_TIMEOUT_MS): Promise<void> {
+  await page.waitForFunction(
+    (needle) => Array.from(document.querySelectorAll('script[src]')).some((s) => (s as HTMLScriptElement).src.includes(needle)),
+    srcSubstring,
+    { timeout }
+  );
 }

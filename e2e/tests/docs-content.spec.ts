@@ -52,7 +52,6 @@ test.describe('Documentation page content (semantics)', () => {
     // Scroll to bring the Authentication section's DocTable into viewport
     for (let i = 0; i < 3; i++) {
       await page.mouse.wheel(0, 400);
-      await page.waitForTimeout(300);
     }
 
     await expect(page.getByLabel(/table/i).first()).toBeAttached({ timeout: 5000 });
