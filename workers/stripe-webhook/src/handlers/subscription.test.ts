@@ -86,12 +86,16 @@ const PERIOD_ITEM = {
 const SUBSCRIPTION_WITH_PERIOD = { ...VALID_SUBSCRIPTION, items: { data: [PERIOD_ITEM] } };
 
 
-describe('handleSubscriptionUpdated', () => {
+// What both handlers do before any state is written, and how they fail. Only the upsert's
+// error text differs, so it is a column of the table, not a reason to write each test twice.
+describe.each([
+  { name: 'handleSubscriptionUpdated', handle: (e: StripeEvent, db: ReturnType<typeof world>['db']) => handleSubscriptionUpdated(e, db, MAPPED), upsertError: 'Failed to upsert subscription' },
+  { name: 'handleSubscriptionDeleted', handle: (e: StripeEvent, db: ReturnType<typeof world>['db']) => handleSubscriptionDeleted(e, db), upsertError: 'Failed to mark subscription canceled' },
+])('$name: shared behaviour', ({ handle, upsertError }) => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     // id is required — omit it
-    const event = makeSubEvent({ customer: 'cus_1', status: 'active' });
     const w = world();
-    const result = await handleSubscriptionUpdated(event, w.db);
+    const result = await handle(makeSubEvent({ customer: 'cus_1', status: 'active' }), w.db);
     expect(result.ok).toBe(false);
     expect(w.supabase.requests).toEqual([]);
     if (!result.ok) expect(result.error).toMatch(/Invalid subscription payload/);
@@ -99,29 +103,37 @@ describe('handleSubscriptionUpdated', () => {
 
   it('returns { ok: false } when customer field is absent', async () => {
     // customer is required by SubscriptionSchema
-    const event = makeSubEvent({ id: 'sub_1', status: 'active' });
     const w = world();
-    const result = await handleSubscriptionUpdated(event, w.db);
+    const result = await handle(makeSubEvent({ id: 'sub_1', status: 'active' }), w.db);
     expect(result.ok).toBe(false);
     expect(w.supabase.requests).toEqual([]);
   });
 
   it('returns { ok: false } when the org lookup fails', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world({ 'GET organizations': httpError(500, 'Connection timeout') });
-    const result = await handleSubscriptionUpdated(event, w.db);
-    expect(result).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: Connection timeout' });
+    expect(await handle(makeSubEvent(VALID_SUBSCRIPTION), w.db)).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: Connection timeout' });
   });
 
   it('returns { ok: false } when no org found for customer (retryable, will dead-letter)', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world({ 'GET organizations': okRows([]) });
-    const result = await handleSubscriptionUpdated(event, w.db);
+    const result = await handle(makeSubEvent(VALID_SUBSCRIPTION), w.db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('No org found for Stripe customer cus_1');
     expect(stateWrites(w)).toEqual([]);
   });
 
+  it('returns { ok: false } when the subscription upsert fails', async () => {
+    const w = world({ 'POST subscriptions': httpError(409, 'Duplicate key violation') });
+    expect(await handle(makeSubEvent(VALID_SUBSCRIPTION), w.db)).toEqual({ ok: false, error: `${upsertError}: HTTP 409: Duplicate key violation` });
+  });
+
+  it('returns { ok: true } on fully successful path', async () => {
+    const w = world();
+    expect(await handle(makeSubEvent(VALID_SUBSCRIPTION), w.db)).toEqual({ ok: true });
+  });
+});
+
+describe('handleSubscriptionUpdated', () => {
   it('links an unlinked customer from metadata.org_id, then writes to that org', async () => {
     const orgId = '550e8400-e29b-41d4-a716-446655440000';
     const event = makeSubEvent({ ...VALID_SUBSCRIPTION, metadata: { org_id: orgId } });
@@ -179,13 +191,6 @@ describe('handleSubscriptionUpdated', () => {
     const result = await handleSubscriptionUpdated(event, w.db, {});
     expect(result.ok).toBe(true);
     expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
-  });
-
-  it('returns { ok: false } when the subscription upsert fails', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const w = world({ 'POST subscriptions': httpError(409, 'Duplicate key violation') });
-    const result = await handleSubscriptionUpdated(event, w.db, MAPPED);
-    expect(result).toEqual({ ok: false, error: 'Failed to upsert subscription: HTTP 409: Duplicate key violation' });
   });
 
   it('maps price to plan key when priceToPlan contains the price', async () => {
@@ -297,48 +302,9 @@ describe('handleSubscriptionUpdated', () => {
     if (!result.ok) expect(result.error).toBe('Failed to update org: HTTP 500: DB connection error');
   });
 
-  it('returns { ok: true } on fully successful path', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const w = world();
-    const result = await handleSubscriptionUpdated(event, w.db, { price_abc: 'enterprise' });
-    expect(result.ok).toBe(true);
-  });
 });
 
 describe('handleSubscriptionDeleted', () => {
-  it('returns { ok: false } when payload fails schema validation', async () => {
-    const event = makeSubEvent({ customer: 'cus_1', status: 'canceled' });
-    const w = world();
-    const result = await handleSubscriptionDeleted(event, w.db);
-    expect(result.ok).toBe(false);
-    expect(w.supabase.requests).toEqual([]);
-    if (!result.ok) expect(result.error).toMatch(/Invalid subscription payload/);
-  });
-
-  it('returns { ok: false } when customer field is absent', async () => {
-    const event = makeSubEvent({ id: 'sub_1', status: 'canceled' });
-    const w = world();
-    const result = await handleSubscriptionDeleted(event, w.db);
-    expect(result.ok).toBe(false);
-    expect(w.supabase.requests).toEqual([]);
-  });
-
-  it('returns { ok: false } when the org lookup fails', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const w = world({ 'GET organizations': httpError(500, 'Connection timeout') });
-    const result = await handleSubscriptionDeleted(event, w.db);
-    expect(result).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: Connection timeout' });
-  });
-
-  it('returns { ok: false } when no org found for customer (retryable, will dead-letter)', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const w = world({ 'GET organizations': okRows([]) });
-    const result = await handleSubscriptionDeleted(event, w.db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('No org found for Stripe customer cus_1');
-    expect(stateWrites(w)).toEqual([]);
-  });
-
   // The update path resolves the org through `resolveOrgId`, which links an unlinked customer
   // from `metadata.org_id`; the delete path looked the customer up alone, so a delete for a
   // subscription created outside Checkout, before the link existed, dead-lettered.
@@ -395,13 +361,6 @@ describe('handleSubscriptionDeleted', () => {
     expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
   });
 
-  it('returns { ok: false } when the subscription upsert fails', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const w = world({ 'POST subscriptions': httpError(409, 'Duplicate key violation') });
-    const result = await handleSubscriptionDeleted(event, w.db);
-    expect(result).toEqual({ ok: false, error: 'Failed to mark subscription canceled: HTTP 409: Duplicate key violation' });
-  });
-
   it('downgrades org to starter plan with canceled billing status', async () => {
     const event = makeSubEvent(VALID_SUBSCRIPTION);
     const w = world();
@@ -415,13 +374,6 @@ describe('handleSubscriptionDeleted', () => {
     const w = world({ 'PATCH organizations': billingWriteFails() });
     const result = await handleSubscriptionDeleted(event, w.db);
     expect(result).toEqual({ ok: false, error: 'Failed to downgrade org: HTTP 500: DB connection error' });
-  });
-
-  it('returns { ok: true } on fully successful path', async () => {
-    const event = makeSubEvent(VALID_SUBSCRIPTION);
-    const w = world();
-    const result = await handleSubscriptionDeleted(event, w.db);
-    expect(result.ok).toBe(true);
   });
 
   // A delete for a subscription the org no longer holds is stale: Stripe does not order
