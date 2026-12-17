@@ -663,6 +663,34 @@ Filed from a test-coverage review of the production code changed on 2026-09-29 (
 
 **Scope:** a tie fixture; the invariant asserted inside each `begin … rollback` block; a decision on the two unspecified cases.
 
+## Testing-docs comparison 2026-12-17 (TS37–TS39)
+
+Filed from reading https://docs.flutter.dev/testing and its sub-pages against this repo's suite. The other findings of that comparison were acted on the same day (unused `mockito` removed, the opt-in landing-page scroll profile, condition waits in place of 10 e2e sleeps). The three below are the simplifications left. Counts are from a grep of the tree on that date and are the size of the question, not a measured defect.
+
+### TS37: the e2e specs each carry their own console-error capture and allowlist
+
+**Priority:** P3 | `e2e/tests/{scroll-analytics,web-platform,landing-page,contact-form,backlog-sprint,spa-navigation}.spec.ts`, `e2e/tests/fixtures.ts`
+
+Six specs register their own `page.on('console', …)` listener (eight registrations; `web-platform.spec.ts` has three). Two define their own allowlist: `KNOWN_FLUTTER_ERRORS`/`isKnownError` in `scroll-analytics.spec.ts` and `isKnownFlutterError`/`isUnhandledError` in `web-platform.spec.ts`. The two lists are not the same list, so an error one spec tolerates fails another for no reason anyone chose.
+
+**Fix:** move one allowlist and one collector into `fixtures.ts`, which already extends `test` (analytics blocking). Expose the collected errors as a fixture, so a spec asks for them rather than wiring the listener. **Decide first** whether the two allowlists differ on purpose (compare them entry by entry), and whether unexpected errors should fail the test by default or only warn, as `scroll-analytics.spec.ts` does today.
+
+### TS38: widget tests find by text and type; keys are the docs' recommendation for repeated widgets
+
+**Priority:** P3 | `test/**`, `lib/widgets/**`
+
+The Flutter docs recommend `Key`s for widgets that repeat. The widget tests use `find.text` 1,151 times and `find.byType` 947 times against `find.byKey` 107. Text finders break on a copy change, and this site's copy comes from `content.yaml`; type finders break when a widget appears twice.
+
+**Fix:** add keys only to what tests reach repeatedly (nav items, CTAs, pricing cards) and move those finders to `find.byKey`. **Not** a bulk conversion. Start from the tests that have broken on a copy edit, if the history shows any; if none have, this item is not worth doing.
+
+### TS39: page tests scroll with `tester.drag` at fixed offsets
+
+**Priority:** P3 | `test/pages/docs_*_page_test.dart`, `security_page_test.dart`, `pricing_page_test.dart`
+
+`tester.drag(` appears 253 times in 20 files (46 in `docs_quickstart_page_test.dart`, 45 in `docs_interoperability_page_test.dart`); `scrollUntilVisible`/`dragUntilVisible` appear 11 times in 6 files. The docs use `scrollUntilVisible(finder, delta)` instead of hard-coded offsets, which keeps passing when the layout or screen size changes.
+
+**Check before fixing:** how many of the 253 are scrolling (convertible) rather than swiping a `Dismissible` or similar (not). Convert the scrolling ones, preferring the existing `WidgetTester.pumpPage` helper's neighbours in `test/helpers/test_helpers.dart`; leave the swipes.
+
 ## Provisioning pipeline review 2026-12-11 (PR01–PR11)
 
 Read-only reviews of `sender-worker`, the toolkit's `api-provisioning-receiver` and the `api-keys-*` functions, 2026-12-11. None found an auth bypass, a forgeable signature or a leaked key. The receiver's findings are in observability-toolkit `docs/BACKLOG.md` `RECEIVER-REVIEW-2026-12-11`.

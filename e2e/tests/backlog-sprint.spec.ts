@@ -1,6 +1,6 @@
 import { devices } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { waitForFlutter, assertFlutterRendering, navigateAndWaitForFlutter } from './helpers';
+import { waitForFlutter, assertFlutterRendering, navigateAndWaitForFlutter, settleCanvas } from './helpers';
 
 /**
  * E2E tests for backlog sprint items (#51-#74).
@@ -111,7 +111,7 @@ test.describe('Footer Rendering - Desktop', () => {
     await navigateAndWaitForFlutter(page, '/');
     await assertFlutterRendering(page);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(2000);
+    await settleCanvas(page, 2000);
     await assertFlutterRendering(page);
   });
 });
@@ -131,7 +131,7 @@ test.describe('Footer Rendering - Mobile', () => {
     await navigateAndWaitForFlutter(page, '/');
     await assertFlutterRendering(page);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    await page.waitForTimeout(2000);
+    await settleCanvas(page, 2000);
     await assertFlutterRendering(page);
   });
 });
