@@ -8,6 +8,7 @@ import 'package:sentry_flutter/sentry_flutter.dart' hide ContentLoader;
 import 'package:integrity_studio_ai/app.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
 import 'package:integrity_studio_ai/services/tracking.dart';
+import 'package:integrity_studio_ai/utils/error_handlers.dart';
 
 // =============================================================================
 // Configuration Constants
@@ -150,5 +151,6 @@ Future<void> _initializeWithSentry() async {
 
 /// Run app without Sentry (for development without DSN).
 void _runAppWithoutSentry() {
+  installGlobalErrorHandlers();
   runApp(const IntegrityStudioApp());
 }
