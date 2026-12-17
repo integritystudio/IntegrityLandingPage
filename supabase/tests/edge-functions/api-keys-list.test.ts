@@ -37,9 +37,11 @@ function setup(options: { env?: Record<string, string | undefined>; subFor?: Rec
     // Stand-in for the jose verifier in index.ts: a known token has a sub, anything else none.
     verifySub: async (req) => subFor[req.headers.get('authorization')?.replace('Bearer ', '') ?? ''] ?? null,
   });
-  const get = (init: { token?: string | null; method?: string } = {}) => {
-    const { token = GOOD_TOKEN, method = 'GET' } = init;
-    return handler(new Request(FUNCTION_URL, { method, headers: token === null ? {} : { Authorization: `Bearer ${token}` } }));
+  const get = (init: { token?: string | null; method?: string; origin?: string } = {}) => {
+    const { token = GOOD_TOKEN, method = 'GET', origin } = init;
+    const headers: Record<string, string> = token === null ? {} : { Authorization: `Bearer ${token}` };
+    if (origin) headers.Origin = origin;
+    return handler(new Request(FUNCTION_URL, { method, headers }));
   };
   return { backend, get };
 }
@@ -100,5 +102,63 @@ describe('api-keys-list', () => {
 
     expect((await get({ method: 'POST' })).status).toBe(405);
     expect((await get({ method: 'OPTIONS', token: null })).status).toBe(204);
+  });
+
+  describe('CORS (BD02)', () => {
+    const ALLOWED = 'https://integritystudio.dev';
+    const acao = (res: Response) => res.headers.get('Access-Control-Allow-Origin');
+
+    it('echoes an allowed origin, on the answer and the preflight, and never answers *', async () => {
+      const { get } = setup();
+
+      for (const res of [await get({ origin: ALLOWED }), await get({ method: 'OPTIONS', token: null, origin: ALLOWED })]) {
+        expect(acao(res)).toBe(ALLOWED);
+        expect(res.headers.get('Vary')).toBe('Origin');
+      }
+    });
+
+    it.each([
+      ['an unlisted origin', 'https://evil.example'],
+      ['a lookalike suffix', 'https://integritystudio.dev.evil.example'],
+      ['the literal *', '*'],
+    ])('sends no allow-origin header to %s', async (_name, origin) => {
+      const { get } = setup();
+
+      expect(acao(await get({ origin }))).toBeNull();
+      expect(acao(await get({ method: 'OPTIONS', token: null, origin }))).toBeNull();
+    });
+
+    it('sends none to a caller with no Origin, and the answer is still 200', async () => {
+      const { get } = setup();
+
+      const res = await get();
+
+      expect(res.status).toBe(200);
+      expect(acao(res)).toBeNull();
+    });
+
+    it('sends none on an error answer to an unlisted origin', async () => {
+      const { get } = setup();
+
+      const res = await get({ token: 'bad', origin: 'https://evil.example' });
+
+      expect(res.status).toBe(401);
+      expect(acao(res)).toBeNull();
+    });
+
+    it('takes the list from ALLOWED_ORIGINS_JSON, drops "*", and honours []', async () => {
+      const custom = setup({ env: { ALLOWED_ORIGINS_JSON: JSON.stringify(['https://dev.example', '*']) } });
+      expect(acao(await custom.get({ origin: 'https://dev.example' }))).toBe('https://dev.example');
+      expect(acao(await custom.get({ origin: ALLOWED }))).toBeNull();
+
+      const empty = setup({ env: { ALLOWED_ORIGINS_JSON: '[]' } });
+      expect(acao(await empty.get({ origin: ALLOWED }))).toBeNull();
+    });
+
+    it('falls back to the defaults when ALLOWED_ORIGINS_JSON is malformed', async () => {
+      const { get } = setup({ env: { ALLOWED_ORIGINS_JSON: 'not json' } });
+
+      expect(acao(await get({ origin: ALLOWED }))).toBe(ALLOWED);
+    });
   });
 });

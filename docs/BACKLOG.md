@@ -794,7 +794,9 @@ Run 49865625183 (2026-12-16) failed once with `No artifacts named "github-pages"
 
 ### BD02: `api-keys-list` answers `Access-Control-Allow-Origin: *`
 **Priority:** P3 | `supabase/functions/api-keys-list/handler.ts`
-Carried over unchanged when the handler was extracted for tests. CR46 says no worker answers `*`; this endpoint is authenticated by a bearer token, so the exposure is a convention breach more than an exploit, and the other `api-keys-*` functions (server to server) carry the same header. **Fix:** the env-driven allowlist in `workers/lib/http/cors.ts`, or no CORS headers at all if no browser calls it (check first).
+✅ **Fixed 2026-12-17** — the handler answers the caller's `Origin` only when it is on an env-driven allowlist (`ALLOWED_ORIGINS_JSON`, production defaults, `"*"` dropped, `[]` honoured), with `Vary: Origin`; an unlisted origin gets no allow-origin header. The rule is repeated from `workers/lib/http/cors.ts` because an edge function cannot import from `workers/`. Six tests cover it. **Not yet deployed:** `supabase functions deploy api-keys-list` on production and dev; set `ALLOWED_ORIGINS_JSON` on dev if its origins differ. No browser caller exists in this repo, so the dashboard repo should be checked for one before deploying.
+
+Was: carried over unchanged when the handler was extracted for tests. CR46 says no worker answers `*`; this endpoint is authenticated by a bearer token, so the exposure is a convention breach more than an exploit, and the other `api-keys-*` functions (server to server) carry the same header. **Fix:** the env-driven allowlist in `workers/lib/http/cors.ts`, or no CORS headers at all if no browser calls it (check first).
 
 ### BD03: reconcile's paged read is not a snapshot
 **Priority:** P4 | `supabase/functions/api-keys-set-status/handler.ts` `readAllKeyRows`
