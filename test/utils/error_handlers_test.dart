@@ -33,9 +33,17 @@ void main() {
     expect(logged.single, contains('boom'));
   });
 
-  test('replaces FlutterError.onError', () {
-    final before = FlutterError.onError;
+  test('FlutterError.onError presents the error to the console', () {
+    final originalPresentError = FlutterError.presentError;
+    addTearDown(() => FlutterError.presentError = originalPresentError);
+
+    final presented = <FlutterErrorDetails>[];
+    FlutterError.presentError = presented.add;
+
     installGlobalErrorHandlers();
-    expect(FlutterError.onError, isNot(same(before)));
+    final details = FlutterErrorDetails(exception: StateError('framework boom'));
+    FlutterError.onError!(details);
+
+    expect(presented, [details]);
   });
 }

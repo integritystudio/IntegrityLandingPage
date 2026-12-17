@@ -4,8 +4,11 @@ import 'package:flutter/foundation.dart';
 ///
 /// Flutter routes errors two ways: errors inside framework callbacks (build,
 /// layout, paint) reach [FlutterError.onError]; everything else — async
-/// errors, plugin calls — reaches [PlatformDispatcher.onError]. Without a
-/// handler on the second path, uncaught async errors are not reported at all.
+/// errors, plugin calls — reaches [PlatformDispatcher.onError].
+///
+/// This is console-only by design: it adds no remote reporting. The
+/// dispatcher handler routes uncaught async errors through [debugPrint] and
+/// marks them handled; remote capture needs a DSN (Sentry) or a reporter hook.
 ///
 /// `SentryFlutter.init` installs both itself, so call this only on the
 /// no-DSN path or it would be overwritten/duplicated.
