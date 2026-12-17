@@ -36,7 +36,9 @@ test.describe('Analytics Event Payload Validation (#112)', () => {
     test.skip(browserName !== 'chromium', 'Flutter CanvasKit requires Chromium');
   });
 
-  test.afterEach(async ({ page }) => {
+  test.afterEach(async ({ page }, testInfo) => {
+    // A skipped test never navigated, and Firefox refuses localStorage on about:blank ("The operation is insecure").
+    if (testInfo.status === 'skipped') return;
     await page.evaluate((key) => localStorage.removeItem(key), CONSENT_STORAGE_KEY);
   });
 

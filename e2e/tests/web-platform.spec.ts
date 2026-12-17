@@ -108,7 +108,9 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
   // regression to the looser condition stays green.
   // ---------------------------------------------------------------------------
 
-  test.afterEach(async ({ page }) => {
+  test.afterEach(async ({ page }, testInfo) => {
+    // A skipped test never navigated, and Firefox refuses localStorage on about:blank ("The operation is insecure").
+    if (testInfo.status === 'skipped') return;
     await page.evaluate((key) => localStorage.removeItem(key), CONSENT_STORAGE_KEY);
   });
 
@@ -219,7 +221,9 @@ test.describe('Web Platform: Consent Manager Web Storage (#76)', () => {
     test.skip(browserName !== 'chromium', 'Flutter CanvasKit requires Chromium');
   });
 
-  test.afterEach(async ({ page }) => {
+  test.afterEach(async ({ page }, testInfo) => {
+    // A skipped test never navigated, and Firefox refuses localStorage on about:blank ("The operation is insecure").
+    if (testInfo.status === 'skipped') return;
     await page.evaluate((key) => localStorage.removeItem(key), KEY);
   });
 

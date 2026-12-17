@@ -8,6 +8,8 @@ on:
   schedule:
     # Nightly multi-browser run at 6 AM UTC
     - cron: '0 6 * * *'
+  # Manual multi-browser run, to verify a change to the nightly without waiting for it.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -37,17 +39,25 @@ jobs:
         working-directory: e2e
         run: npm ci
 
+      # `ubuntu-latest` moved from 24.04 to 26.04 on 2026-11-06. `runner.os` is just "Linux", so
+      # the cache kept restoring WebKit built against 24.04's libicu74/libxml2.so.2, which
+      # `install-deps` on 26.04 does not provide, and every nightly WebKit test failed to launch.
+      # The OS release is part of the key so a new image reinstalls the browsers.
+      - name: Read the runner OS release
+        id: os
+        run: echo "release=$(. /etc/os-release && echo "$ID-$VERSION_ID")" >> "$GITHUB_OUTPUT"
+
       - name: Cache Playwright browsers
         uses: actions/cache@v6
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ github.event_name }}-${{ hashFiles('e2e/package-lock.json') }}
+          key: playwright-${{ steps.os.outputs.release }}-${{ github.event_name }}-${{ hashFiles('e2e/package-lock.json') }}
 
       - name: Determine browsers to install
         id: browsers
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "list=chromium firefox webkit" >> "$GITHUB_OUTPUT"
           else
             echo "list=chromium" >> "$GITHUB_OUTPUT"
@@ -72,8 +82,8 @@ jobs:
         env:
           BASE_URL: https://integritystudio.ai
           CI: true
-          # Multi-browser on nightly schedule only
-          MULTI_BROWSER: ${{ github.event_name == 'schedule' && 'true' || '' }}
+          # Multi-browser on the nightly schedule and manual runs only
+          MULTI_BROWSER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || '' }}
 
       - name: Upload test report
         uses: actions/upload-artifact@v7
