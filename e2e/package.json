@@ -6,6 +6,7 @@
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:ui": "playwright test --ui",
+    "test:perf": "PERF=1 playwright test performance.spec.ts --project=chromium",
     "report": "playwright show-report"
   },
   "devDependencies": {
