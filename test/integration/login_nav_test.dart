@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+import 'package:url_launcher_platform_interface/link.dart';
+import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/landing_page.dart';
 import 'helpers/integration_test_helpers.dart';
@@ -14,26 +16,23 @@ import 'helpers/integration_test_helpers.dart';
 /// handles their credentials. Desktop shows an inline button; the compact
 /// (mobile/tablet) nav exposes the same destination via the hamburger menu.
 void main() {
-  const urlLauncherChannel = MethodChannel('plugins.flutter.io/url_launcher');
+  late _FakeUrlLauncher fakeLauncher;
+  late UrlLauncherPlatform originalLauncher;
 
   /// URLs the app asked the platform to open, newest last.
   late List<String> launched;
 
   setUp(() {
     suppressOverflowErrors();
-    launched = [];
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(urlLauncherChannel, (call) async {
-      if (call.method == 'canLaunch') return true;
-      launched.add((call.arguments as Map)['url'] as String);
-      return true;
-    });
+    originalLauncher = UrlLauncherPlatform.instance;
+    fakeLauncher = _FakeUrlLauncher();
+    launched = fakeLauncher.launched;
+    UrlLauncherPlatform.instance = fakeLauncher;
   });
 
   tearDown(() {
     restoreErrorHandler();
-    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(urlLauncherChannel, null);
+    UrlLauncherPlatform.instance = originalLauncher;
   });
 
   GoRouter buildRouter() => GoRouter(
@@ -111,4 +110,24 @@ void main() {
       expect(launched, isEmpty);
     });
   });
+}
+
+/// Fakes the url_launcher platform interface rather than its method channel:
+/// the channel name and wire format are plugin internals that can change in a
+/// bugfix release, the platform interface is the supported seam.
+class _FakeUrlLauncher extends UrlLauncherPlatform
+    with MockPlatformInterfaceMixin {
+  final List<String> launched = [];
+
+  @override
+  LinkDelegate? get linkDelegate => null;
+
+  @override
+  Future<bool> canLaunch(String url) async => true;
+
+  @override
+  Future<bool> launchUrl(String url, LaunchOptions options) async {
+    launched.add(url);
+    return true;
+  }
 }
