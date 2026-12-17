@@ -164,6 +164,14 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "The sender rejected the request's shape before signing it. details.fields lists the fields that were missing or malformed.",
 };
 
+// Cloudflare Pages preview deployments for the integritystudio-ai project are served at
+// https://<deploy-hash>.integritystudio-ai-c1a.pages.dev (and named-branch aliases). These
+// hostnames are owned exclusively by this account's Pages project, so matching the suffix is
+// safe and lets preview builds exercise the live sender without per-deploy ALLOWED_ORIGINS_JSON
+// edits. The shared helper anchors on the leading dot (the bare alias and lookalike hosts such
+// as `…pages.dev.attacker.com` do not match) and accepts only https origins.
+export const PAGES_PREVIEW_HOST_SUFFIX = ".integritystudio-ai-c1a.pages.dev";
+
 export const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
 export const CORS_ALLOW_HEADERS = "content-type, authorization, x-session-data";
 // A browser reads only the CORS-safelisted response headers unless told otherwise; the

@@ -11,6 +11,7 @@ import {
   CORS_ALLOW_METHODS,
   CORS_ALLOW_HEADERS,
   CORS_EXPOSE_HEADERS,
+  PAGES_PREVIEW_HOST_SUFFIX,
   RECEIVER_PATHS,
   SERVICE_NAME,
   SendRequestSchema,
@@ -26,13 +27,6 @@ import { signMessage } from "./crypto.js";
 import { VERSION } from "./version.js";
 
 
-// Cloudflare Pages preview deployments for the integritystudio-ai project are served at
-// https://<deploy-hash>.integritystudio-ai-c1a.pages.dev (and named-branch aliases). These
-// hostnames are owned exclusively by this account's Pages project, so matching the suffix is
-// safe and lets preview builds exercise the live sender without per-deploy ALLOWED_ORIGINS_JSON
-// edits. The shared helper anchors on the leading dot (the bare alias and lookalike hosts such
-// as `…pages.dev.attacker.com` do not match) and accepts only https origins.
-const PAGES_PREVIEW_HOST_SUFFIX = ".integritystudio-ai-c1a.pages.dev";
 
 /** CORS decision for this Worker: the shared allowlist plus Pages previews; an unlisted origin gets no Allow-Origin. */
 function senderCors(origin: string | null, env: Env) {
