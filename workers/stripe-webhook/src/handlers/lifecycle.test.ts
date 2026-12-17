@@ -1,37 +1,19 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleChargeDispute, handleChargeRefunded, handleCheckoutSessionUnpaid, handleCustomerDeleted } from './lifecycle';
 import type { StripeEvent } from '../../../lib/types';
-import type { SupabaseAdmin } from '../supabase';
+import { createSubscriptionReader } from '../stripe-api';
+import { ORG_ID, billingWrite, httpError, okRows, stateWrites, world } from '../test-support';
 
-function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
-  return {
-    linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: true }),
-    upsertSubscription: vi.fn().mockResolvedValue({ ok: true }),
-    updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: true }),
-    findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: 'org-1' }),
-    loadPriceToPlan: vi.fn().mockResolvedValue({ ok: true, priceToPlan: {} }),
-    isEventProcessed: vi.fn().mockResolvedValue({ ok: true, processed: false }),
-    claimEvent: vi.fn().mockResolvedValue({ ok: true, claimed: true }),
-    addDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    fetchPendingDeadLetters: vi.fn().mockResolvedValue([]),
-    resolveDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    failDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    abandonDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    listLiveSubscriptionRows: vi.fn().mockResolvedValue({ ok: true, rows: [] }),
-    findOrgBillingBy: vi.fn().mockResolvedValue({ ok: true, orgs: [] }),
-    ...overrides,
-  };
-}
+// A real `createSupabaseAdmin` over a stubbed transport (see test-support.ts). The default org
+// for any customer is `ORG_ID`.
 
 function makeEvent(type: string, object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type, created: 0, data: { object } };
 }
 
 /** No lifecycle handler may write subscription state (S6): it alerts instead. */
-function expectNoWrites(db: SupabaseAdmin) {
-  expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
-  expect(db.upsertSubscription).not.toHaveBeenCalled();
-  expect(db.linkStripeCustomerIfUnlinked).not.toHaveBeenCalled();
+function expectNoWrites(w: ReturnType<typeof world>) {
+  expect(stateWrites(w)).toEqual([]);
 }
 
 const CHARGE = { id: 'ch_1', customer: 'cus_1', amount: 4900, amount_refunded: 4900, refunded: true, currency: 'usd' };
@@ -46,42 +28,43 @@ beforeEach(() => {
 afterEach(() => {
   error.mockRestore();
   log.mockRestore();
+  vi.unstubAllGlobals();
 });
 
 describe('handleChargeRefunded', () => {
   it('alerts on a full refund, naming the org, and writes nothing', async () => {
-    const db = makeDb();
-    const result = await handleChargeRefunded(makeEvent('charge.refunded', CHARGE), db);
+    const w = world();
+    const result = await handleChargeRefunded(makeEvent('charge.refunded', CHARGE), w.db);
     expect(result.ok).toBe(true);
-    expect(db.findOrgByStripeCustomerId).toHaveBeenCalledWith('cus_1');
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded .*"orgId":"org-1"/));
-    expectNoWrites(db);
+    expect(w.supabase.find('GET', 'organizations')!.url.searchParams.get('stripe_customer_id')).toBe('eq.cus_1');
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^ALERT stripe_charge_refunded .*"orgId":"${ORG_ID}"`)));
+    expectNoWrites(w);
   });
 
   it('logs a partial refund without alerting', async () => {
-    const db = makeDb();
-    const result = await handleChargeRefunded(makeEvent('charge.refunded', { ...CHARGE, amount_refunded: 100, refunded: false }), db);
+    const w = world();
+    const result = await handleChargeRefunded(makeEvent('charge.refunded', { ...CHARGE, amount_refunded: 100, refunded: false }), w.db);
     expect(result.ok).toBe(true);
     expect(error).not.toHaveBeenCalled();
-    expect(db.findOrgByStripeCustomerId).not.toHaveBeenCalled();
+    expect(w.supabase.requests).toEqual([]);
   });
 
   it('alerts with orgId null for a charge with no customer', async () => {
-    const db = makeDb();
-    await handleChargeRefunded(makeEvent('charge.refunded', { ...CHARGE, customer: null }), db);
-    expect(db.findOrgByStripeCustomerId).not.toHaveBeenCalled();
+    const w = world();
+    await handleChargeRefunded(makeEvent('charge.refunded', { ...CHARGE, customer: null }), w.db);
+    expect(w.supabase.requests).toEqual([]);
     expect(error).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded .*"orgId":null/));
   });
 
   it('fails on a database error, so the event is retried', async () => {
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: false, error: 'DB down' }) });
-    const result = await handleChargeRefunded(makeEvent('charge.refunded', CHARGE), db);
-    expect(result.ok).toBe(false);
+    const w = world({ 'GET organizations': httpError(500, 'DB down') });
+    const result = await handleChargeRefunded(makeEvent('charge.refunded', CHARGE), w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: DB down' });
     expect(error).not.toHaveBeenCalled();
   });
 
   it('fails on an invalid payload', async () => {
-    const result = await handleChargeRefunded(makeEvent('charge.refunded', { id: 'ch_1' }), makeDb());
+    const result = await handleChargeRefunded(makeEvent('charge.refunded', { id: 'ch_1' }), world().db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Invalid charge payload');
   });
@@ -113,59 +96,62 @@ describe('handleChargeDispute', () => {
 
 describe('handleCustomerDeleted', () => {
   it('alerts when the customer is linked to an org, and writes nothing', async () => {
-    const db = makeDb();
-    const result = await handleCustomerDeleted(makeEvent('customer.deleted', { id: 'cus_1' }), db);
+    const w = world();
+    const result = await handleCustomerDeleted(makeEvent('customer.deleted', { id: 'cus_1' }), w.db);
     expect(result.ok).toBe(true);
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_customer_deleted .*"orgId":"org-1"/));
-    expectNoWrites(db);
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(new RegExp(`^ALERT stripe_customer_deleted .*"orgId":"${ORG_ID}"`)));
+    expectNoWrites(w);
   });
 
   it('logs a customer linked to no org', async () => {
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: null }) });
-    const result = await handleCustomerDeleted(makeEvent('customer.deleted', { id: 'cus_1' }), db);
+    const w = world({ 'GET organizations': okRows([]) });
+    const result = await handleCustomerDeleted(makeEvent('customer.deleted', { id: 'cus_1' }), w.db);
     expect(result.ok).toBe(true);
     expect(error).not.toHaveBeenCalled();
   });
 });
 
 describe('handleCheckoutSessionUnpaid', () => {
-  const read = () => vi.fn().mockResolvedValue({
-    ok: true,
-    subscription: { id: 'sub_1', customer: 'cus_1', status: 'incomplete', items: { data: [{ price: { id: 'price_growth' } }] } },
-  });
+  /** The real reader over a Stripe that answers with an incomplete subscription. */
+  const read = () => {
+    const stripe = vi.fn(async () => Response.json({
+      id: 'sub_1', customer: 'cus_1', status: 'incomplete', items: { data: [{ price: { id: 'price_growth' } }] },
+    }));
+    return { stripe, reader: createSubscriptionReader('sk_test_1', stripe as unknown as typeof fetch) };
+  };
 
   it('with a reader, writes the session subscription as Stripe holds it', async () => {
-    const db = makeDb();
-    const reader = read();
+    const w = world();
+    const { stripe, reader } = read();
     const result = await handleCheckoutSessionUnpaid(
       makeEvent('checkout.session.async_payment_failed', { customer: 'cus_1', subscription: 'sub_1' }),
-      db,
+      w.db,
       { price_growth: 'growth' },
       reader,
     );
     expect(result.ok).toBe(true);
-    expect(reader).toHaveBeenCalledWith('sub_1');
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'incomplete', 'growth', true);
+    expect(stripe).toHaveBeenCalledWith('https://api.stripe.com/v1/subscriptions/sub_1', expect.anything());
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'incomplete', current_plan: 'growth' });
   });
 
   it('an expired session with no subscription writes nothing', async () => {
-    const db = makeDb();
-    const reader = read();
-    const result = await handleCheckoutSessionUnpaid(makeEvent('checkout.session.expired', { customer: 'cus_1' }), db, {}, reader);
+    const w = world();
+    const { stripe, reader } = read();
+    const result = await handleCheckoutSessionUnpaid(makeEvent('checkout.session.expired', { customer: 'cus_1' }), w.db, {}, reader);
     expect(result.ok).toBe(true);
-    expect(reader).not.toHaveBeenCalled();
-    expectNoWrites(db);
+    expect(stripe).not.toHaveBeenCalled();
+    expectNoWrites(w);
   });
 
   it('without a reader writes nothing', async () => {
-    const db = makeDb();
+    const w = world();
     const result = await handleCheckoutSessionUnpaid(
       makeEvent('checkout.session.async_payment_failed', { customer: 'cus_1', subscription: 'sub_1' }),
-      db,
+      w.db,
       {},
       undefined,
     );
     expect(result.ok).toBe(true);
-    expectNoWrites(db);
+    expectNoWrites(w);
   });
 });

@@ -1,7 +1,11 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { reconcileWithStripe } from './stripe-reconcile';
-import type { SupabaseAdmin, OrgBillingRow, LiveSubscriptionRow } from './supabase';
+import type { OrgBillingRow, LiveSubscriptionRow } from './supabase';
 import type { Subscription } from './stripe-schemas';
+import { httpError, okRows, world } from './test-support';
+import type { RouteResponder } from '../../lib/test-helpers/supabase-fetch-stub';
+
+afterEach(() => vi.unstubAllGlobals());
 
 function sub(id: string, customer: string, status: string, price = 'price_growth'): Subscription {
   return { id, customer, status, items: { data: [{ price: { id: price } }] } };
@@ -11,19 +15,37 @@ function org(id: string, customer: string | null, billing_status: string | null,
   return { id, stripe_customer_id: customer, billing_status, current_plan };
 }
 
-function makeDb(orgs: OrgBillingRow[], rows: LiveSubscriptionRow[]): SupabaseAdmin {
-  return {
-    loadPriceToPlan: vi.fn().mockResolvedValue({ ok: true, priceToPlan: { price_growth: 'growth' } }),
-    listLiveSubscriptionRows: vi.fn().mockResolvedValue({ ok: true, rows }),
-    findOrgBillingBy: vi.fn(async (column: 'id' | 'stripe_customer_id', values: readonly string[]) => ({
-      ok: true,
-      orgs: orgs.filter((o) => values.includes((column === 'id' ? o.id : o.stripe_customer_id) ?? '')),
-    })),
-  } as unknown as SupabaseAdmin;
+/**
+ * `organizations` as PostgREST answers the reconciliation's `in` lists: only the rows whose
+ * `id` or `stripe_customer_id` is in the list the request sent. A real `createSupabaseAdmin`
+ * builds that request, so a wrong column or list format returns nothing and fails a test here.
+ */
+function orgsMatching(orgs: OrgBillingRow[]): RouteResponder {
+  return (request) => {
+    const inList = (column: 'id' | 'stripe_customer_id'): string[] | undefined => {
+      const filter = request.url.searchParams.get(column);
+      if (!filter?.startsWith('in.(')) return undefined;
+      return filter.slice('in.('.length, -1).split(',').map((value) => value.replace(/^"|"$/g, ''));
+    };
+    const ids = inList('id');
+    const customers = inList('stripe_customer_id');
+    const rows = orgs.filter((o) => (ids ? ids.includes(o.id) : customers?.includes(o.stripe_customer_id ?? '') ?? false));
+    return Response.json(rows);
+  };
+}
+
+function reconcileWorld(orgs: OrgBillingRow[], rows: LiveSubscriptionRow[], overrides: Record<string, RouteResponder> = {}) {
+  return world({
+    'GET plans': okRows([{ key: 'growth', stripe_price_id: 'price_growth' }]),
+    'GET subscriptions': okRows(rows),
+    'GET organizations': orgsMatching(orgs),
+    ...overrides,
+  });
 }
 
 async function drifts(subs: Subscription[], orgs: OrgBillingRow[], rows: LiveSubscriptionRow[] = []) {
-  const report = await reconcileWithStripe(async () => ({ ok: true, subscriptions: subs }), makeDb(orgs, rows));
+  const w = reconcileWorld(orgs, rows);
+  const report = await reconcileWithStripe(async () => ({ ok: true, subscriptions: subs }), w.db);
   if (!report.ok) throw new Error(report.error);
   return report.drifts;
 }
@@ -89,15 +111,16 @@ describe('reconcileWithStripe', () => {
   });
 
   it('fails rather than report on a partial read', async () => {
-    const db = makeDb([], []);
-    vi.mocked(db.listLiveSubscriptionRows).mockResolvedValue({ ok: false, error: 'HTTP 500: down' });
-    expect(await reconcileWithStripe(async () => ({ ok: true, subscriptions: [] }), db)).toEqual({
+    const w = reconcileWorld([], [], { 'GET subscriptions': httpError(500, 'down') });
+    expect(await reconcileWithStripe(async () => ({ ok: true, subscriptions: [] }), w.db)).toEqual({
       ok: false,
       error: 'Failed to list subscriptions: HTTP 500: down',
     });
   });
 
   it('passes a failed Stripe listing through', async () => {
-    expect(await reconcileWithStripe(async () => ({ ok: false, error: 'HTTP 401' }), makeDb([], []))).toEqual({ ok: false, error: 'HTTP 401' });
+    const w = reconcileWorld([], []);
+    expect(await reconcileWithStripe(async () => ({ ok: false, error: 'HTTP 401' }), w.db)).toEqual({ ok: false, error: 'HTTP 401' });
+    expect(w.supabase.requests).toEqual([]);
   });
 });

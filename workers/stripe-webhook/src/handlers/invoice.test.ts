@@ -1,37 +1,28 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { handleInvoicePaid, handleInvoicePaymentActionRequired, handleInvoicePaymentFailed } from './invoice';
 import type { StripeEvent } from '../../../lib/types';
-import type { SupabaseAdmin } from '../supabase';
+import { createSubscriptionReader } from '../stripe-api';
+import { ORG_ID, billingRequest, billingWrite, httpError, okRows, stateWrites, world } from '../test-support';
 
-function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
-  return {
-    linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: true }),
-    upsertSubscription: vi.fn().mockResolvedValue({ ok: true }),
-    updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: true }),
-    findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: 'org-1' }),
-    loadPriceToPlan: vi.fn().mockResolvedValue({ ok: true, priceToPlan: {} }),
-    isEventProcessed: vi.fn().mockResolvedValue({ ok: true, processed: false }),
-    claimEvent: vi.fn().mockResolvedValue({ ok: true, claimed: true }),
-    addDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    fetchPendingDeadLetters: vi.fn().mockResolvedValue([]),
-    resolveDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    failDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    abandonDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    listLiveSubscriptionRows: vi.fn().mockResolvedValue({ ok: true, rows: [] }),
-    findOrgBillingBy: vi.fn().mockResolvedValue({ ok: true, orgs: [] }),
-    ...overrides,
-  };
-}
+// A real `createSupabaseAdmin` over a stubbed transport (see test-support.ts): the org lookup,
+// the link and the billing write are the production requests, read back from the stub.
+afterEach(() => vi.unstubAllGlobals());
 
 function makeEvent(object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type: 'invoice.paid', created: 0, data: { object } };
+}
+
+/** The billing write with the org row it addressed. */
+function billingPatch(w: ReturnType<typeof world>) {
+  const request = billingRequest(w.supabase);
+  return request && { org: request.url.searchParams.get('id'), ...(request.body as Record<string, unknown>) };
 }
 
 describe('handleInvoicePaid', () => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     // customer must be a string; pass a number to fail the schema
     const event = makeEvent({ customer: 123, subscription: 'sub_1' });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleInvoicePaid(event, db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/Invalid invoice payload/);
@@ -39,7 +30,7 @@ describe('handleInvoicePaid', () => {
 
   it('returns { ok: false } when subscription field is absent', async () => {
     const event = makeEvent({ customer: 'cus_1' });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleInvoicePaid(event, db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Invoice missing subscription');
@@ -47,7 +38,7 @@ describe('handleInvoicePaid', () => {
 
   it('returns { ok: false } when customer field is absent', async () => {
     const event = makeEvent({ subscription: 'sub_1' });
-    const db = makeDb();
+    const { db } = world();
     // customer is required by the schema, so this should fail schema validation
     const result = await handleInvoicePaid(event, db);
     expect(result.ok).toBe(false);
@@ -64,10 +55,10 @@ describe('handleInvoicePaid', () => {
         subscription_details: { subscription: 'sub_1', metadata: {} },
       },
     });
-    const db = makeDb();
-    const result = await handleInvoicePaid(event, db);
+    const w = world();
+    const result = await handleInvoicePaid(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', undefined, true);
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', quota_version: expect.any(Number) });
   });
 
   it('prefers parent.subscription_details over the legacy field when both are present', async () => {
@@ -76,7 +67,7 @@ describe('handleInvoicePaid', () => {
       subscription: 'sub_legacy',
       parent: { subscription_details: { subscription: 'sub_new' } },
     });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleInvoicePaid(event, db);
     expect(result.ok).toBe(true);
   });
@@ -86,28 +77,27 @@ describe('handleInvoicePaid', () => {
       customer: 'cus_1',
       parent: { type: 'invoice_item_details', subscription_details: null },
     });
-    const db = makeDb();
-    const result = await handleInvoicePaid(event, db);
+    const w = world();
+    const result = await handleInvoicePaid(event, w.db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Invoice missing subscription');
-    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
   });
 
-  it('returns { ok: false } when findOrgByStripeCustomerId fails', async () => {
+  it('returns { ok: false } when the org lookup fails', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 500: Connection timeout' }) });
-    const result = await handleInvoicePaid(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Failed to find org');
+    const w = world({ 'GET organizations': httpError(500, 'Connection timeout') });
+    const result = await handleInvoicePaid(event, w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: Connection timeout' });
   });
 
   it('returns { ok: false } when no org found for customer (retryable, will dead-letter)', async () => {
     const event = makeEvent({ customer: 'cus_orphan', subscription: 'sub_1' });
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: null }) });
-    const result = await handleInvoicePaid(event, db);
+    const w = world({ 'GET organizations': okRows([]) });
+    const result = await handleInvoicePaid(event, w.db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('No org found for Stripe customer cus_orphan');
-    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
   });
 
   it('links an unlinked customer from the subscription metadata on the invoice', async () => {
@@ -116,36 +106,40 @@ describe('handleInvoicePaid', () => {
       customer: 'cus_orphan',
       parent: { subscription_details: { subscription: 'sub_1', metadata: { org_id: orgId } } },
     });
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: null }) });
+    const w = world({ 'GET organizations': okRows([]) });
 
-    const result = await handleInvoicePaid(event, db);
+    const result = await handleInvoicePaid(event, w.db);
 
     expect(result).toEqual({ ok: true });
-    expect(db.linkStripeCustomerIfUnlinked).toHaveBeenCalledWith(orgId, 'cus_orphan');
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith(orgId, 'active', undefined, true);
+    const [link, billing] = w.supabase.findAll('PATCH', 'organizations');
+    expect(link.url.searchParams.get('id')).toBe(`eq.${orgId}`);
+    expect(link.url.searchParams.get('stripe_customer_id')).toBe('is.null');
+    expect(link.body).toEqual({ stripe_customer_id: 'cus_orphan' });
+    expect(billing.url.searchParams.get('id')).toBe(`eq.${orgId}`);
+    expect(billing.body).toMatchObject({ billing_status: 'active', quota_version: expect.any(Number) });
   });
 
-  it('returns { ok: false } when updateOrgBillingStatus fails', async () => {
+  it('returns { ok: false } when the billing update fails', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
-    const db = makeDb({ updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 500: DB connection error' }) });
-    const result = await handleInvoicePaid(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Failed to update org');
+    const w = world({ 'PATCH organizations': httpError(500, 'DB connection error') });
+    const result = await handleInvoicePaid(event, w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to update org: HTTP 500: DB connection error' });
   });
 
-  it('sets billing_status to active on success', async () => {
+  it('sets billing_status to active on success, leaving the plan alone', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
-    const db = makeDb();
-    const result = await handleInvoicePaid(event, db);
+    const w = world();
+    const result = await handleInvoicePaid(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', undefined, true);
+    expect(billingPatch(w)).toMatchObject({ org: `eq.${ORG_ID}`, billing_status: 'active', quota_version: expect.any(Number) });
+    expect(billingWrite(w.supabase)).not.toHaveProperty('current_plan');
   });
 });
 
 describe('handleInvoicePaymentFailed', () => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     const event = makeEvent({ customer: 123 });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleInvoicePaymentFailed(event, db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/Invalid invoice payload/);
@@ -153,42 +147,40 @@ describe('handleInvoicePaymentFailed', () => {
 
   it('returns { ok: false } when customer field is absent', async () => {
     const event = makeEvent({ subscription: 'sub_1' });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleInvoicePaymentFailed(event, db);
     expect(result.ok).toBe(false);
   });
 
-  it('returns { ok: false } when findOrgByStripeCustomerId fails', async () => {
+  it('returns { ok: false } when the org lookup fails', async () => {
     const event = makeEvent({ customer: 'cus_1' });
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 500: Connection timeout' }) });
-    const result = await handleInvoicePaymentFailed(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Failed to find org');
+    const w = world({ 'GET organizations': httpError(500, 'Connection timeout') });
+    const result = await handleInvoicePaymentFailed(event, w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: Connection timeout' });
   });
 
   it('returns { ok: false } when no org found for customer (retryable, will dead-letter)', async () => {
     const event = makeEvent({ customer: 'cus_orphan' });
-    const db = makeDb({ findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: null }) });
-    const result = await handleInvoicePaymentFailed(event, db);
+    const w = world({ 'GET organizations': okRows([]) });
+    const result = await handleInvoicePaymentFailed(event, w.db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('No org found for Stripe customer cus_orphan');
-    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
   });
 
-  it('returns { ok: false } when updateOrgBillingStatus fails', async () => {
+  it('returns { ok: false } when the billing update fails', async () => {
     const event = makeEvent({ customer: 'cus_1' });
-    const db = makeDb({ updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 500: DB connection error' }) });
-    const result = await handleInvoicePaymentFailed(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Failed to update org');
+    const w = world({ 'PATCH organizations': httpError(500, 'DB connection error') });
+    const result = await handleInvoicePaymentFailed(event, w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to update org: HTTP 500: DB connection error' });
   });
 
   it('sets billing_status to past_due on success', async () => {
     const event = makeEvent({ customer: 'cus_1' });
-    const db = makeDb();
-    const result = await handleInvoicePaymentFailed(event, db);
+    const w = world();
+    const result = await handleInvoicePaymentFailed(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'past_due', undefined, true);
+    expect(billingPatch(w)).toMatchObject({ org: `eq.${ORG_ID}`, billing_status: 'past_due', quota_version: expect.any(Number) });
   });
 });
 
@@ -199,52 +191,55 @@ describe('invoice events with a Stripe reader (S3)', () => {
     ...makeEvent({ customer: 'cus_1', parent: { subscription_details: { subscription: 'sub_1' } } }),
     type,
   });
-  const current = (status: string) => vi.fn().mockResolvedValue({
-    ok: true,
-    subscription: { id: 'sub_1', customer: 'cus_1', status, items: { data: [{ price: { id: 'price_growth' } }] } },
-  });
+  /** The real reader over a Stripe that answers with the subscription in `status`. */
+  const current = (status: string) => {
+    const stripe = vi.fn(async () => Response.json({
+      id: 'sub_1', customer: 'cus_1', status, items: { data: [{ price: { id: 'price_growth' } }] },
+    }));
+    return { stripe, read: createSubscriptionReader('sk_test_1', stripe as unknown as typeof fetch) };
+  };
 
   it('a late invoice.paid writes the lapsed state Stripe holds, not active', async () => {
-    const db = makeDb();
-    const read = current('unpaid');
-    const result = await handleInvoicePaid(subscriptionInvoice('invoice.paid'), db, { price_growth: 'growth' }, read);
+    const w = world();
+    const { stripe, read } = current('unpaid');
+    const result = await handleInvoicePaid(subscriptionInvoice('invoice.paid'), w.db, { price_growth: 'growth' }, read);
     expect(result.ok).toBe(true);
-    expect(read).toHaveBeenCalledWith('sub_1');
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'unpaid', 'growth', true);
+    expect(stripe).toHaveBeenCalledWith('https://api.stripe.com/v1/subscriptions/sub_1', expect.anything());
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'unpaid', current_plan: 'growth', quota_version: expect.any(Number) });
   });
 
   it('invoice.payment_failed writes the subscription\'s current state', async () => {
-    const db = makeDb();
-    await handleInvoicePaymentFailed(subscriptionInvoice('invoice.payment_failed'), db, { price_growth: 'growth' }, current('past_due'));
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'past_due', 'growth', true);
+    const w = world();
+    await handleInvoicePaymentFailed(subscriptionInvoice('invoice.payment_failed'), w.db, { price_growth: 'growth' }, current('past_due').read);
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due', current_plan: 'growth' });
   });
 
   it('invoice.payment_action_required writes the subscription\'s current state (S6)', async () => {
-    const db = makeDb();
-    await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), db, { price_growth: 'growth' }, current('incomplete'));
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'incomplete', 'growth', true);
+    const w = world();
+    await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), w.db, { price_growth: 'growth' }, current('incomplete').read);
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'incomplete', current_plan: 'growth' });
   });
 
   it('invoice.payment_action_required without a reader writes nothing: the payment may still succeed', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const db = makeDb();
-    const result = await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), db);
+    const w = world();
+    const result = await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), w.db);
     expect(result.ok).toBe(true);
-    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(w.supabase.requests).toEqual([]);
     warn.mockRestore();
   });
 
   it('an invoice with no subscription changes no org', async () => {
-    const db = makeDb();
-    const read = current('active');
+    const w = world();
+    const { stripe, read } = current('active');
     const result = await handleInvoicePaymentFailed(
       { ...makeEvent({ customer: 'cus_1', subscription: null }), type: 'invoice.payment_failed' },
-      db,
+      w.db,
       {},
       read,
     );
     expect(result.ok).toBe(true);
-    expect(read).not.toHaveBeenCalled();
-    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(stripe).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
   });
 });

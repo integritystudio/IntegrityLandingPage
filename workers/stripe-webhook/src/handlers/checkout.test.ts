@@ -1,27 +1,12 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { handleCheckoutSessionCompleted } from './checkout';
 import type { StripeEvent } from '../../../lib/types';
-import type { SupabaseAdmin } from '../supabase';
+import { createSubscriptionReader } from '../stripe-api';
+import { billingWrite, firstRow, httpError, okRows, stateWrites, updatedRows, world } from '../test-support';
 
-function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
-  return {
-    linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: true }),
-    upsertSubscription: vi.fn().mockResolvedValue({ ok: true }),
-    updateOrgBillingStatus: vi.fn().mockResolvedValue({ ok: true }),
-    findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: 'org-1' }),
-    loadPriceToPlan: vi.fn().mockResolvedValue({ ok: true, priceToPlan: {} }),
-    isEventProcessed: vi.fn().mockResolvedValue({ ok: true, processed: false }),
-    claimEvent: vi.fn().mockResolvedValue({ ok: true, claimed: true }),
-    addDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    fetchPendingDeadLetters: vi.fn().mockResolvedValue([]),
-    resolveDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    failDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    abandonDeadLetter: vi.fn().mockResolvedValue({ ok: true }),
-    listLiveSubscriptionRows: vi.fn().mockResolvedValue({ ok: true, rows: [] }),
-    findOrgBillingBy: vi.fn().mockResolvedValue({ ok: true, orgs: [] }),
-    ...overrides,
-  };
-}
+// A real `createSupabaseAdmin` over a stubbed transport (see test-support.ts), so each assertion
+// below reads the request the handler's database calls actually produce.
+afterEach(() => vi.unstubAllGlobals());
 
 function makeEvent(object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type: 'checkout.session.completed', created: 0, data: { object } };
@@ -37,7 +22,7 @@ describe('handleCheckoutSessionCompleted', () => {
   it('returns { ok: false } when payload fails schema validation', async () => {
     // Provide an invalid payload — e.g. customer is a number (schema expects string)
     const event = makeEvent({ customer: 123 });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleCheckoutSessionCompleted(event, db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/Invalid checkout session payload/);
@@ -45,7 +30,7 @@ describe('handleCheckoutSessionCompleted', () => {
 
   it('returns { ok: false } when customer is absent', async () => {
     const event = makeEvent({ subscription: 'sub_1' });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleCheckoutSessionCompleted(event, db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Missing customer or subscription');
@@ -53,7 +38,7 @@ describe('handleCheckoutSessionCompleted', () => {
 
   it('returns { ok: false } when subscription is absent', async () => {
     const event = makeEvent({ customer: 'cus_1' });
-    const db = makeDb();
+    const { db } = world();
     const result = await handleCheckoutSessionCompleted(event, db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Missing customer or subscription');
@@ -61,24 +46,32 @@ describe('handleCheckoutSessionCompleted', () => {
 
   it('returns { ok: true } silently when org_id is absent from metadata and client_reference_id', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
-    const db = makeDb();
-    const result = await handleCheckoutSessionCompleted(event, db);
+    const w = world();
+    const result = await handleCheckoutSessionCompleted(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.linkStripeCustomerIfUnlinked).not.toHaveBeenCalled();
+    expect(w.supabase.requests).toEqual([]);
     expect(consoleSpy).toHaveBeenCalled();
   });
 
-  it('uses metadata.org_id when present', async () => {
+  it('uses metadata.org_id when present, linking the customer and writing a stub subscription row', async () => {
     const event = makeEvent({
       customer: 'cus_1',
       subscription: 'sub_1',
       metadata: { org_id: 'org-meta' },
     });
-    const db = makeDb();
-    const result = await handleCheckoutSessionCompleted(event, db);
+    const w = world();
+    const result = await handleCheckoutSessionCompleted(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.linkStripeCustomerIfUnlinked).toHaveBeenCalledWith('org-meta', 'cus_1');
-    expect(db.upsertSubscription).toHaveBeenCalledWith('org-meta', 'sub_1', null, 'active');
+
+    const link = w.supabase.findAll('PATCH', 'organizations').find((r) => r.url.searchParams.get('stripe_customer_id') === 'is.null')!;
+    expect(link.url.searchParams.get('id')).toBe('eq.org-meta');
+    expect(firstRow(link)).toEqual({ stripe_customer_id: 'cus_1' });
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({
+      organization_id: 'org-meta',
+      stripe_subscription_id: 'sub_1',
+      stripe_price_id: null,
+      status: 'active',
+    });
   });
 
   it('falls back to client_reference_id when metadata.org_id is absent', async () => {
@@ -87,79 +80,77 @@ describe('handleCheckoutSessionCompleted', () => {
       subscription: 'sub_1',
       client_reference_id: 'org-ref',
     });
-    const db = makeDb();
-    const result = await handleCheckoutSessionCompleted(event, db);
+    const w = world();
+    const result = await handleCheckoutSessionCompleted(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.linkStripeCustomerIfUnlinked).toHaveBeenCalledWith('org-ref', 'cus_1');
+    const link = w.supabase.findAll('PATCH', 'organizations').find((r) => r.url.searchParams.get('stripe_customer_id') === 'is.null')!;
+    expect(link.url.searchParams.get('id')).toBe('eq.org-ref');
+    expect(firstRow(link)).toEqual({ stripe_customer_id: 'cus_1' });
   });
 
   it('returns { ok: false } when the link fails', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1', metadata: { org_id: 'org-1' } });
-    const db = makeDb({ linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 500: Connection timeout' }) });
-    const result = await handleCheckoutSessionCompleted(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Failed to link Stripe customer');
+    const w = world({ 'PATCH organizations': httpError(500, 'Connection timeout') });
+    const result = await handleCheckoutSessionCompleted(event, w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to link Stripe customer: HTTP 500: Connection timeout' });
+    expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
   });
 
-  it('returns { ok: false } when upsertSubscription fails', async () => {
+  it('returns { ok: false } when the subscription upsert fails', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1', metadata: { org_id: 'org-1' } });
-    const db = makeDb({ upsertSubscription: vi.fn().mockResolvedValue({ ok: false, error: 'HTTP 409: Duplicate key violation' }) });
-    const result = await handleCheckoutSessionCompleted(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Failed to upsert subscription');
+    const w = world({ 'POST subscriptions': httpError(409, 'Duplicate key violation') });
+    const result = await handleCheckoutSessionCompleted(event, w.db);
+    expect(result).toEqual({ ok: false, error: 'Failed to upsert subscription: HTTP 409: Duplicate key violation' });
   });
 
   // S2: api-gateway links the customer before Checkout opens, so the usual case is an org
   // already linked to this very customer.
   it('accepts an org already linked to the session\'s own customer', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1', metadata: { org_id: 'org-1' } });
-    const db = makeDb({
-      linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: false }),
-      findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: 'org-1' }),
-    });
-    const result = await handleCheckoutSessionCompleted(event, db);
+    // The guarded link matches no row (the org already has a customer) and the customer's owner is this org.
+    const w = world({ 'PATCH organizations': updatedRows([]), 'GET organizations': okRows([{ id: 'org-1' }]) });
+    const result = await handleCheckoutSessionCompleted(event, w.db);
     expect(result.ok).toBe(true);
-    expect(db.upsertSubscription).toHaveBeenCalledWith('org-1', 'sub_1', null, 'active');
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ organization_id: 'org-1', stripe_subscription_id: 'sub_1', stripe_price_id: null, status: 'active' });
   });
 
   // S2: a second paid checkout must not repoint the org and orphan its first subscription.
   it('refuses, and logs CRITICAL, a checkout for an org linked to another customer', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     const event = makeEvent({ customer: 'cus_2', subscription: 'sub_2', metadata: { org_id: 'org-1' } });
-    const db = makeDb({
-      linkStripeCustomerIfUnlinked: vi.fn().mockResolvedValue({ ok: true, linked: false }),
-      findOrgByStripeCustomerId: vi.fn().mockResolvedValue({ ok: true, orgId: null }),
-    });
-    const result = await handleCheckoutSessionCompleted(event, db);
+    // The guarded link matches no row, and no org holds cus_2.
+    const w = world({ 'PATCH organizations': updatedRows([]), 'GET organizations': okRows([]) });
+    const result = await handleCheckoutSessionCompleted(event, w.db);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain('Cancel and refund it in Stripe');
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('CRITICAL: duplicate checkout'));
-    expect(db.upsertSubscription).not.toHaveBeenCalled();
-    expect(db.updateOrgBillingStatus).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual(['PATCH organizations']); // the refused link attempt, nothing after it
+    expect(billingWrite(w.supabase)).toBeUndefined();
   });
 
   // S3: with a reader bound, the subscription Stripe holds now is written, not a stub.
   it('writes the subscription read from Stripe when a reader is bound', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1', metadata: { org_id: 'org-1' } });
-    const db = makeDb();
-    const read = vi.fn().mockResolvedValue({
-      ok: true,
-      subscription: {
-        id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { org_id: 'org-1' },
-        items: { data: [{ price: { id: 'price_growth' } }] },
-      },
-    });
-    const result = await handleCheckoutSessionCompleted(event, db, { price_growth: 'growth' }, read);
+    const w = world({ 'GET organizations': okRows([{ id: 'org-1' }]) });
+    const stripe = vi.fn(async () => Response.json({
+      id: 'sub_1', customer: 'cus_1', status: 'active', metadata: { org_id: 'org-1' },
+      items: { data: [{ price: { id: 'price_growth' } }] },
+    }));
+    const read = createSubscriptionReader('sk_test_1', stripe as unknown as typeof fetch);
+
+    const result = await handleCheckoutSessionCompleted(event, w.db, { price_growth: 'growth' }, read);
+
     expect(result.ok).toBe(true);
-    expect(read).toHaveBeenCalledWith('sub_1');
-    expect(db.upsertSubscription).toHaveBeenCalledWith('org-1', 'sub_1', 'price_growth', 'active', undefined);
-    expect(db.updateOrgBillingStatus).toHaveBeenCalledWith('org-1', 'active', 'growth', true);
+    expect(stripe).toHaveBeenCalledWith('https://api.stripe.com/v1/subscriptions/sub_1', expect.anything());
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ organization_id: 'org-1', stripe_subscription_id: 'sub_1', stripe_price_id: 'price_growth', status: 'active' });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth', quota_version: expect.any(Number) });
   });
 
   it('returns { ok: true } on fully successful path', async () => {
     const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1', metadata: { org_id: 'org-1' } });
-    const db = makeDb();
-    const result = await handleCheckoutSessionCompleted(event, db);
+    const w = world();
+    const result = await handleCheckoutSessionCompleted(event, w.db);
     expect(result.ok).toBe(true);
+    expect(w.supabase.unexpected).toEqual([]);
   });
 });
