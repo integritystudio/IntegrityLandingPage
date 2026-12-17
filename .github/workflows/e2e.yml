@@ -85,6 +85,35 @@ jobs:
           # Multi-browser on the nightly schedule and manual runs only
           MULTI_BROWSER: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'true' || '' }}
 
+      # Informational: no PERF_MAX_* budgets are set, because headless runners use software
+      # rendering and a threshold would be a guess. Read the summary and trace, not the tick.
+      # Playwright clears test-results/ on each run; with no always() this is skipped when the
+      # E2E step fails, so it cannot erase that run's failure artifacts.
+      - name: Profile landing-page scroll
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        continue-on-error: true
+        working-directory: e2e
+        run: |
+          npm run test:perf
+          {
+            echo '### Landing-page scroll profile'
+            echo '```json'
+            cat test-results/perf/landing-scroll.summary.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        env:
+          BASE_URL: https://integritystudio.ai
+          CI: true
+
+      - name: Upload scroll profile
+        uses: actions/upload-artifact@v7
+        if: always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        with:
+          name: scroll-profile
+          path: e2e/test-results/perf/
+          if-no-files-found: ignore
+          retention-days: 30
+
       - name: Upload test report
         uses: actions/upload-artifact@v7
         if: always()
