@@ -36,7 +36,7 @@ void main() {
 
   // Helper to clear overflow exceptions after operations
   void clearOverflowExceptions(WidgetTester tester) {
-    dynamic exception = tester.takeException();
+    Object? exception = tester.takeException();
     while (exception != null) {
       if (!isOverflowError(exception)) {
         throw exception;

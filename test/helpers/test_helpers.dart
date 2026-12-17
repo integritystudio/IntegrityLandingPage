@@ -279,7 +279,7 @@ bool _isOverflowErrorDetails(FlutterErrorDetails details) {
 
 /// Clear overflow exceptions from the tester. Rethrows non-overflow exceptions.
 void clearOverflowExceptions(WidgetTester tester) {
-  dynamic exception = tester.takeException();
+  Object? exception = tester.takeException();
   while (exception != null) {
     if (!isOverflowError(exception)) {
       throw exception;
