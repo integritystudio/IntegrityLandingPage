@@ -45,7 +45,7 @@ linter:
     prefer_const_constructors: true
     prefer_is_not_empty: true 
     prefer_typing_uninitialized_variables: true
-    pvalid_regexps: true
+    valid_regexps: true
     secure_pubspec_urls: true
     strict_top_level_inference: true
     unintended_html_in_doc_comment: true
