@@ -117,13 +117,12 @@ describe('Stripe webhook verification', () => {
   it('should handle crypto.subtle errors gracefully and return { ok: false }', async () => {
     const timestamp = Math.floor(Date.now() / 1000);
     const validHex = 'ab'.repeat(32);
-    const importKeySpy = vi.spyOn(crypto.subtle, 'importKey').mockRejectedValueOnce(new Error('Crypto failure'));
 
-    const result = await verifyStripeSignature(`t=${timestamp},v1=${validHex}`, '{}', 'secret');
+    // A zero-length HMAC key is a real importKey failure (DataError), so this reaches the
+    // catch in hmacVerify with the runtime's own error rather than a forced rejection.
+    const result = await verifyStripeSignature(`t=${timestamp},v1=${validHex}`, '{}', '');
 
     expect(result.ok).toBe(false);
-
-    importKeySpy.mockRestore();
   });
 });
 
@@ -150,8 +149,7 @@ beforeEach(() => {
   warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 });
 afterEach(() => {
-  errorSpy.mockRestore();
-  warnSpy.mockRestore();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 

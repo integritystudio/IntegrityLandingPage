@@ -57,6 +57,7 @@ function rowsBody(request: RecordedRequest): Array<Record<string, unknown>> {
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -67,10 +68,6 @@ describe('fetchPendingDeadLetters', () => {
   beforeEach(() => {
     db = makeAdmin();
     consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-  });
-
-  afterEach(() => {
-    consoleSpy.mockRestore();
   });
 
   it('DB error → console.error logged, empty array returned', async () => {
@@ -230,7 +227,6 @@ describe('loadPriceToPlan', () => {
 
     expect(result).toEqual({ ok: true, priceToPlan: { price_growth: 'growth' } });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('platinum'));
-    warn.mockRestore();
   });
 
   it('returns { ok: false, error } when the table cannot be read', async () => {

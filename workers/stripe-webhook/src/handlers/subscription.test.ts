@@ -16,7 +16,10 @@ vi.mock('@sentry/cloudflare', async (importOriginal) => ({
 // A real `createSupabaseAdmin` over a stubbed transport (see test-support.ts): each assertion
 // reads the request the handler's database calls produce, so filters, `Prefer` headers and the
 // shape each layer hands the next are the production ones. The default org is `ORG_ID`.
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function makeSubEvent(object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type: 'customer.subscription.updated', created: 0, data: { object } };
@@ -192,7 +195,6 @@ describe('handleSubscriptionUpdated', () => {
   describe('an unmapped price (S7)', () => {
     let error: ReturnType<typeof vi.spyOn>;
     beforeEach(() => { captureMessage.mockClear(); error = vi.spyOn(console, 'error').mockImplementation(() => {}); });
-    afterEach(() => { error.mockRestore(); });
 
     it.each(['active', 'trialing'])('writes UNPAID_PLAN, alerts and fails a %s subscription so it is dead-lettered', async (status) => {
       const event = makeSubEvent({ ...VALID_SUBSCRIPTION, status });
@@ -258,7 +260,6 @@ describe('handleSubscriptionUpdated', () => {
     expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'inactive', current_plan: 'growth' });
     // ...but visible, which the old silent fallthrough was not.
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('some_future_status'));
-    warn.mockRestore();
   });
 
   // The row written to `subscriptions` and the org's billing_status must agree; they are
@@ -437,6 +438,5 @@ describe('handleSubscriptionUpdated with a Stripe reader (S3)', () => {
     expect(result.ok).toBe(true);
     expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('STRIPE_SECRET_KEY unbound'));
-    warn.mockRestore();
   });
 });

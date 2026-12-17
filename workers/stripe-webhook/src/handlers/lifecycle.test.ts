@@ -26,8 +26,7 @@ beforeEach(() => {
   log = vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => {
-  error.mockRestore();
-  log.mockRestore();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 

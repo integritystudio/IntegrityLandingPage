@@ -6,7 +6,10 @@ import { billingWrite, firstRow, httpError, okRows, stateWrites, updatedRows, wo
 
 // A real `createSupabaseAdmin` over a stubbed transport (see test-support.ts), so each assertion
 // below reads the request the handler's database calls actually produce.
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function makeEvent(object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type: 'checkout.session.completed', created: 0, data: { object } };

@@ -6,7 +6,10 @@ import { ORG_ID, billingRequest, billingWrite, httpError, okRows, stateWrites, w
 
 // A real `createSupabaseAdmin` over a stubbed transport (see test-support.ts): the org lookup,
 // the link and the billing write are the production requests, read back from the stub.
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 function makeEvent(object: Record<string, unknown>): StripeEvent {
   return { id: 'evt_1', type: 'invoice.paid', created: 0, data: { object } };
@@ -226,7 +229,6 @@ describe('invoice events with a Stripe reader (S3)', () => {
     const result = await handleInvoicePaymentActionRequired(subscriptionInvoice('invoice.payment_action_required'), w.db);
     expect(result.ok).toBe(true);
     expect(w.supabase.requests).toEqual([]);
-    warn.mockRestore();
   });
 
   it('an invoice with no subscription changes no org', async () => {
