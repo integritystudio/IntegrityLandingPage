@@ -147,8 +147,18 @@ export const OBJECT_FOR: Record<string, () => Record<string, unknown>> = {
   'customer.subscription.created': subscriptionObject,
   'customer.subscription.updated': subscriptionObject,
   'customer.subscription.deleted': subscriptionObject,
+  'customer.subscription.paused': () => subscriptionObject({ status: 'paused' }),
+  'customer.subscription.resumed': subscriptionObject,
+  'checkout.session.expired': checkoutObject,
+  'checkout.session.async_payment_failed': checkoutObject,
   'invoice.paid': () => ({ customer: 'cus_1', subscription: 'sub_1' }),
   'invoice.payment_failed': () => ({ customer: 'cus_1', subscription: 'sub_1' }),
+  'invoice.payment_action_required': () => ({ customer: 'cus_1', subscription: 'sub_1' }),
+  'customer.deleted': () => ({ id: 'cus_1' }),
+  'charge.refunded': () => ({ id: 'ch_1', customer: 'cus_1', amount: 4900, amount_refunded: 4900, refunded: true, currency: 'usd' }),
+  'charge.dispute.created': () => ({ id: 'dp_1', charge: 'ch_1', amount: 4900, currency: 'usd', reason: 'fraudulent', status: 'needs_response' }),
+  // Closed as lost: the one closed outcome that alerts (won or withdrawn is only logged).
+  'charge.dispute.closed': () => ({ id: 'dp_1', charge: 'ch_1', amount: 4900, currency: 'usd', reason: 'fraudulent', status: 'lost' }),
 };
 export function stripeEvent(id: string, type: string, object: Record<string, unknown> = OBJECT_FOR[type]?.() ?? {}, created = 1) {
   return { id, type, created, data: { object } };

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { verifyStripeSignature } from './verify';
 import worker, { STRIPE_RECONCILE_CRON, type Env } from './index';
+import { HANDLED_EVENT_TYPES } from './events';
 import { REPLAY_WINDOW_MS } from '../../constants';
 import { hmacSignHex } from '../../lib/crypto';
 import { TEST_SUPABASE_URL, okRows, httpError } from '../../lib/test-helpers/supabase-fetch-stub';
@@ -144,9 +145,11 @@ const runCron = (env: Env = MOCK_ENV, cron = CRON) =>
 
 let errorSpy: ReturnType<typeof vi.spyOn>;
 let warnSpy: ReturnType<typeof vi.spyOn>;
+let logSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
   warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  logSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -623,7 +626,7 @@ describe('runReconciliation', () => {
 
   // TS03: assert which handler ran. Each handler leaves a different mark on the database, so
   // swapping any two cases in the cron router's switch fails this table.
-  it.each<[string, (w: World) => void]>([
+  const CRON_ROUTES: Array<[string, (w: World) => void]> = [
     ['checkout.session.completed', (w) => {
       expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'active', stripe_price_id: null });
       expect(billingWrite(w.supabase)).toBeUndefined();
@@ -649,7 +652,55 @@ describe('runReconciliation', () => {
       expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
       expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due' });
     }],
-  ])('cron routing: a %s dead letter dispatches only the correct handler, then is logged and resolved', async (eventType, assertMark) => {
+    // The rest. The cron runs with no STRIPE_SECRET_KEY, so the handlers that need a Stripe
+    // reader log that they wrote nothing, each in its own words; the alert-only ones raise their
+    // own ALERT and write no state. A type that fell through to the router's default would do
+    // none of these, so it fails here rather than passing as an unhandled event.
+    ['customer.subscription.paused', (w) => {
+      expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'paused', stripe_price_id: PRICE_ID });
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'paused', current_plan: 'growth' });
+    }],
+    ['customer.subscription.resumed', (w) => {
+      expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'active', stripe_price_id: PRICE_ID });
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
+    }],
+    ['checkout.session.expired', (w) => {
+      expect(logSpy).toHaveBeenCalledWith('checkout.session.expired evt_route: nothing to write');
+      expect(stateWrites(w)).toEqual([]);
+    }],
+    ['checkout.session.async_payment_failed', (w) => {
+      expect(logSpy).toHaveBeenCalledWith('checkout.session.async_payment_failed evt_route: nothing to write');
+      expect(stateWrites(w)).toEqual([]);
+    }],
+    ['invoice.payment_action_required', (w) => {
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('invoice.payment_action_required evt_route writes nothing'));
+      expect(stateWrites(w)).toEqual([]);
+    }],
+    ['customer.deleted', (w) => {
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_customer_deleted /));
+      expect(stateWrites(w)).toEqual([]);
+    }],
+    ['charge.refunded', (w) => {
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded /));
+      expect(stateWrites(w)).toEqual([]);
+    }],
+    ['charge.dispute.created', (w) => {
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dispute_opened /));
+      expect(stateWrites(w)).toEqual([]);
+    }],
+    ['charge.dispute.closed', (w) => {
+      expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dispute_lost /));
+      expect(stateWrites(w)).toEqual([]);
+    }],
+  ];
+
+  // A type added to HANDLED_EVENT_TYPES with no row above would pass as "handled" while the
+  // cron never exercised it, which is how nine of fifteen went untested.
+  it('cron routing covers every handled event type', () => {
+    expect(CRON_ROUTES.map(([type]) => type).sort()).toEqual([...HANDLED_EVENT_TYPES].sort());
+  });
+
+  it.each(CRON_ROUTES)('cron routing: a %s dead letter dispatches only the correct handler, then is logged and resolved', async (eventType, assertMark) => {
     const w = world({
       'GET webhook_dead_letters': okRows([
         deadLetter({ id: 'dl_route', stripe_event_id: 'evt_route', event_type: eventType, payload: stripeEvent('evt_route', eventType) }),
