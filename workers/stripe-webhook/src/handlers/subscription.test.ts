@@ -5,7 +5,12 @@ import type { SupabaseAdmin } from '../supabase';
 import { STRIPE_SUBSCRIPTION_STATUSES } from '../../../lib/billing';
 
 const { captureMessage } = vi.hoisted(() => ({ captureMessage: vi.fn() }));
-vi.mock('@sentry/cloudflare', () => ({ captureMessage }));
+// An ESM namespace cannot be spied on, so captureMessage is replaced at the module; every other
+// export stays real, so a handler that starts using one does not meet `undefined`.
+vi.mock('@sentry/cloudflare', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@sentry/cloudflare')>(),
+  captureMessage,
+}));
 
 function makeDb(overrides: Partial<SupabaseAdmin> = {}): SupabaseAdmin {
   return {

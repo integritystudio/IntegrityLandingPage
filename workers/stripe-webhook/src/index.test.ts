@@ -1,73 +1,33 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { verifyStripeSignature } from './verify';
 import worker, { STRIPE_RECONCILE_CRON, type Env } from './index';
-// TS03: static imports get the mocked versions (vi.mock is hoisted before imports).
-import { handleSubscriptionDeleted } from './handlers/subscription';
-import { handleInvoicePaid, handleInvoicePaymentFailed } from './handlers/invoice';
 import { REPLAY_WINDOW_MS } from '../../constants';
 import { hmacSignHex } from '../../lib/crypto';
+import {
+  TEST_SUPABASE_URL,
+  createSupabaseFetchStub,
+  createdRows,
+  httpError,
+  okRows,
+  updatedRows,
+  type RecordedRequest,
+  type RouteResponder,
+  type SupabaseFetchStub,
+} from '../../lib/test-helpers/supabase-fetch-stub';
 
 // Seconds past the replay window, guaranteeing the timestamp is rejected as stale.
 const STALE_OFFSET_SECONDS = (REPLAY_WINDOW_MS / 1000) * 2;
 
-const { mockDb, mockHandleCheckout, mockHandleSubscriptionUpdated } = vi.hoisted(() => ({
-  mockDb: {
-    isEventProcessed: vi.fn(),
-    claimEvent: vi.fn(),
-    addDeadLetter: vi.fn(),
-    fetchPendingDeadLetters: vi.fn(),
-    resolveDeadLetter: vi.fn(),
-    failDeadLetter: vi.fn(),
-    abandonDeadLetter: vi.fn(),
-    linkStripeCustomerIfUnlinked: vi.fn(),
-    upsertSubscription: vi.fn(),
-    updateOrgBillingStatus: vi.fn(),
-    findOrgByStripeCustomerId: vi.fn(),
-    loadPriceToPlan: vi.fn<() => Promise<{ ok: true; priceToPlan: Record<string, string> } | { ok: false; error: string }>>(
-      async () => ({ ok: true, priceToPlan: {} }),
-    ),
-  },
-  mockHandleCheckout: vi.fn(),
-  mockHandleSubscriptionUpdated: vi.fn(),
-}));
-
-vi.mock('./supabase', () => ({
-  createSupabaseAdmin: vi.fn(() => mockDb),
-}));
-
-vi.mock('./handlers/checkout', () => ({
-  handleCheckoutSessionCompleted: mockHandleCheckout,
-}));
-
-vi.mock('./handlers/subscription', () => ({
-  handleSubscriptionUpdated: mockHandleSubscriptionUpdated,
-  handleSubscriptionDeleted: vi.fn(),
-}));
-
-vi.mock('./handlers/invoice', () => ({
-  handleInvoicePaid: vi.fn(),
-  handleInvoicePaymentFailed: vi.fn(),
-}));
-
 const MOCK_ENV: Env = {
   STRIPE_WEBHOOK_SECRET: 'test-secret',
-  SUPABASE_URL: 'https://test.supabase.co',
+  SUPABASE_URL: TEST_SUPABASE_URL,
   SUPABASE_SERVICE_ROLE_KEY: 'test-key',
 };
 
-// Creates a minimal ExecutionContext whose waitUntil promise can be awaited in tests.
-function makeMockCtx() {
-  const pending: Promise<unknown>[] = [];
+/** A minimal ExecutionContext. Sentry's wrapper may register its own flush with waitUntil. */
+function makeMockCtx(): ExecutionContext {
   // Cast to avoid providing the readonly `props` field that only exists in the type definition.
-  const ctx = {
-    waitUntil(p: Promise<unknown>) { pending.push(p); },
-    passThroughOnException() {},
-  } as unknown as ExecutionContext;
-  return {
-    ctx,
-    /** Awaits all promises registered with waitUntil so side effects are observable. */
-    async flush() { for (const p of pending) await p; },
-  };
+  return { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 }
 
 async function computeStripeSignature(timestamp: number, body: string, secret: string): Promise<string> {
@@ -163,918 +123,743 @@ describe('Stripe webhook verification', () => {
   });
 });
 
+// ─── The world the Worker talks to ───────────────────────────────────────────
+//
+// Nothing between the router and the database is mocked. The real handlers run over a real
+// `createSupabaseAdmin`, which runs over a real `createSupabaseClient`; only the transport is
+// stubbed, so filters, `Prefer` headers, status handling and the result shapes each layer
+// hands the next are the production ones. (This suite used to mock `./supabase` and all three
+// handler modules, so the router, a handler and the database layer were never run together
+// outside the opt-in *.live suites.) Tests read what the Worker did from the requests the
+// stub recorded, not from calls on a fake.
+
+const ORG_ID = '11111111-1111-4111-8111-111111111111';
+const PRICE_ID = 'price_abc';
+
+/** Every table answers as it would on the happy path; a test overrides only what it is about. */
+const HAPPY_ROUTES: Record<string, RouteResponder> = {
+  'GET webhook_events_log': okRows([]), // event not processed yet
+  'POST webhook_events_log': createdRows([{ id: 'log-1' }]), // claimed
+  'GET webhook_dead_letters': okRows([]),
+  'POST webhook_dead_letters': createdRows([{ id: 'dl-new' }]),
+  'PATCH webhook_dead_letters': updatedRows([{ id: 'dl_1' }]),
+  'GET plans': okRows([{ key: 'growth', stripe_price_id: PRICE_ID }]),
+  'GET organizations': okRows([{ id: ORG_ID }]),
+  'PATCH organizations': updatedRows([{ id: ORG_ID }]), // a row matched, so the link took
+  'POST subscriptions': createdRows([{ id: 'subrow-1' }]),
+  'PATCH subscriptions': updatedRows([]),
+};
+
+interface World {
+  supabase: SupabaseFetchStub;
+  /** Everything global `fetch` was asked that was not Supabase, i.e. Stripe's API. */
+  stripeFetch: ReturnType<typeof vi.fn<(...args: unknown[]) => Promise<Response>>>;
+  /** `"METHOD table"` for each Supabase request, in order. */
+  trail(): string[];
+}
+
+function world(
+  overrides: Record<string, RouteResponder> = {},
+  stripe: (...args: unknown[]) => Promise<Response> = async () => new Response('{}', { status: 404 }),
+): World {
+  const supabase = createSupabaseFetchStub({ ...HAPPY_ROUTES, ...overrides });
+  const stripeFetch = vi.fn<(...args: unknown[]) => Promise<Response>>(stripe);
+  vi.stubGlobal('fetch', (input: URL | RequestInfo, init?: RequestInit) =>
+    String(input).startsWith(TEST_SUPABASE_URL) ? supabase.fetch(input, init) : stripeFetch(input, init),
+  );
+  return { supabase, stripeFetch, trail: () => supabase.requests.map((r) => `${r.method} ${r.table}`) };
+}
+
+/** Rows for a request, chosen by the stripe_event_id it filters on (`eq.<id>`). */
+function eventLog(processed: Record<string, 'yes' | 'no' | number>): RouteResponder {
+  return (request) => {
+    const id = request.url.searchParams.get('stripe_event_id')?.replace(/^eq\./, '') ?? '';
+    const answer = processed[id] ?? 'no';
+    if (typeof answer === 'number') return new Response('db error', { status: answer });
+    return Response.json(answer === 'yes' ? [{ id: 'log' }] : []);
+  };
+}
+
+/** Request bodies are sent as arrays by the client's insert and upsert, as objects by update. */
+const firstRow = (request: RecordedRequest | undefined): Record<string, unknown> => {
+  const body = request?.body;
+  return (Array.isArray(body) ? body[0] : body) as Record<string, unknown>;
+};
+
+/** The one `organizations` update that writes billing state (the others link or point at a subscription). */
+function billingWrite(supabase: SupabaseFetchStub): Record<string, unknown> | undefined {
+  return supabase.findAll('PATCH', 'organizations').map(firstRow).find((row) => 'billing_status' in row);
+}
+
+/** Dead-letter updates, with the row each addressed. */
+function deadLetterPatches(supabase: SupabaseFetchStub): Array<Record<string, unknown>> {
+  return supabase.findAll('PATCH', 'webhook_dead_letters').map((request) => ({
+    row: request.url.searchParams.get('id')?.replace(/^eq\./, ''),
+    ...firstRow(request),
+  }));
+}
+
+/** Writes to the tables that hold billing state: any of these means a handler changed something. */
+function stateWrites(world: World): string[] {
+  return world.trail().filter((entry) => /^(PATCH|POST) (organizations|subscriptions)$/.test(entry));
+}
+
+// A valid event per type. The handlers validate their payloads, so these carry what each reads.
+const subscriptionObject = (over: Record<string, unknown> = {}) => ({
+  id: 'sub_1',
+  customer: 'cus_1',
+  status: 'active',
+  items: { data: [{ price: { id: PRICE_ID } }] },
+  metadata: { org_id: ORG_ID },
+  ...over,
+});
+const checkoutObject = (over: Record<string, unknown> = {}) => ({
+  customer: 'cus_1',
+  subscription: 'sub_1',
+  metadata: { org_id: ORG_ID },
+  ...over,
+});
+const OBJECT_FOR: Record<string, () => Record<string, unknown>> = {
+  'checkout.session.completed': checkoutObject,
+  'customer.subscription.created': subscriptionObject,
+  'customer.subscription.updated': subscriptionObject,
+  'customer.subscription.deleted': subscriptionObject,
+  'invoice.paid': () => ({ customer: 'cus_1', subscription: 'sub_1' }),
+  'invoice.payment_failed': () => ({ customer: 'cus_1', subscription: 'sub_1' }),
+};
+function stripeEvent(id: string, type: string, object: Record<string, unknown> = OBJECT_FOR[type]?.() ?? {}, created = 1) {
+  return { id, type, created, data: { object } };
+}
+
+async function webhookRequest(event: unknown, secret = 'test-secret'): Promise<Request> {
+  const body = typeof event === 'string' ? event : JSON.stringify(event);
+  const timestamp = Math.floor(Date.now() / 1000);
+  return new Request('https://example.com/webhook', {
+    method: 'POST',
+    headers: { 'stripe-signature': await computeStripeSignature(timestamp, body, secret), 'content-type': 'application/json' },
+    body,
+  });
+}
+
+const deliver = async (event: unknown, env: Env = MOCK_ENV) => worker.fetch(await webhookRequest(event), env, makeMockCtx());
+
+const CRON = '*/15 * * * *';
+const runCron = (env: Env = MOCK_ENV, cron = CRON) =>
+  worker.scheduled({ scheduledTime: Date.now(), cron } as ScheduledEvent, env, makeMockCtx());
+
+let errorSpy: ReturnType<typeof vi.spyOn>;
+let warnSpy: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+});
+afterEach(() => {
+  errorSpy.mockRestore();
+  warnSpy.mockRestore();
+  vi.unstubAllGlobals();
+});
+
+
 describe('handleWebhook (fetch handler)', () => {
-  let consoleSpy: ReturnType<typeof vi.spyOn>;
-  let mockCtx: ReturnType<typeof makeMockCtx>;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockCtx = makeMockCtx();
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-  });
-
-  afterEach(() => {
-    consoleSpy.mockRestore();
-  });
-
-  async function makeWebhookRequest(body: string, secret = 'test-secret'): Promise<Request> {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const sig = await computeStripeSignature(timestamp, body, secret);
-    return new Request('https://example.com/webhook', {
-      method: 'POST',
-      headers: { 'stripe-signature': sig, 'content-type': 'application/json' },
-      body,
-    });
-  }
-
-  it('invalid signature → 401 rejected', async () => {
+  it('invalid signature → 401 rejected, and nothing is read or written', async () => {
+    const w = world();
     const request = new Request('https://example.com/webhook', {
       method: 'POST',
       headers: { 'stripe-signature': 'invalid', 'content-type': 'application/json' },
       body: '{"type":"checkout.session.completed","id":"evt_abc"}',
     });
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await worker.fetch(request, MOCK_ENV, makeMockCtx());
+
     expect(response.status).toBe(401);
+    expect(w.supabase.requests).toEqual([]);
   });
 
   it('already processed → skipped, handler not run, nothing logged again', async () => {
-    const body = JSON.stringify({ id: 'evt_dup', type: 'checkout.session.completed' });
-    const request = await makeWebhookRequest(body);
+    const w = world({ 'GET webhook_events_log': eventLog({ evt_dup: 'yes' }) });
 
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: true });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
-    const json = await response.json<{ ok: boolean; processed: boolean; skipped: boolean }>();
+    const response = await deliver(stripeEvent('evt_dup', 'checkout.session.completed'));
 
     expect(response.status).toBe(200);
-    expect(json).toMatchObject({ processed: false, skipped: true });
-    expect(mockHandleCheckout).not.toHaveBeenCalled();
-    expect(mockDb.claimEvent).not.toHaveBeenCalled();
+    expect(await response.json()).toMatchObject({ processed: false, skipped: true });
+    expect(w.trail()).toEqual(['GET webhook_events_log']);
   });
 
   // S5: the response waits for the handler; nothing is left to waitUntil.
-  it('success → handler runs before the response, then the event is logged as processed', async () => {
-    const body = JSON.stringify({ id: 'evt_ok', type: 'checkout.session.completed' });
-    const request = await makeWebhookRequest(body);
-    mockHandleCheckout.mockResolvedValue({ ok: true });
+  it('success → handler writes before the response, then the event is logged as processed', async () => {
+    const w = world();
 
-    // Nothing registered with waitUntil is flushed here, so the assertions below see
-    // only work done before the response. (Sentry's wrapper uses waitUntil for its own
-    // flush, so "waitUntil was never called" no longer holds.)
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await deliver(stripeEvent('evt_ok', 'checkout.session.completed'));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, processed: true });
-    expect(mockHandleCheckout).toHaveBeenCalled();
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_ok', 'checkout.session.completed');
-    expect(mockHandleCheckout.mock.invocationCallOrder[0]).toBeLessThan(mockDb.claimEvent.mock.invocationCallOrder[0]);
-    expect(mockDb.addDeadLetter).not.toHaveBeenCalled();
+    const trail = w.trail();
+    expect(trail).toContain('POST subscriptions');
+    expect(trail.indexOf('POST subscriptions')).toBeLessThan(trail.indexOf('POST webhook_events_log'));
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({
+      stripe_event_id: 'evt_ok',
+      event_type: 'checkout.session.completed',
+    });
+    expect(w.supabase.find('POST', 'webhook_dead_letters')).toBeUndefined();
+    expect(w.supabase.unexpected).toEqual([]);
   });
 
-  it('isEventProcessed fails → 500 so Stripe retries, handler not run', async () => {
-    const request = await makeWebhookRequest(JSON.stringify({ id: 'evt_x', type: 'checkout.session.completed' }));
-    mockDb.isEventProcessed.mockResolvedValue({ ok: false, error: 'DB down' });
+  it('records the event with an insert that ignores duplicates, so two deliveries cannot both claim it', async () => {
+    const w = world();
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    await deliver(stripeEvent('evt_ok', 'checkout.session.completed'));
+
+    const claim = w.supabase.find('POST', 'webhook_events_log')!;
+    expect(claim.url.searchParams.get('on_conflict')).toBe('stripe_event_id');
+    expect(claim.headers.prefer).toContain('resolution=ignore-duplicates');
+  });
+
+  it('the idempotency check fails → 500 so Stripe retries, handler not run', async () => {
+    const w = world({ 'GET webhook_events_log': httpError(500, 'DB down') });
+
+    const response = await deliver(stripeEvent('evt_x', 'checkout.session.completed'));
 
     expect(response.status).toBe(500);
-    expect(mockHandleCheckout).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
   });
 
   it('success but the processed-log write fails → 500 so Stripe retries the (idempotent) event', async () => {
-    const request = await makeWebhookRequest(JSON.stringify({ id: 'evt_nolog', type: 'checkout.session.completed' }));
-    mockHandleCheckout.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: false, error: 'DB down' });
+    const w = world({ 'POST webhook_events_log': httpError(500, 'DB down') });
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await deliver(stripeEvent('evt_nolog', 'checkout.session.completed'));
 
     expect(response.status).toBe(500);
-    expect(mockDb.addDeadLetter).not.toHaveBeenCalled();
+    expect(w.supabase.find('POST', 'webhook_dead_letters')).toBeUndefined();
   });
 
-
   it('handler failure → dead letter written before the response, 200 deadLettered, event not logged', async () => {
-    const body = JSON.stringify({ id: 'evt_fail', type: 'checkout.session.completed' });
-    const request = await makeWebhookRequest(body);
+    const w = world({ 'PATCH organizations': httpError(500, 'DB write failed') });
+    const event = stripeEvent('evt_fail', 'checkout.session.completed');
 
-    mockHandleCheckout.mockResolvedValue({ ok: false, error: 'DB write failed' });
-    mockDb.addDeadLetter.mockResolvedValue({ ok: true });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await deliver(event);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, processed: false, deadLettered: true });
-    expect(mockDb.addDeadLetter).toHaveBeenCalledWith('evt_fail', 'checkout.session.completed', expect.any(Object), 'DB write failed');
+    const deadLetter = w.supabase.find('POST', 'webhook_dead_letters')!;
+    expect(firstRow(deadLetter)).toMatchObject({
+      stripe_event_id: 'evt_fail',
+      event_type: 'checkout.session.completed',
+      error_message: 'Failed to link Stripe customer: HTTP 500: DB write failed',
+      status: 'pending',
+      retry_count: 0,
+      payload: event,
+    });
+    // Re-armed on a second delivery rather than rejected: the upsert is keyed on the event id.
+    expect(deadLetter.url.searchParams.get('on_conflict')).toBe('stripe_event_id');
     // Logged only on success, so the cron's idempotency guard does not resolve it unprocessed.
-    expect(mockDb.claimEvent).not.toHaveBeenCalled();
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
   });
 
+  it('dead-letter write failure → ALERT logged and 500, so Stripe keeps and retries the event', async () => {
+    const w = world({
+      'PATCH organizations': httpError(500, 'handler error'),
+      'POST webhook_dead_letters': httpError(500, 'DB unavailable'),
+    });
 
-  it('addDeadLetter failure → ALERT logged and 500, so Stripe keeps and retries the event', async () => {
-    const body = JSON.stringify({ id: 'evt_lost', type: 'checkout.session.completed' });
-    const request = await makeWebhookRequest(body);
-
-    mockHandleCheckout.mockResolvedValue({ ok: false, error: 'handler error' });
-    mockDb.addDeadLetter.mockResolvedValue({ ok: false, error: 'DB unavailable' });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await deliver(stripeEvent('evt_lost', 'checkout.session.completed'));
 
     expect(response.status).toBe(500);
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dead_letter_write_failed .*evt_lost.*DB unavailable/));
-    expect(mockDb.claimEvent).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dead_letter_write_failed .*evt_lost.*DB unavailable/));
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
   });
 
+  it('health endpoint → 200 with 0 priceToPlanEntries and a CR38 warning when plans has no price', async () => {
+    world({ 'GET plans': okRows([]) });
 
-  it('health endpoint → 200 with ok:true and 0 priceToPlanEntries when plans has no price', async () => {
-    const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: {} });
-    const request = new Request('https://example.com/health', { method: 'GET' });
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
-    const json = await response.json<{ ok: boolean; priceToPlanEntries: number }>();
+    const response = await worker.fetch(new Request('https://example.com/health'), MOCK_ENV, makeMockCtx());
+
     expect(response.status).toBe(200);
-    expect(json.ok).toBe(true);
-    expect(json.priceToPlanEntries).toBe(0);
-    // CR38 detection path: an empty map is reported and warned about.
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('CR38'));
-    consoleSpy.mockRestore();
+    expect(await response.json()).toMatchObject({ ok: true, priceToPlanEntries: 0 });
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('CR38'));
   });
 
   it('health endpoint reports the number of priced plans read from the table', async () => {
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: { price_abc: 'growth', price_xyz: 'starter' } });
-    const request = new Request('https://example.com/health', { method: 'GET' });
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
-    const json = await response.json<{ ok: boolean; priceToPlanEntries: number }>();
+    world({
+      'GET plans': okRows([
+        { key: 'growth', stripe_price_id: 'price_abc' },
+        { key: 'starter', stripe_price_id: 'price_xyz' },
+        { key: 'enterprise', stripe_price_id: null }, // billed by contract: no entry
+      ]),
+    });
+
+    const response = await worker.fetch(new Request('https://example.com/health'), MOCK_ENV, makeMockCtx());
+
     expect(response.status).toBe(200);
-    expect(json.priceToPlanEntries).toBe(2);
+    expect(await response.json()).toMatchObject({ priceToPlanEntries: 2 });
   });
 
   it('health endpoint → 500 when the plans table cannot be read', async () => {
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: false, error: 'HTTP 500: timeout' });
-    const request = new Request('https://example.com/health', { method: 'GET' });
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    world({ 'GET plans': httpError(500, 'timeout') });
+
+    const response = await worker.fetch(new Request('https://example.com/health'), MOCK_ENV, makeMockCtx());
+
     expect(response.status).toBe(500);
   });
 
   it('unknown route → 404', async () => {
-    const request = new Request('https://example.com/unknown', { method: 'GET' });
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const w = world();
+
+    const response = await worker.fetch(new Request('https://example.com/unknown'), MOCK_ENV, makeMockCtx());
+
     expect(response.status).toBe(404);
+    expect(w.supabase.requests).toEqual([]);
   });
 
-  it('handler throws → CRITICAL logged, dead letter written, 200 deadLettered', async () => {
-    const body = JSON.stringify({ id: 'evt_throw', type: 'checkout.session.completed' });
-    const request = await makeWebhookRequest(body);
+  // The one way a real handler throws rather than returns a failure: PostgREST answering `null`
+  // for the plans select, which the client wraps as [null] and the price map's loop then
+  // destructures.
+  it('a handler that throws → CRITICAL logged, dead letter written, 200 deadLettered', async () => {
+    const w = world({ 'GET plans': () => new Response('null', { status: 200 }) });
 
-    mockHandleCheckout.mockRejectedValue(new Error('Unexpected crash'));
-    mockDb.addDeadLetter.mockResolvedValue({ ok: true });
+    const response = await deliver(stripeEvent('evt_throw', 'customer.subscription.updated'));
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ deadLettered: true });
-
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('CRITICAL: Unhandled exception'),
-      expect.any(Error),
-    );
-    expect(mockDb.addDeadLetter).toHaveBeenCalledWith(
-      'evt_throw',
-      'checkout.session.completed',
-      expect.any(Object),
-      'Unexpected crash',
-    );
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('CRITICAL: Unhandled exception'), expect.any(TypeError));
+    expect(firstRow(w.supabase.find('POST', 'webhook_dead_letters'))).toMatchObject({
+      stripe_event_id: 'evt_throw',
+      event_type: 'customer.subscription.updated',
+      error_message: expect.stringMatching(/null|undefined/),
+    });
   });
-
-
-
-
-
 
   it('org-not-found result → dead letter written (event not silently dropped)', async () => {
-    const body = JSON.stringify({ id: 'evt_orphan', type: 'customer.subscription.updated', data: { object: {} } });
-    const request = await makeWebhookRequest(body);
+    const w = world({ 'GET organizations': okRows([]) });
 
-    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: false, error: 'No org found for Stripe customer cus_orphan' });
-    mockDb.addDeadLetter.mockResolvedValue({ ok: true });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
-    expect(response.status).toBe(200);
-
-    expect(mockDb.addDeadLetter).toHaveBeenCalledWith(
-      'evt_orphan',
-      'customer.subscription.updated',
-      expect.any(Object),
-      expect.stringContaining('No org found for Stripe customer'),
+    const response = await deliver(
+      stripeEvent('evt_orphan', 'customer.subscription.updated', subscriptionObject({ customer: 'cus_orphan', metadata: {} })),
     );
-  });
 
-
-  it('customer.subscription.created event → handleSubscriptionUpdated called with the price map', async () => {
-    const body = JSON.stringify({ id: 'evt_created', type: 'customer.subscription.created', data: { object: {} } });
-    const request = await makeWebhookRequest(body);
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: { price_abc: 'growth' } });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
     expect(response.status).toBe(200);
-
-    await mockCtx.flush();
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_created', 'customer.subscription.created');
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), { price_abc: 'growth' }, undefined);
+    expect(firstRow(w.supabase.find('POST', 'webhook_dead_letters'))).toMatchObject({
+      stripe_event_id: 'evt_orphan',
+      error_message: 'No org found for Stripe customer cus_orphan',
+    });
+    expect(stateWrites(w)).toEqual([]);
   });
 
-  // S3: with STRIPE_SECRET_KEY bound, handlers get a reader for the subscription's current state.
-  it('hands the handler a Stripe reader once STRIPE_SECRET_KEY is bound', async () => {
-    const body = JSON.stringify({ id: 'evt_keyed', type: 'customer.subscription.updated', data: { object: {} } });
-    const request = await makeWebhookRequest(body);
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: {} });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
+  it('customer.subscription.created → the plan its price maps to is written to the org', async () => {
+    const w = world();
 
-    await worker.fetch(request, { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, mockCtx.ctx);
-    await mockCtx.flush();
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), {}, expect.any(Function));
-  });
+    const response = await deliver(stripeEvent('evt_created', 'customer.subscription.created'));
 
-  it('customer.subscription.deleted event → handleSubscriptionDeleted called, processed:true returned', async () => {
-    const body = JSON.stringify({ id: 'evt_del', type: 'customer.subscription.deleted', data: { object: {} } });
-    const request = await makeWebhookRequest(body);
-
-    const { handleSubscriptionDeleted } = await import('./handlers/subscription');
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    vi.mocked(handleSubscriptionDeleted).mockResolvedValue({ ok: true });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, processed: true });
-
-    await mockCtx.flush();
-    expect(handleSubscriptionDeleted).toHaveBeenCalled();
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth', quota_version: expect.any(Number) });
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ organization_id: ORG_ID, stripe_subscription_id: 'sub_1', stripe_price_id: PRICE_ID });
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_created' });
   });
 
-  it('invoice.paid event → handleInvoicePaid called, processed:true returned', async () => {
-    const body = JSON.stringify({ id: 'evt_invpaid', type: 'invoice.paid', data: { object: {} } });
-    const request = await makeWebhookRequest(body);
+  // S3: with STRIPE_SECRET_KEY bound, handlers write the subscription as Stripe holds it now.
+  it('reads the subscription from Stripe once STRIPE_SECRET_KEY is bound, and writes Stripe\'s copy over the event\'s', async () => {
+    const w = world({}, async () => Response.json(subscriptionObject({ status: 'past_due' })));
 
-    const { handleInvoicePaid } = await import('./handlers/invoice');
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    vi.mocked(handleInvoicePaid).mockResolvedValue({ ok: true });
+    const response = await deliver(
+      stripeEvent('evt_keyed', 'customer.subscription.updated', subscriptionObject({ status: 'active' })),
+      { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' },
+    );
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, processed: true });
-
-    await mockCtx.flush();
-    expect(handleInvoicePaid).toHaveBeenCalled();
+    const [url, init] = w.stripeFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('https://api.stripe.com/v1/subscriptions/sub_1');
+    expect((init.headers as Record<string, string>).authorization).toBe('Bearer sk_test_1');
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'past_due' });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due' });
   });
 
-  it('invoice.payment_failed event → handleInvoicePaymentFailed called, processed:true returned', async () => {
-    const body = JSON.stringify({ id: 'evt_invfailed', type: 'invoice.payment_failed', data: { object: {} } });
-    const request = await makeWebhookRequest(body);
+  it('a failed Stripe read dead-letters the event instead of writing the event\'s own copy', async () => {
+    const w = world({}, async () => new Response('{}', { status: 500 }));
 
-    const { handleInvoicePaymentFailed } = await import('./handlers/invoice');
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    vi.mocked(handleInvoicePaymentFailed).mockResolvedValue({ ok: true });
+    const response = await deliver(stripeEvent('evt_stale', 'customer.subscription.updated'), { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' });
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    expect(await response.json()).toMatchObject({ deadLettered: true });
+    expect(stateWrites(w)).toEqual([]);
+    expect(firstRow(w.supabase.find('POST', 'webhook_dead_letters'))).toMatchObject({ error_message: expect.stringContaining('Stripe read of sub_1 failed: HTTP 500') });
+  });
+
+  it('customer.subscription.deleted → the org is downgraded to starter and canceled, processed:true returned', async () => {
+    const w = world();
+
+    const response = await deliver(stripeEvent('evt_del', 'customer.subscription.deleted'));
+
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, processed: true });
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'canceled' });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'canceled', current_plan: 'starter' });
+  });
 
-    await mockCtx.flush();
-    expect(handleInvoicePaymentFailed).toHaveBeenCalled();
+  it('invoice.paid → the org is set active without touching its plan, processed:true returned', async () => {
+    const w = world();
+
+    const response = await deliver(stripeEvent('evt_invpaid', 'invoice.paid'));
+
+    expect(await response.json()).toEqual({ ok: true, processed: true });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active' });
+    expect(billingWrite(w.supabase)).not.toHaveProperty('current_plan');
+  });
+
+  it('invoice.payment_failed → the org is set past_due, processed:true returned', async () => {
+    const w = world();
+
+    const response = await deliver(stripeEvent('evt_invfailed', 'invoice.payment_failed'));
+
+    expect(await response.json()).toEqual({ ok: true, processed: true });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due' });
   });
 });
 
 describe('price → plan map from the plans table', () => {
-  let consoleSpy: ReturnType<typeof vi.spyOn>;
-  let mockCtx: ReturnType<typeof makeMockCtx>;
+  it('maps the price on the subscription through the plans table', async () => {
+    const w = world();
 
-  beforeEach(() => {
-    vi.clearAllMocks();
-    consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockCtx = makeMockCtx();
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.addDeadLetter.mockResolvedValue({ ok: true });
-    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
+    await deliver(stripeEvent('evt_sub', 'customer.subscription.updated'));
+
+    expect(billingWrite(w.supabase)).toMatchObject({ current_plan: 'growth' });
+    expect(warnSpy).not.toHaveBeenCalledWith(expect.stringContaining('CR38'));
   });
 
-  afterEach(() => {
-    consoleSpy.mockRestore();
-  });
+  // CR38 + S7: with no priced plan every price is unmapped, so an entitled subscription is
+  // written as the unpaid plan and its event fails rather than passing silently.
+  it('no priced plan → CR38 warning, the org is set to the unpaid plan and the event dead-letters', async () => {
+    const w = world({ 'GET plans': okRows([]) });
 
-  async function makeSubUpdatedRequest(secret = 'test-secret'): Promise<Request> {
-    const body = JSON.stringify({ id: 'evt_sub', type: 'customer.subscription.updated', data: { object: {} } });
-    const timestamp = Math.floor(Date.now() / 1000);
-    const sig = await computeStripeSignature(timestamp, body, secret);
-    return new Request('https://example.com/webhook', {
-      method: 'POST',
-      headers: { 'stripe-signature': sig, 'content-type': 'application/json' },
-      body,
-    });
-  }
+    const response = await deliver(stripeEvent('evt_sub', 'customer.subscription.updated'));
 
-  it('passes the map read from plans to handleSubscriptionUpdated', async () => {
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: { price_abc: 'growth' } });
-
-    await worker.fetch(await makeSubUpdatedRequest(), MOCK_ENV, mockCtx.ctx);
-    await mockCtx.flush();
-
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), { price_abc: 'growth' }, undefined);
-    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('CR38'));
-  });
-
-  it('no priced plan → empty map passed to handler and CR38 warn emitted', async () => {
-    // CR38: a map with no entries must not be silent on subscription events.
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: true, priceToPlan: {} });
-
-    await worker.fetch(await makeSubUpdatedRequest(), MOCK_ENV, mockCtx.ctx);
-    await mockCtx.flush();
-
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.any(Object), expect.any(Object), {}, undefined);
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('CR38'));
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('CR38'));
+    expect(billingWrite(w.supabase)).toMatchObject({ current_plan: 'starter' });
+    expect(await response.json()).toMatchObject({ deadLettered: true });
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_unmapped_price /));
+    expect(firstRow(w.supabase.find('POST', 'webhook_dead_letters'))).toMatchObject({ error_message: expect.stringContaining('maps to no plan') });
   });
 
   it('a failed plans read dead-letters the event instead of handling it without a plan', async () => {
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockDb.loadPriceToPlan.mockResolvedValueOnce({ ok: false, error: 'HTTP 500: timeout' });
+    const w = world({ 'GET plans': httpError(500, 'timeout') });
 
-    const response = await worker.fetch(await makeSubUpdatedRequest(), MOCK_ENV, mockCtx.ctx);
-    await mockCtx.flush();
-    errorSpy.mockRestore();
+    const response = await deliver(stripeEvent('evt_sub', 'customer.subscription.updated'));
 
     expect(response.status).toBe(200);
-    expect(mockHandleSubscriptionUpdated).not.toHaveBeenCalled();
-    expect(mockDb.claimEvent).not.toHaveBeenCalled();
-    expect(mockDb.addDeadLetter).toHaveBeenCalledWith(
-      'evt_sub',
-      'customer.subscription.updated',
-      expect.any(Object),
-      'Failed to load plans: HTTP 500: timeout',
-    );
+    expect(stateWrites(w)).toEqual([]);
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
+    expect(firstRow(w.supabase.find('POST', 'webhook_dead_letters'))).toMatchObject({
+      stripe_event_id: 'evt_sub',
+      event_type: 'customer.subscription.updated',
+      error_message: 'Failed to load plans: HTTP 500: timeout',
+    });
   });
 });
 
 describe('runReconciliation', () => {
-  const checkoutDeadLetter = {
+  const deadLetter = (over: Record<string, unknown> = {}) => ({
     id: 'dl_1',
     stripe_event_id: 'evt_123',
     event_type: 'checkout.session.completed',
-    payload: { id: 'evt_123', type: 'checkout.session.completed' },
+    payload: stripeEvent('evt_123', 'checkout.session.completed'),
     retry_count: 0,
     max_retries: 5,
-  };
-
-  let consoleSpy: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    ...over,
   });
 
-  afterEach(() => {
-    consoleSpy.mockRestore();
+  it('retries successfully: the event is logged as processed and the dead letter resolved', async () => {
+    const w = world({ 'GET webhook_dead_letters': okRows([deadLetter()]) });
+
+    await runCron();
+
+    expect(w.trail()).toContain('POST subscriptions');
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_123', event_type: 'checkout.session.completed' });
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_1', status: 'resolved' })]);
   });
 
-  it('retries successfully: claimEvent and resolveDeadLetter called', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
+  it('asks only for pending, due, unexhausted dead letters', async () => {
+    const w = world();
 
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
+    await runCron();
 
-    expect(mockHandleCheckout).toHaveBeenCalledOnce();
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_123', 'checkout.session.completed');
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_1');
-    expect(mockDb.failDeadLetter).not.toHaveBeenCalled();
+    const { url } = w.supabase.find('GET', 'webhook_dead_letters')!;
+    expect(url.searchParams.get('status')).toBe('eq.pending');
+    expect(url.searchParams.get('next_retry_at')).toMatch(/^lte\./);
+    expect(url.searchParams.get('retry_count')).toMatch(/^lt\./);
+    expect(url.searchParams.get('order')).toBe('created_at.asc');
   });
 
-  it('idempotency guard: already processed → resolveDeadLetter called, handler skipped', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
+  it('idempotency guard: already processed → dead letter resolved, handler skipped', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([deadLetter()]),
+      'GET webhook_events_log': eventLog({ evt_123: 'yes' }),
+    });
 
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
+    await runCron();
 
-    expect(mockHandleCheckout).not.toHaveBeenCalled();
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_1');
-    expect(mockDb.claimEvent).not.toHaveBeenCalled();
+    expect(stateWrites(w)).toEqual([]);
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_1', status: 'resolved' })]);
   });
 
-  it('handler failure → failDeadLetter increments retry counter', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: false, error: 'DB write failed' });
-    mockDb.failDeadLetter.mockResolvedValue({ ok: true });
+  it('handler failure → the retry counter is incremented and the error recorded', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([deadLetter()]),
+      'PATCH organizations': httpError(500, 'DB write failed'),
+    });
 
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
+    await runCron();
 
-    expect(mockDb.failDeadLetter).toHaveBeenCalledWith('dl_1', 0, 5, 'DB write failed');
-    expect(mockDb.resolveDeadLetter).not.toHaveBeenCalled();
+    expect(deadLetterPatches(w.supabase)).toEqual([
+      expect.objectContaining({
+        row: 'dl_1',
+        retry_count: 1,
+        status: 'pending',
+        error_message: 'Failed to link Stripe customer: HTTP 500: DB write failed',
+        next_retry_at: expect.any(String),
+      }),
+    ]);
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
   });
 
-  it('the last retry failing → ALERT stripe_dead_letter_abandoned (S5)', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([{ ...checkoutDeadLetter, retry_count: 4 }]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: false, error: 'still failing' });
-    mockDb.failDeadLetter.mockResolvedValue({ ok: true });
+  it('the last retry failing → abandoned, with ALERT stripe_dead_letter_abandoned (S5)', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([deadLetter({ retry_count: 4 })]),
+      'PATCH organizations': httpError(500, 'still failing'),
+    });
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
+    await runCron();
 
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dead_letter_abandoned .*evt_123.*still failing/));
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_1', retry_count: 5, status: 'abandoned' })]);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dead_letter_abandoned .*evt_123.*still failing/));
   });
 
   it('a retry that fails with retries left raises no alert', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([{ ...checkoutDeadLetter, retry_count: 3 }]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: false, error: 'still failing' });
-    mockDb.failDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
-
-    expect(consoleSpy).not.toHaveBeenCalledWith(expect.stringContaining('ALERT'));
-  });
-
-  it('unhandled event type → abandonDeadLetter called', async () => {
-    const unknownDl = { ...checkoutDeadLetter, event_type: 'unknown.event.type' };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([unknownDl]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockDb.abandonDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(mockDb.abandonDeadLetter).toHaveBeenCalledWith('dl_1');
-    expect(mockHandleCheckout).not.toHaveBeenCalled();
-  });
-
-  it('isEventProcessed DB error → dead letter skipped, no state mutation', async () => {
-    const secondDl = { ...checkoutDeadLetter, id: 'dl_2', stripe_event_id: 'evt_456' };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter, secondDl]);
-    mockDb.isEventProcessed
-      .mockResolvedValueOnce({ ok: false, error: 'Connection timeout' })
-      .mockResolvedValueOnce({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    // dl_1 skipped — no mutations
-    expect(mockDb.resolveDeadLetter).not.toHaveBeenCalledWith('dl_1');
-    expect(mockDb.failDeadLetter).not.toHaveBeenCalled();
-    expect(mockDb.abandonDeadLetter).not.toHaveBeenCalled();
-    // dl_2 processed normally
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_2');
-  });
-
-  it('claimEvent failure in reconciliation → console.error logged, resolveDeadLetter NOT called (leave pending for retry)', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: false, error: 'Write failed' });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to claim event evt_123'),
-      'Write failed',
-    );
-    // Dead-letter must NOT be resolved — leave it pending so the next cron run
-    // retries the full sequence (handler → claimEvent → resolveDeadLetter).
-    // Without a log entry the idempotency guard cannot detect the event as processed.
-    expect(mockDb.resolveDeadLetter).not.toHaveBeenCalled();
-  });
-
-  it('resolveDeadLetter failure → console.error logged, event still considered processed', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: false, error: 'Update failed' });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to resolve dead letter dl_1'),
-      'Update failed',
-    );
-  });
-
-  it('failDeadLetter failure → console.error logged', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: false, error: 'handler error' });
-    mockDb.failDeadLetter.mockResolvedValue({ ok: false, error: 'DB failure' });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to increment retry count for dead letter dl_1'),
-      'DB failure',
-    );
-  });
-
-  it('exception thrown during reconciliation → console.error logged, loop continues', async () => {
-    const secondDl = { ...checkoutDeadLetter, id: 'dl_2', stripe_event_id: 'evt_456' };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter, secondDl]);
-    // First dead letter causes isEventProcessed to throw
-    mockDb.isEventProcessed
-      .mockRejectedValueOnce(new Error('Unexpected crash'))
-      .mockResolvedValueOnce({ ok: true, processed: false });
-    mockHandleCheckout.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Reconciliation error for dead letter dl_1'),
-      expect.any(Error),
-    );
-    // Second dead letter was still processed despite first throwing
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_2');
-  });
-
-  it('reconciliation: invoice.paid dead letter → handleInvoicePaid called', async () => {
-    const invoiceDl = {
-      ...checkoutDeadLetter,
-      id: 'dl_inv',
-      stripe_event_id: 'evt_inv',
-      event_type: 'invoice.paid',
-      payload: { id: 'evt_inv', type: 'invoice.paid', data: { object: {} } },
-    };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([invoiceDl]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    // handleInvoicePaid is mocked but we can't get a named ref; verify by checking claimEvent
-    // The vi.fn() in invoice mock will return undefined by default — cast to ok result
-    const { handleInvoicePaid } = await import('./handlers/invoice');
-    vi.mocked(handleInvoicePaid).mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_inv', 'invoice.paid');
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_inv');
-  });
-
-  it('reconciliation: invoice.payment_failed dead letter → handleInvoicePaymentFailed called', async () => {
-    const invoiceFailDl = {
-      ...checkoutDeadLetter,
-      id: 'dl_invfail',
-      stripe_event_id: 'evt_invfail',
-      event_type: 'invoice.payment_failed',
-      payload: { id: 'evt_invfail', type: 'invoice.payment_failed', data: { object: {} } },
-    };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([invoiceFailDl]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    const { handleInvoicePaymentFailed } = await import('./handlers/invoice');
-    vi.mocked(handleInvoicePaymentFailed).mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_invfail', 'invoice.payment_failed');
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_invfail');
-  });
-
-  it('reconciliation: customer.subscription.updated dead letter → handleSubscriptionUpdated called', async () => {
-    const subUpdatedDl = {
-      ...checkoutDeadLetter,
-      id: 'dl_subupd',
-      stripe_event_id: 'evt_subupd',
-      event_type: 'customer.subscription.updated',
-      payload: { id: 'evt_subupd', type: 'customer.subscription.updated', data: { object: {} } },
-    };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([subUpdatedDl]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalled();
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_subupd', 'customer.subscription.updated');
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_subupd');
-  });
-
-  it('reconciliation: customer.subscription.deleted dead letter → handleSubscriptionDeleted called', async () => {
-    const subDeletedDl = {
-      ...checkoutDeadLetter,
-      id: 'dl_subdel',
-      stripe_event_id: 'evt_subdel',
-      event_type: 'customer.subscription.deleted',
-      payload: { id: 'evt_subdel', type: 'customer.subscription.deleted', data: { object: {} } },
-    };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([subDeletedDl]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    const { handleSubscriptionDeleted } = await import('./handlers/subscription');
-    vi.mocked(handleSubscriptionDeleted).mockResolvedValue({ ok: true });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_subdel', 'customer.subscription.deleted');
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_subdel');
-  });
-
-  it('orphaned dead letter resolveDeadLetter failure → console.error logged', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([checkoutDeadLetter]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: false, error: 'Resolve failed' });
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
-
-    expect(consoleSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Failed to resolve orphaned dead letter dl_1'),
-      'Resolve failed',
-    );
-  });
-
-  it('ordering: events replayed in Stripe event creation order regardless of dead-letter insertion order', async () => {
-    const callOrder: string[] = [];
-    // dlB was dead-lettered first (inserted into DB earlier) but has a LATER Stripe created
-    // timestamp. dlA was dead-lettered second but has an EARLIER Stripe created timestamp.
-    // Correct order: dlA first (created=100), dlB second (created=200).
-    const dlA = {
-      id: 'dl_a',
-      stripe_event_id: 'evt_a',
-      event_type: 'checkout.session.completed',
-      payload: { id: 'evt_a', type: 'checkout.session.completed', created: 100 },
-      retry_count: 0,
-      max_retries: 5,
-    };
-    const dlB = {
-      id: 'dl_b',
-      stripe_event_id: 'evt_b',
-      event_type: 'checkout.session.completed',
-      payload: { id: 'evt_b', type: 'checkout.session.completed', created: 200 },
-      retry_count: 0,
-      max_retries: 5,
-    };
-    // fetchPendingDeadLetters returns dlB before dlA (wrong DB order)
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([dlB, dlA]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockHandleCheckout.mockImplementation(async (event: { id: string }) => {
-      callOrder.push(event.id);
-      return { ok: true };
+    world({
+      'GET webhook_dead_letters': okRows([deadLetter({ retry_count: 3 })]),
+      'PATCH organizations': httpError(500, 'still failing'),
     });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
 
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
+    await runCron();
 
-    // dlA (created=100) must be processed before dlB (created=200)
-    expect(callOrder).toEqual(['evt_a', 'evt_b']);
+    expect(errorSpy).not.toHaveBeenCalledWith(expect.stringContaining('ALERT'));
   });
 
-  // TS03: assert which handler ran (not just claimEvent/resolveDeadLetter).
-  // Swapping any two cases in the cron router's switch must fail this suite.
-  // Store vi.mocked() references once so the identity comparison h !== expected
-  // uses the same object on both sides.
-  const mockSubDeleted = vi.mocked(handleSubscriptionDeleted);
-  const mockInvPaid = vi.mocked(handleInvoicePaid);
-  const mockInvPayFailed = vi.mocked(handleInvoicePaymentFailed);
+  it('unhandled event type → abandoned, with an alert, and no handler runs', async () => {
+    const w = world({ 'GET webhook_dead_letters': okRows([deadLetter({ event_type: 'unknown.event.type' })]) });
 
-  it.each<[string, ReturnType<typeof vi.fn>]>([
-    ['checkout.session.completed', mockHandleCheckout],
-    ['customer.subscription.created', mockHandleSubscriptionUpdated],
-    ['customer.subscription.updated', mockHandleSubscriptionUpdated],
-    ['customer.subscription.deleted', mockSubDeleted],
-    ['invoice.paid', mockInvPaid],
-    ['invoice.payment_failed', mockInvPayFailed],
-  ])('cron routing: %s dead letter dispatches only the correct handler', async (eventType, expected) => {
-    const allHandlers = [
-      mockHandleCheckout,
-      mockHandleSubscriptionUpdated,
-      mockSubDeleted,
-      mockInvPaid,
-      mockInvPayFailed,
-    ];
-    allHandlers.forEach((h) => h.mockResolvedValue({ ok: true }));
+    await runCron();
 
-    const dl = {
-      ...checkoutDeadLetter,
-      id: 'dl_route',
-      stripe_event_id: 'evt_route',
-      event_type: eventType,
-      payload: { id: 'evt_route', type: eventType, data: { object: {} } },
-    };
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([dl]);
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-    mockDb.resolveDeadLetter.mockResolvedValue({ ok: true });
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_1', status: 'abandoned', resolved_at: expect.any(String) })]);
+    expect(stateWrites(w)).toEqual([]);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_dead_letter_abandoned .*no handler/));
+  });
 
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent,
-      MOCK_ENV,
-      makeMockCtx().ctx,
-    );
+  it('idempotency check DB error → that dead letter is skipped with no mutation, the next still runs', async () => {
+    const second = deadLetter({ id: 'dl_2', stripe_event_id: 'evt_456', payload: stripeEvent('evt_456', 'checkout.session.completed') });
+    const w = world({
+      'GET webhook_dead_letters': okRows([deadLetter(), second]),
+      'GET webhook_events_log': eventLog({ evt_123: 500, evt_456: 'no' }),
+    });
 
-    expect(expected).toHaveBeenCalledOnce();
-    for (const h of allHandlers) {
-      if (h !== expected) {
-        expect(h).not.toHaveBeenCalled();
-      }
-    }
-    expect(mockDb.resolveDeadLetter).toHaveBeenCalledWith('dl_route');
+    await runCron();
+
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_2', status: 'resolved' })]);
+    expect(w.supabase.findAll('POST', 'webhook_events_log').map(firstRow)).toEqual([expect.objectContaining({ stripe_event_id: 'evt_456' })]);
+  });
+
+  it('claim failure → logged, and the dead letter is NOT resolved (left pending for the next run)', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([deadLetter()]),
+      'POST webhook_events_log': httpError(500, 'Write failed'),
+    });
+
+    await runCron();
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to claim event evt_123'), 'HTTP 500: Write failed');
+    // Without a log row the idempotency guard cannot see the event as processed, so resolving
+    // here would lose it; leaving it pending retries the whole sequence.
+    expect(deadLetterPatches(w.supabase)).toEqual([]);
+  });
+
+  it('resolve failure → logged; the event is already in the log so it still counts as processed', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([deadLetter()]),
+      'PATCH webhook_dead_letters': httpError(500, 'Update failed'),
+    });
+
+    await runCron();
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to resolve dead letter dl_1'), 'HTTP 500: Update failed');
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeDefined();
+  });
+
+  it('fail-counter write failure → logged', async () => {
+    world({
+      'GET webhook_dead_letters': okRows([deadLetter()]),
+      'PATCH organizations': httpError(500, 'handler error'),
+      'PATCH webhook_dead_letters': httpError(500, 'DB failure'),
+    });
+
+    await runCron();
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to increment retry count for dead letter dl_1'), 'HTTP 500: DB failure');
+  });
+
+  it('orphaned dead letter whose resolve fails → logged', async () => {
+    world({
+      'GET webhook_dead_letters': okRows([deadLetter()]),
+      'GET webhook_events_log': eventLog({ evt_123: 'yes' }),
+      'PATCH webhook_dead_letters': httpError(500, 'Resolve failed'),
+    });
+
+    await runCron();
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Failed to resolve orphaned dead letter dl_1'), 'HTTP 500: Resolve failed');
+  });
+
+  // A stored payload that is not an event (here null) makes the handler throw outside the live
+  // path's try/catch; the loop's own catch must keep the rest of the batch going.
+  it('an exception while replaying one dead letter → logged, and the loop continues', async () => {
+    const second = deadLetter({ id: 'dl_2', stripe_event_id: 'evt_456', payload: stripeEvent('evt_456', 'checkout.session.completed') });
+    const w = world({ 'GET webhook_dead_letters': okRows([deadLetter({ payload: null }), second]) });
+
+    await runCron();
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('Reconciliation error for dead letter dl_1'), expect.any(Error));
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_2', status: 'resolved' })]);
+  });
+
+  // TS03: assert which handler ran. Each handler leaves a different mark on the database, so
+  // swapping any two cases in the cron router's switch fails this table.
+  it.each<[string, (w: World) => void]>([
+    ['checkout.session.completed', (w) => {
+      expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'active', stripe_price_id: null });
+      expect(billingWrite(w.supabase)).toBeUndefined();
+    }],
+    ['customer.subscription.created', (w) => {
+      expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'active', stripe_price_id: PRICE_ID });
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
+    }],
+    ['customer.subscription.updated', (w) => {
+      expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'active', stripe_price_id: PRICE_ID });
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
+    }],
+    ['customer.subscription.deleted', (w) => {
+      expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ status: 'canceled' });
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'canceled', current_plan: 'starter' });
+    }],
+    ['invoice.paid', (w) => {
+      expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active' });
+      expect(billingWrite(w.supabase)).not.toHaveProperty('current_plan');
+    }],
+    ['invoice.payment_failed', (w) => {
+      expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
+      expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due' });
+    }],
+  ])('cron routing: a %s dead letter dispatches only the correct handler, then is logged and resolved', async (eventType, assertMark) => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([
+        deadLetter({ id: 'dl_route', stripe_event_id: 'evt_route', event_type: eventType, payload: stripeEvent('evt_route', eventType) }),
+      ]),
+    });
+
+    await runCron();
+
+    assertMark(w);
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_route', event_type: eventType });
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_route', status: 'resolved' })]);
+  });
+
+  it('ordering: events replay in Stripe event creation order regardless of dead-letter insertion order', async () => {
+    // dlB was dead-lettered first but was created later at Stripe; replay must be A, then B.
+    const dlA = deadLetter({ id: 'dl_a', stripe_event_id: 'evt_a', payload: stripeEvent('evt_a', 'checkout.session.completed', checkoutObject({ customer: 'cus_a' }), 100) });
+    const dlB = deadLetter({ id: 'dl_b', stripe_event_id: 'evt_b', payload: stripeEvent('evt_b', 'checkout.session.completed', checkoutObject({ customer: 'cus_b' }), 200) });
+    const w = world({ 'GET webhook_dead_letters': okRows([dlB, dlA]) });
+
+    await runCron();
+
+    const linked = w.supabase.findAll('PATCH', 'organizations').map(firstRow).filter((row) => 'stripe_customer_id' in row).map((row) => row.stripe_customer_id);
+    expect(linked).toEqual(['cus_a', 'cus_b']);
+    expect(w.supabase.findAll('POST', 'webhook_events_log').map((r) => firstRow(r).stripe_event_id)).toEqual(['evt_a', 'evt_b']);
   });
 });
 
 describe('handleWebhook edge cases', () => {
-  let consoleSpy: ReturnType<typeof vi.spyOn>;
-  let mockCtx: ReturnType<typeof makeMockCtx>;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockCtx = makeMockCtx();
-    mockDb.isEventProcessed.mockResolvedValue({ ok: true, processed: false });
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
-  });
-
-  afterEach(() => {
-    consoleSpy.mockRestore();
-  });
-
-  async function makeWebhookRequest(body: string, secret = 'test-secret'): Promise<Request> {
-    const timestamp = Math.floor(Date.now() / 1000);
-    const sig = await computeStripeSignature(timestamp, body, secret);
-    return new Request('https://example.com/webhook', {
-      method: 'POST',
-      headers: { 'stripe-signature': sig, 'content-type': 'application/json' },
-      body,
-    });
-  }
-
-  it('processed-log write fails after the handler → 500 returned', async () => {
-    const body = JSON.stringify({ id: 'evt_guard', type: 'checkout.session.completed' });
-    const request = await makeWebhookRequest(body);
-
-    mockDb.claimEvent.mockResolvedValue({ ok: false, error: 'DB down' });
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
-    expect(response.status).toBe(500);
-  });
-
   it('invalid JSON body → 500 returned', async () => {
-    const body = 'not-json{{{';
-    const request = await makeWebhookRequest(body);
+    const w = world();
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await deliver('not-json{{{');
+
     expect(response.status).toBe(500);
+    expect(w.supabase.requests).toEqual([]);
   });
 
   it('valid JSON but no event.type → 500 returned', async () => {
-    const body = JSON.stringify({ id: 'evt_notype' });
-    const request = await makeWebhookRequest(body);
-
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
+    const response = await deliver({ id: 'evt_notype' });
     expect(response.status).toBe(500);
   });
 
   // S6: paused and resumed carry the full subscription, so they take the updated path.
-  it.each(['customer.subscription.paused', 'customer.subscription.resumed'])('%s is handled by handleSubscriptionUpdated', async (type) => {
-    mockHandleSubscriptionUpdated.mockResolvedValue({ ok: true });
-    const body = JSON.stringify({ id: 'evt_pause', type, created: 0, data: { object: {} } });
-    const response = await worker.fetch(await makeWebhookRequest(body), MOCK_ENV, mockCtx.ctx);
+  it.each(['customer.subscription.paused', 'customer.subscription.resumed'])('%s writes the subscription as the updated path does', async (type) => {
+    const w = world();
+
+    const response = await deliver(stripeEvent('evt_pause', type, subscriptionObject({ status: type.endsWith('paused') ? 'paused' : 'active' })));
+
     expect(response.status).toBe(200);
-    expect(mockHandleSubscriptionUpdated).toHaveBeenCalledWith(expect.objectContaining({ type }), mockDb, {}, undefined);
+    expect(await response.json()).toEqual({ ok: true, processed: true });
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ stripe_subscription_id: 'sub_1', stripe_price_id: PRICE_ID });
   });
 
   // S6: a full refund alerts, reads no plan map and writes no org state.
   it('charge.refunded → ALERT, no plan read, no org write', async () => {
-    mockDb.findOrgByStripeCustomerId.mockResolvedValue({ ok: true, orgId: 'org-1' });
+    const w = world();
     const charge = { id: 'ch_1', customer: 'cus_1', amount: 100, amount_refunded: 100, refunded: true };
-    const body = JSON.stringify({ id: 'evt_refund', type: 'charge.refunded', created: 0, data: { object: charge } });
-    const response = await worker.fetch(await makeWebhookRequest(body), { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, mockCtx.ctx);
+
+    const response = await deliver(stripeEvent('evt_refund', 'charge.refunded', charge), { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' });
+
     expect(response.status).toBe(200);
-    expect(consoleSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded /));
-    expect(mockDb.loadPriceToPlan).not.toHaveBeenCalled();
-    expect(mockDb.updateOrgBillingStatus).not.toHaveBeenCalled();
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_refund', 'charge.refunded');
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded /));
+    expect(w.trail()).not.toContain('GET plans');
+    expect(stateWrites(w)).toEqual([]);
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_refund', event_type: 'charge.refunded' });
   });
 
-  it('unhandled event type → logged as processed, 200 processed:true', async () => {
-    const body = JSON.stringify({ id: 'evt_unhandled', type: 'payment_intent.created' });
-    const request = await makeWebhookRequest(body);
+  it('unhandled event type → logged as processed, 200 processed:true, nothing else touched', async () => {
+    const w = world();
 
-    mockDb.claimEvent.mockResolvedValue({ ok: true, claimed: true });
+    const response = await deliver(stripeEvent('evt_unhandled', 'payment_intent.created'));
 
-    const response = await worker.fetch(request, MOCK_ENV, mockCtx.ctx);
-    await mockCtx.flush();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, processed: true });
-    expect(mockDb.claimEvent).toHaveBeenCalledWith('evt_unhandled', 'payment_intent.created');
+    expect(w.trail()).toEqual(['GET webhook_events_log', 'POST webhook_events_log']);
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_unhandled', event_type: 'payment_intent.created' });
   });
 });
 
 describe('scheduled: daily Stripe reconciliation (S5)', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+  it('the daily cron skips with a warning and touches nothing when STRIPE_SECRET_KEY is unbound', async () => {
+    const w = world();
+
+    await runCron(MOCK_ENV, STRIPE_RECONCILE_CRON);
+
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('skipping the daily Stripe reconciliation'));
+    expect(w.supabase.requests).toEqual([]);
+    expect(w.stripeFetch).not.toHaveBeenCalled();
   });
 
-  it('the daily cron skips with a warning and touches no dead letter when STRIPE_SECRET_KEY is unbound', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  it('the daily cron alerts on a failed Stripe listing and drains no dead letter', async () => {
+    const w = world({}, async () => new Response('{}', { status: 401 }));
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: STRIPE_RECONCILE_CRON } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
+    await runCron({ ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, STRIPE_RECONCILE_CRON);
 
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('skipping the daily Stripe reconciliation'));
-    expect(mockDb.fetchPendingDeadLetters).not.toHaveBeenCalled();
-    warn.mockRestore();
-  });
-
-  it('the daily cron alerts on a failed Stripe listing', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 401 })));
-
-    await worker.scheduled(
-      { scheduledTime: Date.now(), cron: STRIPE_RECONCILE_CRON } as ScheduledEvent,
-      { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' },
-      makeMockCtx().ctx,
-    );
-
-    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_reconcile_failed .*HTTP 401/));
-    expect(mockDb.fetchPendingDeadLetters).not.toHaveBeenCalled();
-    vi.unstubAllGlobals();
-    error.mockRestore();
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_reconcile_failed .*HTTP 401/));
+    expect(w.supabase.find('GET', 'webhook_dead_letters')).toBeUndefined();
   });
 
   it('the 15-minute cron still drains dead letters', async () => {
-    mockDb.fetchPendingDeadLetters.mockResolvedValue([]);
+    const w = world();
 
-    await worker.scheduled({ scheduledTime: Date.now(), cron: '*/15 * * * *' } as ScheduledEvent, MOCK_ENV, makeMockCtx().ctx);
+    await runCron();
 
-    expect(mockDb.fetchPendingDeadLetters).toHaveBeenCalled();
+    expect(w.supabase.find('GET', 'webhook_dead_letters')).toBeDefined();
   });
-
 });
