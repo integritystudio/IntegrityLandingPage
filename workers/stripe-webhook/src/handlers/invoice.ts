@@ -23,6 +23,18 @@ async function setBillingStatus(
 }
 
 /**
+ * An invoice with no subscription (a one-off charge, a setup intent) says nothing about any
+ * subscription, so no handler may change an org's state for it. It is a skip, not a failure:
+ * failing it dead-lettered the event, burned its retries and ended in an abandoned-dead-letter
+ * alert for something nothing was wrong with. The line carries the event id because the same
+ * shape is what a Stripe payload change looks like (CR27) — see `getInvoiceSubscriptionId`.
+ */
+function skipNoSubscription(event: StripeEvent): HandlerResult {
+  console.log(`${event.type} ${event.id} has no subscription; no org state to change`);
+  return { ok: true };
+}
+
+/**
  * With a Stripe reader bound, an invoice event writes its subscription's current state:
  * Stripe has already moved the subscription (to active on payment, to past_due or unpaid
  * on failure, per the account's retry settings), and reading it means a late
@@ -40,10 +52,7 @@ async function syncInvoiceSubscription(
     return { ok: false, error: `Invalid invoice payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };
   }
   const subscriptionId = getInvoiceSubscriptionId(parseResult.data);
-  if (!subscriptionId) {
-    console.log(`${event.type} ${event.id} has no subscription; no org state to change`);
-    return { ok: true };
-  }
+  if (!subscriptionId) return skipNoSubscription(event);
   return syncSubscription(subscriptionId, db, priceToPlan, readSubscription);
 }
 
@@ -65,9 +74,7 @@ export async function handleInvoicePaid(
   }
   const invoice = parseResult.data;
 
-  if (!getInvoiceSubscriptionId(invoice)) {
-    return { ok: false, error: 'Invoice missing subscription' };
-  }
+  if (!getInvoiceSubscriptionId(invoice)) return skipNoSubscription(event);
 
   const resolved = await resolveOrgId(invoice.customer, db, getInvoiceOrgId(invoice));
   if (!resolved.ok) return resolved;
@@ -110,6 +117,8 @@ export async function handleInvoicePaymentFailed(
     return { ok: false, error: `Invalid invoice payload: ${parseResult.error.issues.map((i) => i.message).join('; ')}` };
   }
   const invoice = parseResult.data;
+
+  if (!getInvoiceSubscriptionId(invoice)) return skipNoSubscription(event);
 
   const resolved = await resolveOrgId(invoice.customer, db, getInvoiceOrgId(invoice));
   if (!resolved.ok) return resolved;

@@ -31,14 +31,6 @@ describe('handleInvoicePaid', () => {
     if (!result.ok) expect(result.error).toMatch(/Invalid invoice payload/);
   });
 
-  it('returns { ok: false } when subscription field is absent', async () => {
-    const event = makeEvent({ customer: 'cus_1' });
-    const { db } = world();
-    const result = await handleInvoicePaid(event, db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Invoice missing subscription');
-  });
-
   it('returns { ok: false } when customer field is absent', async () => {
     const event = makeEvent({ subscription: 'sub_1' });
     const { db } = world();
@@ -75,16 +67,23 @@ describe('handleInvoicePaid', () => {
     expect(result.ok).toBe(true);
   });
 
-  it('returns { ok: false } when parent carries no subscription (one-time invoice)', async () => {
-    const event = makeEvent({
-      customer: 'cus_1',
-      parent: { type: 'invoice_item_details', subscription_details: null },
-    });
+  // A one-off charge is not a failure: dead-lettering it burned five retries and ended in an
+  // `ALERT stripe_dead_letter_abandoned` for an event nothing was wrong with. (The guard exists
+  // because of CR27, where a payload shape change made every subscription invoice look like
+  // this one; the skip is logged with the event id so that would not go unseen.)
+  it.each([
+    ['parent carries no subscription', { customer: 'cus_1', parent: { type: 'invoice_item_details', subscription_details: null } }],
+    ['the legacy field is null', { customer: 'cus_1', subscription: null }],
+    ['neither location is present', { customer: 'cus_1' }],
+  ])('skips a one-time invoice without writing anything (%s)', async (_label, object) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const w = world();
-    const result = await handleInvoicePaid(event, w.db);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error).toContain('Invoice missing subscription');
-    expect(stateWrites(w)).toEqual([]);
+
+    const result = await handleInvoicePaid(makeEvent(object), w.db);
+
+    expect(result).toEqual({ ok: true });
+    expect(w.supabase.requests).toEqual([]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('evt_1'));
   });
 
   it('returns { ok: false } when the org lookup fails', async () => {
@@ -156,14 +155,14 @@ describe('handleInvoicePaymentFailed', () => {
   });
 
   it('returns { ok: false } when the org lookup fails', async () => {
-    const event = makeEvent({ customer: 'cus_1' });
+    const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
     const w = world({ 'GET organizations': httpError(500, 'Connection timeout') });
     const result = await handleInvoicePaymentFailed(event, w.db);
     expect(result).toEqual({ ok: false, error: 'Failed to find org: HTTP 500: Connection timeout' });
   });
 
   it('returns { ok: false } when no org found for customer (retryable, will dead-letter)', async () => {
-    const event = makeEvent({ customer: 'cus_orphan' });
+    const event = makeEvent({ customer: 'cus_orphan', subscription: 'sub_1' });
     const w = world({ 'GET organizations': okRows([]) });
     const result = await handleInvoicePaymentFailed(event, w.db);
     expect(result.ok).toBe(false);
@@ -172,18 +171,34 @@ describe('handleInvoicePaymentFailed', () => {
   });
 
   it('returns { ok: false } when the billing update fails', async () => {
-    const event = makeEvent({ customer: 'cus_1' });
+    const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
     const w = world({ 'PATCH organizations': httpError(500, 'DB connection error') });
     const result = await handleInvoicePaymentFailed(event, w.db);
     expect(result).toEqual({ ok: false, error: 'Failed to update org: HTTP 500: DB connection error' });
   });
 
   it('sets billing_status to past_due on success', async () => {
-    const event = makeEvent({ customer: 'cus_1' });
+    const event = makeEvent({ customer: 'cus_1', subscription: 'sub_1' });
     const w = world();
     const result = await handleInvoicePaymentFailed(event, w.db);
     expect(result.ok).toBe(true);
     expect(billingPatch(w)).toMatchObject({ org: `eq.${ORG_ID}`, billing_status: 'past_due', quota_version: expect.any(Number) });
+  });
+
+  // A failed one-off charge says nothing about the subscription, but without a reader this
+  // handler set the customer's org past_due anyway.
+  it.each([
+    ['parent carries no subscription', { customer: 'cus_1', parent: { type: 'invoice_item_details', subscription_details: null } }],
+    ['the legacy field is null', { customer: 'cus_1', subscription: null }],
+  ])('leaves the org alone for a failed one-time invoice (%s)', async (_label, object) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const w = world();
+
+    const result = await handleInvoicePaymentFailed({ ...makeEvent(object), type: 'invoice.payment_failed' }, w.db);
+
+    expect(result).toEqual({ ok: true });
+    expect(w.supabase.requests).toEqual([]);
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('evt_1'));
   });
 });
 
