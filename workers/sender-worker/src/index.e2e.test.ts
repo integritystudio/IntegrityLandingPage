@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
 import { createAuth0JwtFixture } from "../../lib/test-helpers/auth0-jwt-stub";
-import { SELF } from "cloudflare:test";
+import { SELF, env } from "cloudflare:test";
 // `fetchMock` was removed from `cloudflare:test` in the pool's Vitest v4 line;
 // `./e2e-fetch-mock` reimplements the slice of that API this suite uses.
 import { fetchMock } from "./e2e-fetch-mock";
@@ -113,6 +113,59 @@ describe("POST /send — valid provision_api_key", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { keyId: string | null };
     expect(body.keyId).toBe("v2");
+  });
+});
+
+// The receiver stub verifies signatures (see vitest.e2e.config.mts), so a green /send above now
+// proves the sender's signature is one a receiver accepts. These cases prove the stub is not
+// vacuous: they hit the RECEIVER binding directly with a request /send would never produce.
+// Without them a stub that accepted everything would pass the whole suite.
+describe("RECEIVER stub — rejects what /send must never send", () => {
+  const KEY_ID = "v2";
+  const SECRET = "e2e-rotated-secret-v2";
+  // `cloudflare:test`'s `env` is typed from the worker's own `Env`, which has no RECEIVER here.
+  const receiver = (env as unknown as { RECEIVER: Fetcher }).RECEIVER;
+  const BODY = JSON.stringify({ action: "provision_api_key", email: "user@example.com" });
+
+  async function sign(secret: string, message: string): Promise<string> {
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"],
+    );
+    const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(message));
+    return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  }
+
+  async function inbox(overrides: { keyId?: string | null; timestamp?: string; secret?: string; body?: string; signedBody?: string } = {}) {
+    const timestamp = overrides.timestamp ?? Date.now().toString();
+    const body = overrides.body ?? BODY;
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      "x-timestamp": timestamp,
+      "x-signature": await sign(overrides.secret ?? SECRET, `${timestamp}.${overrides.signedBody ?? body}`),
+    };
+    if (overrides.keyId !== null) headers["x-key-id"] = overrides.keyId ?? KEY_ID;
+    return receiver.fetch("https://receiver/inbox", { method: "POST", headers, body });
+  }
+
+  it("accepts a correctly signed request (positive control)", async () => {
+    const res = await inbox();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ ok: true, verified: true, keyId: KEY_ID });
+  });
+
+  it.each([
+    ["no x-key-id", { keyId: null }],
+    ["an unknown key id", { keyId: "v9" }],
+    ["a key id that is an Object.prototype member", { keyId: "constructor" }],
+    ["a signature made with the wrong secret", { secret: "e2e-shared-secret" }],
+    ["a body altered after signing", { signedBody: "{}" }],
+    ["a timestamp older than the replay window", { timestamp: (Date.now() - 10 * 60 * 1000).toString() }],
+    ["a timestamp from the future beyond the window", { timestamp: (Date.now() + 10 * 60 * 1000).toString() }],
+    ["a non-numeric timestamp", { timestamp: "yesterday" }],
+  ])("answers 401 for %s", async (_label, overrides) => {
+    const res = await inbox(overrides);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: "INVALID_SIGNATURE" });
   });
 });
 

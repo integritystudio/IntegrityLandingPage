@@ -1,5 +1,6 @@
 import { cloudflareTest } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
+import { REPLAY_WINDOW_MS } from "../constants.ts";
 import { TEST_AUTH0_AUDIENCE, TEST_AUTH0_DOMAIN } from "../lib/test-helpers/auth0-jwt-stub.ts";
 
 /**
@@ -32,20 +33,55 @@ const E2E_KEY_ID = "v2";
 const E2E_SIGNING_KEYS = JSON.stringify({ [E2E_KEY_ID]: "e2e-rotated-secret-v2" });
 
 /**
- * `fetchMock` intercepts global fetch, not service bindings, so `/send`'s
- * RECEIVER hop needs a real worker to talk to. This stub echoes the request
- * body back as `{ ok: true, received: body }`, which is the contract the
- * suite's `/send` cases assert against.
+ * `fetchMock` intercepts global fetch, not service bindings, so `/send`'s RECEIVER hop needs a
+ * real worker to talk to. This stub plays the receiver's side of the wire contract rather than
+ * echoing blindly: it looks `x-key-id` up in the same key map the sender signs from, checks
+ * `x-timestamp` against the production replay window, and verifies `x-signature` as
+ * HMAC-SHA256 over `<timestamp>.<body>` with `crypto.subtle.verify` (constant-time). Anything
+ * else is the same 401, whatever the cause — the real receiver's rejections are deliberately
+ * indistinguishable so key ids cannot be enumerated.
  *
- * It also echoes `x-key-id`, so the suite can assert the header reaches the wire in the real
- * workerd runtime — the unit tests only see the object handed to a mocked `fetch`. The stub
- * verifies no signature (it has no key), so a missing header would otherwise pass here.
+ * Without this, a sender that signed the wrong string, or sent a stale timestamp, still got a
+ * 200 here: the suite's own signature helper mirrored the sender's algorithm, so the two could
+ * be wrong together. This is a re-implementation of the contract, not the receiver itself —
+ * the real one lives in observability-toolkit — but it is written independently of the
+ * sender's signing code.
+ *
+ * A verified request is answered `{ ok: true, received: body, keyId, verified: true }`, which
+ * is what the suite's `/send` cases assert against. The echoed `keyId` lets the suite prove the
+ * header survives the real service-binding subrequest in workerd.
  */
 const RECEIVER_STUB_SCRIPT = `
+const KEYS = ${E2E_SIGNING_KEYS};
+const REPLAY_WINDOW_MS = ${REPLAY_WINDOW_MS};
+const reject = () => Response.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 401 });
+
+function fromHex(hex) {
+  if (!/^(?:[0-9a-f]{2})+$/.test(hex)) return null;
+  return Uint8Array.from(hex.match(/../g), (byte) => parseInt(byte, 16));
+}
+
 export default {
   async fetch(request) {
-    const received = await request.json().catch(() => ({}));
-    return Response.json({ ok: true, received, keyId: request.headers.get("x-key-id") });
+    const keyId = request.headers.get("x-key-id");
+    const timestamp = request.headers.get("x-timestamp") ?? "";
+    const signature = fromHex(request.headers.get("x-signature") ?? "");
+    const secret = keyId !== null && Object.hasOwn(KEYS, keyId) ? KEYS[keyId] : undefined;
+    const age = Math.abs(Date.now() - Number(timestamp));
+    if (secret === undefined || signature === null || !/^\\d+$/.test(timestamp) || !(age <= REPLAY_WINDOW_MS)) {
+      return reject();
+    }
+
+    const raw = await request.text();
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"],
+    );
+    const ok = await crypto.subtle.verify("HMAC", key, signature, new TextEncoder().encode(timestamp + "." + raw));
+    if (!ok) return reject();
+
+    let received = {};
+    try { received = JSON.parse(raw); } catch {}
+    return Response.json({ ok: true, received, keyId, verified: true });
   },
 };
 `;
