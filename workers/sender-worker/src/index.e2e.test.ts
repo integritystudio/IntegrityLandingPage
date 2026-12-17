@@ -7,14 +7,25 @@
  * CORS headers, body parsing, and error responses.
  */
 
-import { describe, it, expect, beforeAll, afterEach } from "vitest";
+import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { createAuth0JwtFixture } from "../../lib/test-helpers/auth0-jwt-stub";
 import { SELF } from "cloudflare:test";
 // `fetchMock` was removed from `cloudflare:test` in the pool's Vitest v4 line;
 // `./e2e-fetch-mock` reimplements the slice of that API this suite uses.
 import { fetchMock } from "./e2e-fetch-mock";
 
+// /send verifies the token (PR01), so the suite signs real RS256 tokens with a throwaway key and
+// answers the JWKS request itself; every other outbound call still reaches fetchMock.
+let signedJwt = "";
+
 // Activate fetchMock once for the suite; reset mocks after each test
-beforeAll(() => fetchMock.activate());
+beforeAll(async () => {
+  fetchMock.activate();
+  const fixture = await createAuth0JwtFixture();
+  signedJwt = await fixture.sign({ sub: "user123" });
+  vi.stubGlobal("fetch", fixture.wrap(globalThis.fetch));
+  validSendPayload.jwt = signedJwt;
+});
 afterEach(() => fetchMock.assertNoPendingInterceptors());
 
 // ─── GET /health ─────────────────────────────────────────────────────────────
@@ -33,7 +44,7 @@ describe("GET /health", () => {
 
 const validSendPayload = {
   action: "provision_api_key",
-  jwt: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIn0.signature",
+  jwt: "",
   name: "My API Key",
   email: "user@example.com",
   tier: "starter",
@@ -41,6 +52,22 @@ const validSendPayload = {
 
 // POST /send uses the RECEIVER service binding (stub worker defined in vitest.e2e.config.ts),
 // so no fetchMock is needed — the stub worker echoes back { ok: true, received: body }.
+
+describe("POST /send — token verification", () => {
+  it("refuses a token that only has the right shape, and never reaches the receiver", async () => {
+    const res = await SELF.fetch("https://worker.test/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        ...validSendPayload,
+        jwt: "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIn0.signature",
+      }),
+    });
+    expect(res.status).toBe(401);
+    // The receiver stub echoes what it gets as `received`; a forwarded request would be a 200.
+    expect(await res.json()).toMatchObject({ code: "INVALID_AUTH" });
+  });
+});
 
 describe("POST /send — valid provision_api_key", () => {
   it("forwards to receiver /inbox and returns 200", async () => {

@@ -5,7 +5,8 @@
  * Run with: npm test
  */
 
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterEach, afterAll, vi } from 'vitest';
+import { createAuth0JwtFixture, TEST_AUTH0_AUDIENCE, TEST_AUTH0_DOMAIN, type Auth0JwtFixture } from '../../lib/test-helpers/auth0-jwt-stub';
 import { ERROR_CODE } from './types';
 
 
@@ -27,8 +28,9 @@ interface Env {
   SIGNING_KEYS?: string;
   ACTIVE_KEY_ID?: string;
   RECEIVER: Fetcher;
-  SUPABASE_URL: string;
-  SUPABASE_SERVICE_ROLE_KEY: string;
+  AUTH0_DOMAIN?: string;
+  AUTH0_CUSTOM_DOMAIN?: string;
+  AUTH0_AUDIENCE?: string;
   ALLOWED_ORIGINS_JSON?: string;
 }
 
@@ -60,8 +62,8 @@ const mockEnv: Env = {
   ACTIVE_KEY_ID: TEST_KEY_ID,
   SIGNING_KEYS: JSON.stringify({ [TEST_KEY_ID]: TEST_SECRET_V2 }),
   RECEIVER: mockReceiver,
-  SUPABASE_URL: 'https://supabase.test',
-  SUPABASE_SERVICE_ROLE_KEY: 'test-service-role-key',
+  AUTH0_DOMAIN: TEST_AUTH0_DOMAIN,
+  AUTH0_AUDIENCE: TEST_AUTH0_AUDIENCE,
 };
 
 // Helper to compute HMAC-SHA256 signature (matches receiver verification)
@@ -86,9 +88,15 @@ async function computeSignature(
   return [...new Uint8Array(sig)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+// /send verifies the token against the tenant's key set (PR01), so the suite signs real RS256
+// tokens with a throwaway key and serves the matching JWKS through a wrapped global fetch.
+// `jwt` is filled in by the beforeAll below.
+let jwtFixture: Auth0JwtFixture;
+const realFetch = globalThis.fetch;
+
 const validSendPayload = {
   action: 'provision_api_key',
-  jwt: 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIn0.signature',
+  jwt: '',
   name: 'My API Key',
   email: 'user@example.com',
   tier: 'starter',
@@ -128,6 +136,16 @@ function makeSendRequest(body: unknown, extraHeaders: Record<string, string> = {
     body: JSON.stringify(body),
   });
 }
+
+beforeAll(async () => {
+  jwtFixture = await createAuth0JwtFixture();
+  validSendPayload.jwt = await jwtFixture.sign({ sub: 'user123' });
+  vi.stubGlobal('fetch', jwtFixture.wrap(realFetch));
+});
+
+afterAll(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('Sender Worker', () => {
   describe('POST /send — valid provision_api_key requests', () => {
@@ -467,7 +485,7 @@ describe('Sender Worker', () => {
     // returns 200 here and a status-only test would pass while testing nothing.
     it('returns 500 and forwards nothing when no signing credential is configured', async () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-      const envMissingSecret = { RECEIVER: mockReceiver } as unknown as Env;
+      const envMissingSecret = { RECEIVER: mockReceiver, AUTH0_DOMAIN: TEST_AUTH0_DOMAIN, AUTH0_AUDIENCE: TEST_AUTH0_AUDIENCE } as unknown as Env;
       const request = makeSendRequest(validSendPayload);
       const response = await worker.fetch(request, envMissingSecret);
       expect(response.status).toBe(500);
@@ -1055,8 +1073,10 @@ describe('Sender Worker', () => {
       expect(mockReceiverFetch).not.toHaveBeenCalled();
     });
 
-    // Each of the sender's own failures reaches Sentry once, by type, with nothing from the body.
-    it('reports its own failures to Sentry by type, and not the receiver\'s', async () => {
+    // The sender's own server faults (5xx) reach Sentry once, by type, with nothing from the body.
+    // A 4xx is the caller's doing and anyone can send unlimited ones, so it is logged, never
+    // reported (PR02): a loop of bad requests must not burn the shared Sentry quota.
+    it('reports its own 5xx failures to Sentry by type, and neither 4xx nor the receiver\'s', async () => {
       const captured = vi.mocked(Sentry.captureMessage);
       captured.mockClear();
 
@@ -1068,10 +1088,24 @@ describe('Sender Worker', () => {
       );
       await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
 
-      expect(captured.mock.calls.map(([message]) => message)).toEqual(['sender.request_fields_invalid', 'sender.receiver_unreachable']);
-      expect(captured.mock.calls[0][1]).toMatchObject({ level: 'warning', tags: { code: 'INVALID_EMAIL', status: '400' }, extra: { fields: ['email'] } });
-      expect(captured.mock.calls[1][1]).toMatchObject({ level: 'error', tags: { code: 'INTERNAL_ERROR', status: '502' } });
+      expect(captured.mock.calls.map(([message]) => message)).toEqual(['sender.receiver_unreachable']);
+      expect(captured.mock.calls[0][1]).toMatchObject({ level: 'error', tags: { code: 'INTERNAL_ERROR', status: '502' } });
       expect(JSON.stringify(captured.mock.calls)).not.toContain('not-an-email');
+    });
+
+    it('still writes a log line for a 4xx it does not report', async () => {
+      const captured = vi.mocked(Sentry.captureMessage);
+      captured.mockClear();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const response = await worker.fetch(makeSendRequest({ ...validSendPayload, email: 'not-an-email' }), mockEnv);
+
+      expect(response.status).toBe(400);
+      expect(captured).not.toHaveBeenCalled();
+      expect(warn.mock.calls.map(([line]) => JSON.parse(line as string))).toContainEqual(
+        expect.objectContaining({ event: 'sender.request_fields_invalid', status: 400, level: 'warning' }),
+      );
+      warn.mockRestore();
     });
 
     it('marks an unreachable receiver with its own reason', async () => {
@@ -1149,6 +1183,131 @@ describe('Sender Worker', () => {
     });
   });
 
+  // PR01: the token is verified before anything is signed.
+  describe('POST /send — token verification', () => {
+    beforeEach(() => {
+      mockReceiverFetch.mockReset();
+    });
+
+    const rejected = async (jwt: string, env: Env = mockEnv) => {
+      const response = await worker.fetch(makeSendRequest({ ...validSendPayload, jwt }), env);
+      expect(mockReceiverFetch).not.toHaveBeenCalled();
+      return response;
+    };
+
+    it('answers 401 and forwards nothing for a token that only has the right shape', async () => {
+      const response = await rejected('eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c2VyMTIzIn0.signature');
+      expect(response.status).toBe(401);
+      expect((await response.json() as ErrorResponse).code).toBe('INVALID_AUTH');
+    });
+
+    it('answers 401 for a token issued for another audience', async () => {
+      const response = await rejected(await jwtFixture.sign({ sub: 'user123', aud: 'https://another.api' }));
+      expect(response.status).toBe(401);
+    });
+
+    it('answers 401 for a token from another issuer', async () => {
+      const response = await rejected(await jwtFixture.sign({ sub: 'user123', iss: 'https://attacker.example/' }));
+      expect(response.status).toBe(401);
+    });
+
+    it('answers 401 for an expired token', async () => {
+      const response = await rejected(await jwtFixture.sign({ sub: 'user123', exp: 1 }));
+      expect(response.status).toBe(401);
+    });
+
+    it('accepts a token issued under the custom domain when one is configured, and only then', async () => {
+      const customIssuer = 'https://auth.test.example/';
+      const token = await jwtFixture.sign({ sub: 'user123', iss: customIssuer });
+      expect((await rejected(token)).status).toBe(401);
+
+      mockReceiverResponse({ ok: true });
+      const response = await worker.fetch(
+        makeSendRequest({ ...validSendPayload, jwt: token }),
+        { ...mockEnv, AUTH0_CUSTOM_DOMAIN: 'auth.test.example' },
+      );
+      expect(response.status).toBe(200);
+    });
+
+    // Fails closed: with the vars unset every request is refused, the receiver never called.
+    it.each([
+      ['AUTH0_DOMAIN', { ...mockEnv, AUTH0_DOMAIN: undefined }],
+      ['AUTH0_AUDIENCE', { ...mockEnv, AUTH0_AUDIENCE: undefined }],
+    ])('answers 503 and forwards nothing when %s is not configured', async (_name, env) => {
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const response = await rejected(validSendPayload.jwt, env as Env);
+      expect(response.status).toBe(503);
+      expect(await response.json()).toMatchObject({ reason: 'jwt_verification_unavailable' });
+      error.mockRestore();
+    });
+
+    it('forwards a verified token to the receiver', async () => {
+      mockReceiverResponse({ ok: true });
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+      expect(response.status).toBe(200);
+      expect(mockReceiverFetch).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // PR03: valid JSON that is not an object used to throw out of the handler.
+  describe('POST /send — JSON bodies that are not objects', () => {
+    beforeEach(() => {
+      mockReceiverFetch.mockReset();
+    });
+
+    it.each([['null'], ['42'], ['"text"'], ['true'], ['[1, 2]']])('answers 400 JSON_PARSE_ERROR for %s', async (raw) => {
+      const request = new Request('https://worker.test/send', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: raw,
+      });
+
+      const response = await worker.fetch(request, mockEnv);
+
+      expect(response.status).toBe(400);
+      expect((await response.json() as ErrorResponse).code).toBe('JSON_PARSE_ERROR');
+      expect(mockReceiverFetch).not.toHaveBeenCalled();
+    });
+  });
+
+  // PR04: the receiver's Retry-After must reach the caller.
+  describe('POST /send — Retry-After from the receiver', () => {
+    beforeEach(() => {
+      mockReceiverFetch.mockReset();
+    });
+
+    it('passes Retry-After through on a 429', async () => {
+      mockReceiverFetch.mockResolvedValueOnce(new Response(
+        JSON.stringify({ error: 'slow down', code: 'RATE_LIMITED' }),
+        { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '37' } },
+      ));
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(response.status).toBe(429);
+      expect(response.headers.get('retry-after')).toBe('37');
+    });
+
+    it('exposes Retry-After to a browser caller from an allowed origin', async () => {
+      mockReceiverResponse({ ok: true });
+
+      const response = await worker.fetch(
+        makeSendRequest(validSendPayload, { origin: 'https://integritystudio.ai' }),
+        mockEnv,
+      );
+
+      expect(response.headers.get('access-control-expose-headers')).toBe('Retry-After');
+    });
+
+    it('adds no Retry-After when the receiver sent none', async () => {
+      mockReceiverResponse({ ok: true });
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(response.headers.has('retry-after')).toBe(false);
+    });
+  });
+
   describe('GET /health', () => {
     it('returns 200 with service info', async () => {
       const request = new Request('https://worker.test/health', { method: 'GET' });
@@ -1174,7 +1333,7 @@ describe('Sender Worker', () => {
     });
 
     it('all required environment variables are present in mockEnv', () => {
-      const requiredVars = ['RECEIVER', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'];
+      const requiredVars = ['RECEIVER', 'AUTH0_DOMAIN', 'AUTH0_AUDIENCE'];
 
       requiredVars.forEach((varName) => {
         expect(mockEnv).toHaveProperty(varName);

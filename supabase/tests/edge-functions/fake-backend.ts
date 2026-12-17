@@ -50,6 +50,9 @@ export type Failure =
   | { kind: 'network' }
   | { kind: 'http'; status: number; body: unknown };
 
+/** `[api] max_rows` in supabase/config.toml. */
+const POSTGREST_MAX_ROWS = 1000;
+
 const NETWORK_ERROR = (target: string) => new TypeError(`fake backend: network failure reaching ${target}`);
 
 function json(status: number, body: unknown, headers: Record<string, string> = {}): Response {
@@ -80,7 +83,7 @@ function firstUnknownColumn(table: string, columns: Iterable<string>): string | 
 function readColumns(params: URLSearchParams): string[] {
   const columns: string[] = [];
   for (const [key, value] of params) {
-    if (key === 'limit') continue;
+    if (key === 'limit' || key === 'offset') continue;
     if (key === 'select') {
       if (value !== '*') columns.push(...value.split(',').map((c) => c.trim()));
     } else if (key === 'order') {
@@ -449,8 +452,12 @@ export class FakeBackend {
       const [column, direction] = order.split('.');
       rows.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (direction === 'desc' ? -1 : 1));
     }
+    // `.range(a, b)` arrives as offset + limit. Like PostgREST, never answer with more than
+    // `max_rows` (supabase/config.toml [api]) and say nothing when it cuts the result.
+    const offset = Number(params.get('offset') ?? 0);
     const limit = params.get('limit');
-    return limit === null ? rows : rows.slice(0, Number(limit));
+    const wanted = limit === null ? Infinity : Number(limit);
+    return rows.slice(offset, offset + Math.min(wanted, POSTGREST_MAX_ROWS));
   }
 
   private respondWithRows(rows: Row[], params: URLSearchParams, wantsObject: boolean, status = 200): Response {
@@ -541,7 +548,7 @@ export class FakeBackend {
  */
 function matches(row: Row, params: URLSearchParams): boolean {
   for (const [key, value] of params) {
-    if (key === 'select' || key === 'limit' || key === 'order') continue;
+    if (key === 'select' || key === 'limit' || key === 'offset' || key === 'order') continue;
     if (value === 'is.null') {
       if (row[key] !== null && row[key] !== undefined) return false;
       continue;

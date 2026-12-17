@@ -21,8 +21,6 @@ describe('resolveOutboundSigningKey()', () => {
   const BASE_ENV = {
     SHARED_SECRET: 'base-secret',
     RECEIVER: {} as Fetcher,
-    SUPABASE_URL: 'https://supabase.example.com',
-    SUPABASE_SERVICE_ROLE_KEY: 'service-role-key',
   };
 
   it('returns rotated secret and keyId when ACTIVE_KEY_ID is found in SIGNING_KEYS', () => {

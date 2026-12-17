@@ -43,6 +43,13 @@ enabled = true
 # SENTRY_DSN secret is bound.
 [vars]
 SENTRY_ENVIRONMENT = "production"
+# What /send verifies a token against (PR01). The same tenant, custom domain and audience as
+# api-gateway's [vars]: the app's access token is minted for that API, and an `iss` of either
+# hostname names the one key set. Unset, /send answers 503 to every request rather than
+# forwarding a token it never checked.
+AUTH0_DOMAIN = "dev-68gg87ow4mg4kzyo.us.auth0.com"
+AUTH0_CUSTOM_DOMAIN = "auth.integritystudio.ai"
+AUTH0_AUDIENCE = "https://api.integritystudio.dev"
 
 # --- dev environment (`npm run deploy`) -------------------------------------
 # Publishes to a separate Worker. Previously `npm run deploy` published straight
@@ -129,10 +136,16 @@ enabled = true
 #     into dev — that yields a second production-capable Worker, not a dev environment
 #     (CLAUDE.md, BACKLOG.md CR11). Without the pair, dev /send 500s SIGNING_KEY_UNRESOLVED
 #     and forwards nothing.
-#   SUPABASE_URL               — Supabase project URL
-#   SUPABASE_SERVICE_ROLE_KEY  — Supabase service role key
-#   AUTH0_DOMAIN, AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, AUTH0_CLI_ID, AUTH0_CLI_SECRET,
-#   AUTH0_AUDIENCE             — no longer read (CR49: the inline /signup, /signin and
+#   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY
+#                              — no longer read, and no longer declared in `Env` (PR06): nothing in
+#                                this Worker calls Supabase, and a service-role key bypasses RLS on
+#                                an internet-facing Worker for no reason. Still bound as secrets
+#                                until deleted: `wrangler secret delete SUPABASE_SERVICE_ROLE_KEY`
+#                                (and SUPABASE_URL), on production and with `--env dev`.
+#   AUTH0_DOMAIN, AUTH0_CUSTOM_DOMAIN, AUTH0_AUDIENCE
+#                              — plain `vars` above, read by /send to verify the token (PR01).
+#   AUTH0_CLIENT_ID, AUTH0_CLIENT_SECRET, AUTH0_CLI_ID, AUTH0_CLI_SECRET
+#                              — no longer read (CR49: the inline /signup, /signin and
 #                                /forgot-password routes were removed); unbound from
 #                                sender-worker and sender-worker-dev 2026-10-07.
 #   ALLOWED_ORIGINS_JSON       — JSON array of allowed CORS origins (optional; defaults to integritystudio.ai and integritystudio.dev, apex and www — workers/lib/http/cors.ts)
@@ -154,3 +167,7 @@ enabled = true
 [env.dev.vars]
 ALLOWED_ORIGINS_JSON = '["http://localhost:8080"]'
 SENTRY_ENVIRONMENT = "development"
+# The DEV tenant, as in api-gateway's [env.dev.vars]; the dev tenant has no custom domain.
+# Never the production tenant: sender-worker-dev would then accept production tokens.
+AUTH0_DOMAIN = "dev-njjmghdzm23uy0p7.us.auth0.com"
+AUTH0_AUDIENCE = "https://api.integritystudio.dev"

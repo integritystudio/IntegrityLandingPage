@@ -24,6 +24,8 @@ const TOKEN_BYTES = 32;
 const KEY_PREFIX_CHARS = 8;
 const HEX_RADIX = 16;
 export const ROTATE_KEY_NOT_FOUND = "Key not found or already revoked";
+export const ROTATE_KEY_CONFLICT = "Key was rotated or revoked by another request; nothing changed";
+const ROTATE_RACED_KEEPING_BINDINGS = "The previous key was rotated by another request at the same time. This key holds its provider-account bindings and is live, as is the other request's replacement; revoke whichever you do not want";
 const OLD_KEY_NOT_REVOKED = "New key issued, but the previous key could not be revoked and still works; revoke previousKeyId";
 const BINDINGS_NOT_MOVED = "Failed to move the key's provider-account bindings to the new key. Old key is unchanged.";
 const BINDINGS_MOVE_UNKNOWN = "Whether the key's bindings moved is unknown; the old key still works. Rotate again to replace whichever key they are on.";
@@ -199,13 +201,29 @@ export async function rotateApiKey(deps: HandlerDeps, supabase: SupabaseClient, 
   // revoked: deleting it first would leave a row that says active for a key ingest refuses.
   // Either failure still hands back the new token, which is live, with a warning naming the
   // old key; api-keys-revoke on previousKeyId finishes the job.
-  const { error: revokeError } = await supabase
+  // Conditional on the key still being active: of two concurrent rotates of one key, only
+  // the one whose revoke matches a row may keep its replacement. The other has minted a
+  // second live key, so it is rolled back and refused.
+  const { data: revokedRows, error: revokeError } = await supabase
     .from("api_keys")
     .update({ status: "revoked", revoked_at: new Date().toISOString() })
     .eq("id", oldKey.id)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .eq("status", "active")
+    .select("id");
+  const lostRace = !revokeError && (revokedRows ?? []).length === 0;
+  if (lostRace && movedDigests.length === 0) {
+    console.error(`Old key ${oldKey.id} was revoked by another call during rotation; rolling back ${newKey.id}`);
+    await rollBackNewKey([newKvKey]);
+    return errorResponse(ROTATE_KEY_CONFLICT, 409);
+  }
   let warning: string | undefined;
-  if (revokeError) {
+  if (lostRace) {
+    // The bindings already moved to this key, and rolling it back would revoke them with it
+    // (20261213000000). Keep it, and say so: the other call's replacement is live as well.
+    console.error(`Old key ${oldKey.id} was revoked by another call; keeping ${newKey.id}, which holds its bindings`);
+    warning = ROTATE_RACED_KEEPING_BINDINGS;
+  } else if (revokeError) {
     console.error(`Failed to revoke old key ${oldKey.id}: ${revokeError.message}`);
     warning = OLD_KEY_NOT_REVOKED;
   } else {

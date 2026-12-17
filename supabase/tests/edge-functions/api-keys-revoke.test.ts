@@ -132,6 +132,21 @@ describe('api-keys-revoke: which key', () => {
   });
 });
 
+describe('api-keys-revoke: database failures', () => {
+  // Only PGRST116 means "no such key". Anything else is the database, which the caller must
+  // be able to tell apart from a missing key, since only one of them is worth retrying.
+  it('answers 503, not 404, on a 500 from PostgREST reading the key, and touches nothing', async () => {
+    const { revoke, backend, kvValue } = setup();
+    backend.fail('select:api_keys', { kind: 'http', status: 500, body: { code: 'XX000', message: 'boom' } });
+
+    const res = await revoke();
+
+    expect(res.status).toBe(503);
+    expect(backend.rows('api_keys')[0]).toMatchObject({ status: 'active', revoked_at: null });
+    expect(kvValue(AUTH_KV_KEY)).toBe(AUTH_KV_VALUE);
+  });
+});
+
 describe('api-keys-revoke: configuration', () => {
   it.each(['CLOUDFLARE_ACCOUNT_ID', 'CLOUDFLARE_API_TOKEN', 'KV_NAMESPACE_ID'])(
     'answers 500 without %s before revoking the row, so it never leaves the KV record live',
