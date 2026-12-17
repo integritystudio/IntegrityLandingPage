@@ -519,7 +519,7 @@ void main() {
     });
 
     test('uses empty string for missing org_id', () {
-      final data = EntitlementsData.fromJson({'entitlements': {}});
+      final data = EntitlementsData.fromJson({'entitlements': <String, dynamic>{}});
 
       expect(data.orgId, '');
     });

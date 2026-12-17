@@ -259,7 +259,7 @@ class ProvisioningService {
     });
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.post(
+        final response = await _dio.post<dynamic>(
           '$_senderWorkerUrl/send',
           data: body,
           options: Options(
@@ -379,7 +379,7 @@ class ProvisioningService {
 
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.get(
+        final response = await _dio.get<dynamic>(
           '$receiverUrl/health',
           options: Options(
             // Accept all non-null status codes — HTTP errors are handled in
@@ -433,7 +433,7 @@ class ProvisioningService {
   static Future<BootstrapResponse> bootstrap({required String jwt}) async {
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.post(
+        final response = await _dio.post<dynamic>(
           '$_apiGatewayUrl/bootstrap',
           options: Options(
             headers: {

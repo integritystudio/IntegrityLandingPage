@@ -727,7 +727,7 @@ void main() {
       browser.write(BrowserStore.session, 'auth0_session', jsonEncode(session.toJson()));
       // The restored dashboard fetches its orgs; answer at once so no timer outlives the test.
       DashboardService.setDioForTesting(
-          dioWithMockAdapter(MockHttpAdapter()..stubJson('GET', {'organizations': []})));
+          dioWithMockAdapter(MockHttpAdapter()..stubJson('GET', {'organizations': <dynamic>[]})));
       addTearDown(DashboardService.resetDio);
 
       final path = await navigateTo(tester, Routes.dashboard);

@@ -250,7 +250,7 @@ class ContactService {
   /// and race conditions from concurrent submissions.
   static Future<String?> _fetchCsrfToken() async {
     try {
-      final response = await _dio.get(_contactApiUrl);
+      final response = await _dio.get<dynamic>(_contactApiUrl);
       if (response.data is! Map<String, dynamic>) return null;
       final data = response.data as Map<String, dynamic>;
       return data['csrfToken'] as String?;
@@ -318,7 +318,7 @@ class ContactService {
 
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.post(
+        final response = await _dio.post<dynamic>(
           _contactApiUrl,
           data: jsonEncode(payload.formData.toJson()),
           options: Options(

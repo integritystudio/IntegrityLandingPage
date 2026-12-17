@@ -49,8 +49,8 @@ void main() {
     final unavailable = <String, void Function(MockHttpAdapter)>{
       'no team org': (a) => a.stubJson('GET', {'domain': 'acme.com', 'team': null, 'member': false}, path: _teamPath),
       'a team with no id': (a) => a.stubJson('GET', {'team': {'name': 'acme.com'}}, path: _teamPath),
-      'a 401': (a) => a.stubJson('GET', {'error': {}}, statusCode: 401, path: _teamPath),
-      'a 500': (a) => a.stubJson('GET', {'error': {}}, statusCode: 500, path: _teamPath),
+      'a 401': (a) => a.stubJson('GET', {'error': <String, dynamic>{}}, statusCode: 401, path: _teamPath),
+      'a 500': (a) => a.stubJson('GET', {'error': <String, dynamic>{}}, statusCode: 500, path: _teamPath),
       'a network error': (a) => a.stubError('GET', DioExceptionType.connectionError, path: _teamPath),
     };
     unavailable.forEach((label, arrange) {

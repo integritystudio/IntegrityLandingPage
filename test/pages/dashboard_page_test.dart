@@ -234,7 +234,7 @@ void main() {
       Auth0Service.setForTesting(browser: browser);
       DashboardService.setDioForTesting(dioWithMockAdapter(
           MockHttpAdapter()
-            ..stubJson('GET', {'organizations': []}, path: '/v1/orgs')
+            ..stubJson('GET', {'organizations': <dynamic>[]}, path: '/v1/orgs')
             ..stubJson('GET', noTeam, path: '/v1/me/team')));
     });
 

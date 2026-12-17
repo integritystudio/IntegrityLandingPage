@@ -245,7 +245,7 @@ class DashboardService {
     }
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.get(
+        final response = await _dio.get<dynamic>(
           '$_apiGatewayUrl/v1/orgs/$orgId/billing-status',
           options: Options(
             headers: {'Authorization': 'Bearer $jwt'},
@@ -323,7 +323,7 @@ class DashboardService {
     }
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.get(
+        final response = await _dio.get<dynamic>(
           '$_apiGatewayUrl/v1/orgs/$orgId/usage/summary',
           options: Options(
             headers: {'Authorization': 'Bearer $jwt'},
@@ -400,7 +400,7 @@ class DashboardService {
     }
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.get(
+        final response = await _dio.get<dynamic>(
           '$_apiGatewayUrl/v1/orgs/$orgId/entitlements',
           options: Options(
             headers: {'Authorization': 'Bearer $jwt'},
@@ -475,7 +475,7 @@ class DashboardService {
     }
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.get(
+        final response = await _dio.get<dynamic>(
           '$_apiGatewayUrl/v1/orgs/$orgId/quota/status',
           options: Options(
             headers: {'Authorization': 'Bearer $jwt'},
@@ -551,7 +551,7 @@ class DashboardService {
     }
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.post(
+        final response = await _dio.post<dynamic>(
           '$_apiGatewayUrl/v1/orgs/$orgId/billing-portal',
           options: Options(
             headers: {'Authorization': 'Bearer $jwt'},
@@ -632,7 +632,7 @@ class DashboardService {
     }
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.post(
+        final response = await _dio.post<dynamic>(
           '$_apiGatewayUrl/v1/orgs/$orgId/checkout-session',
           data: {'plan': plan},
           options: Options(
@@ -730,7 +730,7 @@ class DashboardService {
   static Future<OrgListResponse> fetchOrgList({required String jwt}) async {
     for (var attempt = 0; attempt <= _maxRetries; attempt++) {
       try {
-        final response = await _dio.get(
+        final response = await _dio.get<dynamic>(
           '$_apiGatewayUrl/v1/orgs',
           options: Options(
             headers: {'Authorization': 'Bearer $jwt'},
@@ -803,7 +803,7 @@ class DashboardService {
   /// failure is reported as [TeamUnavailable] and the offer is simply not shown.
   static Future<TeamStatusResponse> fetchTeamStatus({required String jwt}) async {
     try {
-      final response = await _dio.get(
+      final response = await _dio.get<dynamic>(
         '$_apiGatewayUrl/v1/me/team',
         options: Options(
           headers: {'Authorization': 'Bearer $jwt'},
@@ -838,7 +838,7 @@ class DashboardService {
   /// Join the team org for the caller's verified email domain (POST /v1/me/team, CR54).
   static Future<JoinTeamResponse> joinTeam({required String jwt}) async {
     try {
-      final response = await _dio.post(
+      final response = await _dio.post<dynamic>(
         '$_apiGatewayUrl/v1/me/team',
         options: Options(
           headers: {'Authorization': 'Bearer $jwt'},

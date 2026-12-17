@@ -245,7 +245,7 @@ void main() {
       test('footerLinkGroups returns correct structure', () {
         final groups = ContentLoader.footerLinkGroups;
         expect(groups[0]['title'], equals('Product'));
-        expect(groups[0]['links'], isA<List>());
+        expect(groups[0]['links'], isA<List<dynamic>>());
       });
 
       test('statusMetrics returns correct structure', () {
@@ -263,7 +263,7 @@ void main() {
       test('resourcesDocumentation returns correct structure', () {
         final docs = ContentLoader.resourcesDocumentation;
         expect(docs[0]['title'], equals('Getting Started'));
-        expect(docs[0]['popular_topics'], isA<List>());
+        expect(docs[0]['popular_topics'], isA<List<dynamic>>());
       });
 
       test('resourcesFeaturedPosts returns correct structure', () {
