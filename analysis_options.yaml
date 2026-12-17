@@ -27,6 +27,13 @@ analyzer:
     todo: ignore
 include: package:flutter_lints/flutter.yaml
 
+# Read by `dart format`. Not enforced anywhere yet: CI does not run the formatter and the tree
+# is not formatted to it. `preserve` keeps the trailing commas the code already has (the
+# `require_trailing_commas` lint below still applies).
+formatter:
+  page_width: 100
+  trailing_commas: preserve
+
   # A list of all available lints
   # and their documentation is published at https://dart.dev/lints.
   #
