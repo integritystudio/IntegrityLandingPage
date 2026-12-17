@@ -155,9 +155,11 @@ enabled = true
 #                                sender-worker-dev 2026-12-08 (APP_BASE_URL was never bound).
 #   SENTRY_DSN                 — Sentry DSN (optional; unset = no reporting). Reports unhandled
 #                                exceptions.
-#                                prd binds the `integritystudio-ai` project, the receiver's, from
-#                                Doppler SENTRY_OBTOOL_DASHBOARD_DSN. NOT Doppler's SENTRY_DSN,
-#                                which is the unrelated `tcad-scraper-backend` project.
+#                                prd binds the `integritystudio-auth` project (2026-12-17), from
+#                                Doppler SENTRY_INTEGRITYSTUDIO_AUTH_DSN; it was the receiver's
+#                                `integritystudio-ai` project (SENTRY_OBTOOL_DASHBOARD_DSN) before.
+#                                NOT Doppler's SENTRY_DSN, which is the unrelated
+#                                `tcad-scraper-backend` project.
 
 # Local development: the Flutter app served at localhost:8080 signs in against the dev
 # Workers, so dev (and only dev) allows that origin. An explicit list replaces the
