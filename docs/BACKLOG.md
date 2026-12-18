@@ -792,7 +792,7 @@ Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys
 - `api-keys-list` handler tests: added in `fix/bug-detective-2026-12-16` / PR #47, now merged.
 - Sender `RequestData` Sentry filter: `cacf596` replaced the mocked SDK with the real client posting to a test DSN; the envelope is read and checked for PII.
 - Tier-copy note: `api-key-rotate.ts` now carries a comment explaining that the tier is copied from the old key intentionally (a rotation must never downgrade); `api-keys-rotate.test.ts` has a dedicated test for this behaviour (`copies the tier from the old key, not from the org's current plan`, 2026-12-18).
-- Receiver-signature half: deferred to observability-toolkit `SENDER-RECEIVER-SIGNATURE-CONTRACT` (receiver lives in another repo).
+- Sender-to-receiver signature: one shared vector (secret, timestamp, body, expected hex) asserted by `workers/sender-worker/src/index.test.ts` and by the receiver's `signature-contract.test.ts` in observability-toolkit (2026-12-17). The code list is published too: the receiver's `error-codes.json`, copied to `workers/sender-worker/src/receiver-error-codes.json`, where a test requires a description or a bare-list entry for each code and reason.
 
 
 ## Bug-detective follow-ups 2026-12-16 (BD01–BD07)

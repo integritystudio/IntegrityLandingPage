@@ -11,6 +11,8 @@ import { DEFAULT_ALLOWED_ORIGINS } from '../../lib/http/cors';
 import {
   CONTENT_TYPES,
   ERROR_CODE,
+  ERROR_DESCRIPTIONS,
+  REASON_DESCRIPTIONS,
   HEADER_NAMES,
   PAGES_PREVIEW_HOST_SUFFIX,
   RECEIVER_PATHS,
@@ -32,6 +34,8 @@ interface ErrorResponse {
 type ApiResponse = SuccessResponse | ErrorResponse;
 
 import worker, { _resetSentryOnce, _isSentryOnceSent } from './index';
+import { signMessage } from './crypto';
+import receiver from './receiver-error-codes.json';
 
 // Mock receiver service binding
 const mockReceiverFetch = vi.fn<(...args: unknown[]) => Promise<Response>>();
@@ -1124,6 +1128,24 @@ describe('Sender Worker', () => {
       expect(body.description).toEqual(expect.any(String));
     });
 
+    // The signature contract with observability-toolkit's receiver, whose
+    // signature-contract.test.ts holds the same vector and header names: change both, or
+    // production answers 401 INVALID_SIGNATURE.
+    it('signs the shared vector to the value the receiver accepts', async () => {
+      await expect(signMessage('signature-contract-secret', '1798000000000.{"action":"vector_probe","name":"Zoë key"}'))
+        .resolves.toBe('62f9dcb17326fce4dd27e86f57a126e68d13ee686fb8665a245472a07f838b85');
+    });
+
+    it('signs `timestamp.body` under the header names the receiver reads', async () => {
+      mockReceiverResponse({ ok: true }, 201);
+
+      await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      const [, init] = mockReceiverFetch.mock.calls[0] as [string, { headers: Record<string, string>; body: string }];
+      expect(init.headers['x-key-id']).toBe(TEST_KEY_ID);
+      expect(init.headers['x-signature']).toBe(await signMessage(TEST_SECRET_V2, `${init.headers['x-timestamp']}.${init.body}`));
+    });
+
     it('leaves an invalid-JSON error body unchanged', async () => {
       mockReceiverFetch.mockResolvedValueOnce(
         new Response('not json {', {
@@ -1265,4 +1287,27 @@ describe('Sender Worker', () => {
     });
   });
 
+});
+
+// receiver-error-codes.json is a copy of observability-toolkit's
+// services/api-provisioning-receiver/error-codes.json: copy it again when that changes.
+// What is bare belongs to inbox actions `/send` never forwards.
+describe('receiver error codes', () => {
+  const BARE_CODES = [
+    'ACCOUNT_ALREADY_BOUND', 'JUDGE_CONFIG_CONFLICT', 'JUDGE_CONFIG_ERROR', 'JUDGE_CONFIG_UNAVAILABLE',
+    'JUDGE_KEY_MISSING', 'JUDGE_MODEL_UNSUPPORTED', 'JUDGE_PROVIDER_MISMATCH', 'KEY_ALREADY_BOUND',
+    'KEY_REVOKE_FAILED', 'key_binding_policy_forbidden', 'key_binding_policy_key_shared',
+    'provider_account_key_not_active', 'provider_account_not_found',
+  ];
+  const BARE_REASONS = ['ai_gateway_failed', 'supabase_failed'];
+
+  it('describes every code, or lists it as bare', () => {
+    const undescribed = receiver.codes.filter((code) => !Object.hasOwn(ERROR_DESCRIPTIONS, code));
+    expect(undescribed).toEqual(BARE_CODES);
+  });
+
+  it('describes every reason, or lists it as bare', () => {
+    const undescribed = receiver.reasons.filter((reason) => !Object.hasOwn(REASON_DESCRIPTIONS, reason));
+    expect(undescribed).toEqual(BARE_REASONS);
+  });
 });
