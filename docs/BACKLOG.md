@@ -760,9 +760,11 @@ Every 400/401/403 goes to the Sentry project the receiver alerts from, and the s
 ### PR04: the receiver's `Retry-After` is dropped
 **Priority:** P3 | `src/index.ts` `forwardToReceiver` rebuilds the response with `Content-Type` only, though the sender's own descriptions point at the header. **Fix:** copy it through and expose it in CORS.
 
-### PR05: smaller sender contract gaps
+### PR05: smaller sender contract gaps — **Done 2026-12-17**
 **Priority:** P4 | `src/types.ts`
-The `key_service_failed` description says a retry cannot help, also on the receiver's retryable 503; several receiver codes have no description; any `TypeError` while reading the receiver's answer is reported as "nothing was provisioned", including one after a key was minted.
+✅ **Done 2026-12-17** (`b9efbc5`; not deployed until pushed to `main`, which ships `sender-worker` through CI) — `key_service_failed` now says a 4xx repeats and a 503 is transient. Descriptions added for the receiver reasons and codes `/send` can reach (`rate_limit_user_provider_accounts`, `nonce_store_failed`, `key_cleanup_failed_no_request_id`; `DEPENDENCY_UNAVAILABLE`/`REFUSED`, `INVALID_SIGNATURE`/`TIMESTAMP`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `MISSING_AUTH_HEADERS`); the judge-config, key-binding and provider-account codes are left out because `/send` forwards only `provision_api_key`. The receiver's body is read in its own `try`: a failure there answers 502 `receiver_response_unreadable`, not `receiver_unreachable`. The receiver-side half is filed in observability-toolkit as `SENDER-RECEIVER-SIGNATURE-CONTRACT`.
+
+Was: The `key_service_failed` description says a retry cannot help, also on the receiver's retryable 503; several receiver codes have no description; any `TypeError` while reading the receiver's answer is reported as "nothing was provisioned", including one after a key was minted.
 
 ### PR06: an unused service-role key is bound to the sender
 **Priority:** P3 | `src/types.ts`, `wrangler.toml`
