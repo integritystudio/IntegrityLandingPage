@@ -851,9 +851,11 @@ Then check `npx wrangler secret list --name sender-worker` (and `--env dev`) sho
 
 Left open by the `/code-review` and `/bug-detective` runs that followed the stale-event guards (`1edabfc`, `baeb95a`) and the one-time-invoice skip (`cc6e84e`), which are deployed and described in [docs/changelog/1.4/CHANGELOG.md](changelog/1.4/CHANGELOG.md). The review's other findings were fixed in the same pass.
 
-### SW01: the stale-event guard is skipped when the org holds no live subscription
+### ✅ SW01 — done (2026-12-18): stale guard extended to cover a terminal current subscription
+
 **Priority:** P4 | `workers/stripe-webhook/src/handlers/subscription.ts` `staleForOrg`
-`staleForOrg` treats "no live row" as "not stale". A delete or terminal update for an old subscription replayed after the new one has itself reached a terminal status (`incomplete_expired` counts) therefore still overwrites that row with the old subscription as `canceled` and bumps `quota_version`. The org ends in `canceled` / `starter` either way, which is correct, so the cost is only the clobbered row. **Fix, if it matters:** compare against the org's most recent subscription row, or read the customer's current subscriptions through the Stripe reader.
+
+Added `findCurrentSubscriptionId` to `SupabaseAdmin` and `createSupabaseAdmin` (no status filter — reads the one row the org holds regardless of status). `staleForOrg` now falls through to it when `findLiveSubscriptionId` returns `null`: if the org's current row is for a different subscription, the event is stale. A test covers the scenario (stale delete for `sub_old` while the org's row holds `sub_new` in a terminal status). 327 stripe-webhook tests pass; TypeScript clean. Not deployed; next stripe-webhook deploy picks it up.
 
 ### SW02: the terminal-status list is written out in two queries
 **Priority:** P4 | `workers/stripe-webhook/src/supabase.ts` `findLiveSubscriptionId`, `listLiveSubscriptionRows`

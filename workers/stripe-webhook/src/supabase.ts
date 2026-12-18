@@ -451,6 +451,24 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   }
 
   /**
+   * The subscription the org holds right now, regardless of status. `subscriptions` has at most
+   * one row per org; this is used to detect stale events when the live subscription itself is
+   * in a terminal state (so `findLiveSubscriptionId` would return `null`).
+   */
+  async function findCurrentSubscriptionId(
+    orgId: string,
+  ): Promise<{ ok: true; stripeSubscriptionId: string | null } | Err> {
+    const result = await sb.query<{ stripe_subscription_id: string }>('subscriptions', {
+      select: 'stripe_subscription_id',
+      filters: [{ column: 'organization_id', operator: 'eq', value: orgId }],
+      limit: 1,
+      single: true,
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    return { ok: true, stripeSubscriptionId: result.data?.stripe_subscription_id ?? null };
+  }
+
+  /**
    * The billing state of every org whose `column` is in `values`, read in chunks so the
    * `in` list stays inside a URL.
    */
@@ -485,6 +503,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     abandonDeadLetter,
     listLiveSubscriptionRows,
     findLiveSubscriptionId,
+    findCurrentSubscriptionId,
     findOrgBillingBy,
   };
 }
