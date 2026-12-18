@@ -866,9 +866,11 @@ Was: pre-existing. The update path resolves the org with `resolveOrgId`, which l
 
 Was (reported, not verified when filed): **Not verified against the code, reported by the review.** A signed body with no `id` would reach `isEventProcessed`, `claimEvent` and `addDeadLetter` with an undefined `stripe_event_id`, which serialises as `eq.undefined` or inserts a null key, so the answer is a confusing 500 or a bad row. Stripe always sends an id and the signature must verify, so this needs a signed malformed body. **Fix:** reject a missing or non-string `id` as a missing `type` is rejected; confirm first by reading the handler.
 
-### SW05: two gaps in what the cron tests prove
+### ✅ SW05 — done (2026-12-17): two gaps in what the cron tests prove
 **Priority:** P4 | `workers/stripe-webhook/src/index.test.ts`
-The routing table runs with no `STRIPE_SECRET_KEY`, so for `checkout.session.expired`, `checkout.session.async_payment_failed` and `invoice.payment_action_required` it asserts a log or warn line ("nothing to write", "writes nothing"), which discriminates between handlers but is tied to message text, and never exercises their with-reader behaviour (write Stripe's current state). Nor does any test run a stale delete or a stale terminal update through the router and the cron end to end; the guard is tested at handler level only. **Fix:** a with-reader variant of the three rows, and one cron test replaying a dead-lettered `deleted` for `sub_old` while the org holds `sub_new`.
+✅ **Done 2026-12-17** (`8baaeac`) — Four tests added to `describe('runReconciliation')`. (1) `it.each` over all three "nothing-to-write" event types with `STRIPE_SECRET_KEY` bound: confirms the cron routes through `syncSubscription` and writes `POST subscriptions` with Stripe's current state rather than logging "nothing to write". (2) Stale-delete cron test: dead letter for `customer.subscription.deleted` for `sub_old` while org holds `sub_new` → stale guard fires, `stateWrites === []`, dead letter resolved. All 326 tests pass.
+
+Was: The routing table runs with no `STRIPE_SECRET_KEY`, so for `checkout.session.expired`, `checkout.session.async_payment_failed` and `invoice.payment_action_required` it asserts a log or warn line ("nothing to write", "writes nothing"), which discriminates between handlers but is tied to message text, and never exercises their with-reader behaviour (write Stripe's current state). Nor does any test run a stale delete or a stale terminal update through the router and the cron end to end; the guard is tested at handler level only. **Fix:** a with-reader variant of the three rows, and one cron test replaying a dead-lettered `deleted` for `sub_old` while the org holds `sub_new`.
 
 ## Provisioning test audit 2026-12-14 (TA01–TA15)
 
