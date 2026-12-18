@@ -1,0 +1,6 @@
+# Commits that only reformat. Used by `git blame` once configured:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+# GitHub reads this file automatically.
+
+# style: format the Dart tree to the configured page width
+be40f0a168202485ca5ce2c1c1a2fc1f20b928d3
