@@ -252,6 +252,10 @@ test.describe('Web Platform: Consent Manager Web Storage (#76)', () => {
 
     await page.evaluate(({ key }) => localStorage.setItem(key, '{invalid json!!!}'), { key: KEY });
 
+    // Errors from the initial load are unrelated to the corrupted-data scenario;
+    // reset before the reload so only the reload's errors count against the assertion.
+    consoleErrors.length = 0;
+
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
     await settleCanvas(page, GTM_INJECT_SETTLE_MS);
