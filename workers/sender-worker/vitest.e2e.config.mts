@@ -47,12 +47,60 @@ const E2E_SIGNING_KEYS = JSON.stringify({ [E2E_KEY_ID]: "e2e-rotated-secret-v2" 
  * the real one lives in observability-toolkit — but it is written independently of the
  * sender's signing code.
  *
- * A verified request is answered `{ ok: true, received: body, keyId, verified: true }`, which
- * is what the suite's `/send` cases assert against. The echoed `keyId` lets the suite prove the
+ * A verified request is answered `{ ok: true, received: body, keyId, verified: true,
+ * forwardedFor }`, which is what the suite's `/send` cases assert against; a `name` that is a key
+ * of `RECEIVER_SCENARIOS` gets that canned answer instead, after the same verification. The echoed `keyId` lets the suite prove the
  * header survives the real service-binding subrequest in workerd.
  */
+/**
+ * What the stub answers, once the signature has verified, when a request's `name` is one of
+ * these keys instead of an ordinary name (TS40). Every case a unit test used to fake with a
+ * `vi.fn` receiver now runs through the real service binding: the answer crosses a `Fetcher`,
+ * its body and headers are re-read by `forwardToReceiver`, and the browser-facing headers are
+ * added on top. The codes are literals: importing the sender's table here makes Vite warn about
+ * loading `src/types.ts` as CommonJS, and the suite's description assertions (looked up by the
+ * sender's own constants) fail if a renamed code leaves a scenario describing nothing.
+ */
+const RECEIVER_SCENARIOS = {
+  "scenario:created": {
+    status: 201,
+    json: { ok: true, token: "obtk_" + "a".repeat(64), keyId: "key-uuid-1234", prefix: "obtk_", tier: "starter" },
+  },
+  "scenario:plain-error": { status: 401, json: { error: "invalid signature" } },
+  "scenario:known-code": { status: 400, json: { error: "key not found", code: "MISSING_FIELDS" } },
+  "scenario:membership-inactive": {
+    status: 403,
+    json: { error: "your membership of this organization is not active; no key was created", code: "ORG_MEMBERSHIP_INACTIVE" },
+  },
+  "scenario:rate-limited": {
+    status: 429,
+    json: {
+      error: "too many API key requests for this account; try again in about 12 minutes",
+      code: "RATE_LIMITED",
+      reason: "rate_limit_user",
+      details: { retryAfterSeconds: 700 },
+    },
+    headers: { "retry-after": "37" },
+  },
+  "scenario:unknown-reason": {
+    status: 429,
+    json: { error: "x", code: "QUOTA_EXCEEDED", reason: "some_future_reason" },
+  },
+  "scenario:described": {
+    status: 400,
+    json: { error: "bad input", code: "MISSING_FIELDS", description: "already set" },
+  },
+  "scenario:unknown-code": { status: 500, json: { error: "something obscure", code: "TOTALLY_UNKNOWN_CODE_XYZ" } },
+  "scenario:success-with-code": {
+    status: 200,
+    json: { ok: true, code: "MISSING_FIELDS" },
+  },
+  "scenario:non-json": { status: 502, text: "gateway error", headers: { "content-type": "text/plain" } },
+};
+
 const RECEIVER_STUB_SCRIPT = `
 const KEYS = ${E2E_SIGNING_KEYS};
+const SCENARIOS = ${JSON.stringify(RECEIVER_SCENARIOS)};
 const REPLAY_WINDOW_MS = ${REPLAY_WINDOW_MS};
 const reject = () => Response.json({ error: "Invalid signature", code: "INVALID_SIGNATURE" }, { status: 401 });
 
@@ -81,7 +129,17 @@ export default {
 
     let received = {};
     try { received = JSON.parse(raw); } catch {}
-    return Response.json({ ok: true, received, keyId, verified: true });
+    const scenario = Object.hasOwn(SCENARIOS, received.name) ? SCENARIOS[received.name] : undefined;
+    if (scenario !== undefined) {
+      const headers = scenario.headers ?? {};
+      return scenario.text !== undefined
+        ? new Response(scenario.text, { status: scenario.status, headers })
+        : Response.json(scenario.json, { status: scenario.status, headers });
+    }
+    return Response.json({
+      ok: true, received, keyId, verified: true,
+      forwardedFor: request.headers.get("x-forwarded-for"),
+    });
   },
 };
 `;

@@ -13,6 +13,7 @@ import { SELF, env } from "cloudflare:test";
 // `fetchMock` was removed from `cloudflare:test` in the pool's Vitest v4 line;
 // `./e2e-fetch-mock` reimplements the slice of that API this suite uses.
 import { fetchMock } from "./e2e-fetch-mock";
+import { CORS_EXPOSE_HEADERS, ERROR_CODE, ERROR_DESCRIPTIONS, HEADER_NAMES, REASON_DESCRIPTIONS } from "./types";
 
 // /send verifies the token (PR01), so the suite signs real RS256 tokens with a throwaway key and
 // answers the JWKS request itself; every other outbound call still reaches fetchMock.
@@ -113,6 +114,128 @@ describe("POST /send — valid provision_api_key", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { keyId: string | null };
     expect(body.keyId).toBe("v2");
+  });
+});
+
+// TS40: what /send does with the receiver's answer, run through the real service binding. The
+// stub answers a canned response (RECEIVER_SCENARIOS in vitest.e2e.config.mts) once it has
+// verified the signature, selected by `name`. The unit suite keeps the answers a real receiver
+// cannot be made to give: a thrown TypeError, a thrown non-Error, a body with no content-type,
+// an invalid-JSON error body.
+describe("POST /send — the receiver's answer", () => {
+  const PRIMARY_ORIGIN = "https://integritystudio.ai";
+
+  const send = (overrides: Record<string, unknown> = {}, headers: Record<string, string> = {}) =>
+    SELF.fetch("https://worker.test/send", {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify({ ...validSendPayload, ...overrides }),
+    });
+  const scenario = (name: string, headers: Record<string, string> = {}) => send({ name: `scenario:${name}` }, headers);
+
+  it("forwards the client IP as X-Forwarded-For, and omits it when there is none", async () => {
+    const withIp = await (await send({}, { [HEADER_NAMES.CF_CONNECTING_IP]: "203.0.113.9" })).json() as { forwardedFor: string | null };
+    const without = await (await send()).json() as { forwardedFor: string | null };
+
+    expect(withIp.forwardedFor).toBe("203.0.113.9");
+    expect(without.forwardedFor).toBeNull();
+  });
+
+  it("proxies a 201 key response unchanged", async () => {
+    const res = await scenario("created");
+
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({
+      ok: true, token: `obtk_${"a".repeat(64)}`, keyId: "key-uuid-1234", prefix: "obtk_", tier: "starter",
+    });
+  });
+
+  it("passes an error without a code through unchanged", async () => {
+    const res = await scenario("plain-error");
+
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "invalid signature" });
+  });
+
+  describe("error-body enrichment", () => {
+    const body = async (res: Response) => await res.json() as Record<string, unknown>;
+
+    it("attaches a description for a known receiver code", async () => {
+      const res = await scenario("known-code");
+
+      expect(res.status).toBe(400);
+      expect((await body(res)).description).toBe(ERROR_DESCRIPTIONS[ERROR_CODE.MISSING_FIELDS]);
+    });
+
+    it("describes an inactive organization membership as something a retry cannot fix", async () => {
+      const res = await scenario("membership-inactive");
+
+      expect(res.status).toBe(403);
+      const description = (await body(res)).description;
+      expect(description).toBe(ERROR_DESCRIPTIONS[ERROR_CODE.RECEIVER_ORG_MEMBERSHIP_INACTIVE]);
+      expect(description).toContain("repeating the request cannot help");
+    });
+
+    it("prefers the reason's description over the code's, and relays reason and details", async () => {
+      const data = await body(await scenario("rate-limited"));
+
+      expect(data).toMatchObject({
+        code: ERROR_CODE.RECEIVER_RATE_LIMITED,
+        reason: "rate_limit_user",
+        details: { retryAfterSeconds: 700 },
+      });
+      expect(data.description).toBe(REASON_DESCRIPTIONS["rate_limit_user"]);
+    });
+
+    it("falls back to the code's description for a reason it does not know", async () => {
+      const data = await body(await scenario("unknown-reason"));
+
+      expect(data.description).toBe(ERROR_DESCRIPTIONS[ERROR_CODE.RECEIVER_QUOTA_EXCEEDED]);
+    });
+
+    it("leaves a description the receiver already set", async () => {
+      expect((await body(await scenario("described"))).description).toBe("already set");
+    });
+
+    it("adds nothing for an unknown code", async () => {
+      const res = await scenario("unknown-code");
+
+      expect(res.status).toBe(500);
+      expect((await body(res)).description).toBeUndefined();
+    });
+
+    it("adds nothing to a 2xx, even one carrying a known code", async () => {
+      const res = await scenario("success-with-code");
+
+      expect(res.status).toBe(200);
+      expect((await body(res)).description).toBeUndefined();
+    });
+
+    it("leaves a non-JSON error body alone", async () => {
+      const res = await scenario("non-json");
+
+      expect(res.status).toBe(502);
+      expect(await res.text()).toBe("gateway error");
+    });
+  });
+
+  describe("Retry-After", () => {
+    it("passes the receiver's value through on a 429", async () => {
+      const res = await scenario("rate-limited");
+
+      expect(res.status).toBe(429);
+      expect(res.headers.get(HEADER_NAMES.RETRY_AFTER)).toBe("37");
+    });
+
+    it("adds none when the receiver sent none", async () => {
+      expect((await send()).headers.has(HEADER_NAMES.RETRY_AFTER)).toBe(false);
+    });
+
+    it("exposes it to a browser caller from an allowed origin", async () => {
+      const res = await send({}, { origin: PRIMARY_ORIGIN });
+
+      expect(res.headers.get("access-control-expose-headers")).toBe(CORS_EXPOSE_HEADERS);
+    });
   });
 });
 
