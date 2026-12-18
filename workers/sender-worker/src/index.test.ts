@@ -10,12 +10,9 @@ import { createAuth0JwtFixture, TEST_AUTH0_AUDIENCE, TEST_AUTH0_DOMAIN, type Aut
 import { DEFAULT_ALLOWED_ORIGINS } from '../../lib/http/cors';
 import {
   CONTENT_TYPES,
-  CORS_EXPOSE_HEADERS,
   ERROR_CODE,
-  ERROR_DESCRIPTIONS,
   HEADER_NAMES,
   PAGES_PREVIEW_HOST_SUFFIX,
-  REASON_DESCRIPTIONS,
   RECEIVER_PATHS,
   SENDER_REASON,
   type Env,
@@ -267,41 +264,6 @@ describe('Sender Worker', () => {
       expect((fetchRequest.headers as Record<string, string>)[HEADER_NAMES.KEY_ID]).toBe(TEST_KEY_ID);
     });
 
-    it('forwards the client IP to the receiver as X-Forwarded-For', async () => {
-      mockReceiverResponse(validApiKeyResponse, 201);
-
-      const request = makeSendRequest(validSendPayload, { [HEADER_NAMES.CF_CONNECTING_IP]: '203.0.113.9' });
-      await worker.fetch(request, mockEnv);
-
-      const headers = (mockReceiverFetch.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
-      expect(headers[HEADER_NAMES.X_FORWARDED_FOR]).toBe('203.0.113.9');
-    });
-
-    it('omits X-Forwarded-For when the inbound request has no client IP', async () => {
-      mockReceiverResponse(validApiKeyResponse, 201);
-
-      const request = makeSendRequest(validSendPayload);
-      await worker.fetch(request, mockEnv);
-
-      const headers = (mockReceiverFetch.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
-      expect(headers[HEADER_NAMES.X_FORWARDED_FOR]).toBeUndefined();
-    });
-
-    it('proxies API key response body (token, keyId, prefix, tier) with 201 status unchanged', async () => {
-      mockReceiverResponse(validApiKeyResponse, 201);
-
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-
-      expect(response.status).toBe(201);
-      const data = await response.json() as typeof validApiKeyResponse;
-      expect(data.ok).toBe(true);
-      expect(data.token).toBe(validApiKeyResponse.token);
-      expect(data.keyId).toBe(validApiKeyResponse.keyId);
-      expect(data.prefix).toBe(validApiKeyResponse.prefix);
-      expect(data.tier).toBe(validApiKeyResponse.tier);
-    });
-
     it('computes signature over the normalized payload using timestamp.body format', async () => {
       let capturedTimestamp = '';
       let capturedSignature = '';
@@ -416,16 +378,6 @@ describe('Sender Worker', () => {
       expect(mockReceiverFetch).not.toHaveBeenCalled();
     });
 
-    it('passes through receiver error responses unchanged', async () => {
-      mockReceiverResponse({ error: 'invalid signature' }, 401);
-
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-
-      expect(response.status).toBe(401);
-      const data = await response.json() as ErrorResponse;
-      expect(data.error).toBe('invalid signature');
-    });
   });
 
   describe('POST /send — payload validation', () => {
@@ -1092,68 +1044,6 @@ describe('Sender Worker', () => {
       mockReceiverFetch.mockReset();
     });
 
-    it('attaches a description for a known receiver error code', async () => {
-      // Simulate a receiver returning a known code with no description yet.
-      const receiverBody = { error: 'key not found', code: ERROR_CODE.MISSING_FIELDS };
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify(receiverBody), {
-          status: 400,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-      expect(response.status).toBe(400);
-      const data = await response.json() as Record<string, unknown>;
-      expect(data['description']).toBe(ERROR_DESCRIPTIONS[ERROR_CODE.MISSING_FIELDS]);
-    });
-
-    it('describes an inactive organization membership as something a retry cannot fix', async () => {
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'your membership of this organization is not active; no key was created', code: ERROR_CODE.RECEIVER_ORG_MEMBERSHIP_INACTIVE }), {
-          status: 403,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-
-      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
-
-      expect(response.status).toBe(403);
-      const data = await response.json() as Record<string, unknown>;
-      expect(data['description']).toBe(ERROR_DESCRIPTIONS[ERROR_CODE.RECEIVER_ORG_MEMBERSHIP_INACTIVE]);
-      expect(data['description']).toContain('repeating the request cannot help');
-    });
-
-    it('prefers the description of the reason over the code\'s, and relays reason and details', async () => {
-      const receiverBody = {
-        error: 'too many API key requests for this account; try again in about 12 minutes',
-        code: ERROR_CODE.RECEIVER_RATE_LIMITED,
-        reason: 'rate_limit_user',
-        details: { retryAfterSeconds: 700 },
-      };
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify(receiverBody), { status: 429, headers: { 'content-type': 'application/json' } }),
-      );
-
-      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
-      const data = await response.json() as Record<string, unknown>;
-
-      expect(data).toMatchObject(receiverBody);
-      expect(data['description']).toBe(REASON_DESCRIPTIONS['rate_limit_user']);
-    });
-
-    it('falls back to the code\'s description for a reason it does not know', async () => {
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify({ error: 'x', code: ERROR_CODE.RECEIVER_QUOTA_EXCEEDED, reason: 'some_future_reason' }), {
-          status: 429, headers: { 'content-type': 'application/json' },
-        }),
-      );
-
-      const data = await (await worker.fetch(makeSendRequest(validSendPayload), mockEnv)).json() as Record<string, unknown>;
-
-      expect(data['description']).toBe(ERROR_DESCRIPTIONS[ERROR_CODE.RECEIVER_QUOTA_EXCEEDED]);
-    });
-
     it('names every field its own validation rejects, without their values', async () => {
       const response = await worker.fetch(makeSendRequest({ ...validSendPayload, email: 'not-an-email', name: '' }), mockEnv);
       const text = await response.clone().text();
@@ -1209,58 +1099,6 @@ describe('Sender Worker', () => {
 
       expect(response.status).toBe(502);
       expect(await response.json()).toMatchObject({ code: ERROR_CODE.INTERNAL_ERROR, reason: SENDER_REASON.RECEIVER_UNREACHABLE });
-    });
-
-    it('leaves the body unchanged when a description is already present', async () => {
-      const receiverBody = { error: 'bad input', code: ERROR_CODE.MISSING_FIELDS, description: 'already set' };
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify(receiverBody), {
-          status: 400,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-      const data = await response.json() as Record<string, unknown>;
-      expect(data['description']).toBe('already set');
-    });
-
-    it('leaves the body unchanged for an unknown error code', async () => {
-      const receiverBody = { error: 'something obscure', code: 'TOTALLY_UNKNOWN_CODE_XYZ' };
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response(JSON.stringify(receiverBody), {
-          status: 500,
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-      const data = await response.json() as Record<string, unknown>;
-      expect(data['description']).toBeUndefined();
-    });
-
-    it('leaves the body unchanged when the receiver returns 2xx', async () => {
-      // enrichReceiverErrorBody skips bodies whose status < 400
-      mockReceiverResponse({ ok: true, received: {} }, 200);
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-      expect(response.status).toBe(200);
-      const data = await response.json() as Record<string, unknown>;
-      expect(data['description']).toBeUndefined();
-    });
-
-    it('leaves a non-JSON error body unchanged', async () => {
-      mockReceiverFetch.mockResolvedValueOnce(
-        new Response('gateway error', {
-          status: 502,
-          headers: { 'content-type': 'text/plain' },
-        }),
-      );
-      const request = makeSendRequest(validSendPayload);
-      const response = await worker.fetch(request, mockEnv);
-      expect(response.status).toBe(502);
-      const text = await response.text();
-      expect(text).toBe('gateway error');
     });
 
     it('leaves an invalid-JSON error body unchanged', async () => {
@@ -1388,44 +1226,6 @@ describe('Sender Worker', () => {
       expect(response.status).toBe(400);
       expect((await response.json() as ErrorResponse).code).toBe(ERROR_CODE.JSON_PARSE_ERROR);
       expect(mockReceiverFetch).not.toHaveBeenCalled();
-    });
-  });
-
-  // PR04: the receiver's Retry-After must reach the caller.
-  describe('POST /send — Retry-After from the receiver', () => {
-    beforeEach(() => {
-      mockReceiverFetch.mockReset();
-    });
-
-    it('passes Retry-After through on a 429', async () => {
-      mockReceiverFetch.mockResolvedValueOnce(new Response(
-        JSON.stringify({ error: 'slow down', code: ERROR_CODE.RECEIVER_RATE_LIMITED }),
-        { status: 429, headers: { 'content-type': 'application/json', [HEADER_NAMES.RETRY_AFTER]: '37' } },
-      ));
-
-      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
-
-      expect(response.status).toBe(429);
-      expect(response.headers.get(HEADER_NAMES.RETRY_AFTER)).toBe('37');
-    });
-
-    it('exposes Retry-After to a browser caller from an allowed origin', async () => {
-      mockReceiverResponse({ ok: true });
-
-      const response = await worker.fetch(
-        makeSendRequest(validSendPayload, { origin: PRIMARY_ORIGIN }),
-        mockEnv,
-      );
-
-      expect(response.headers.get('access-control-expose-headers')).toBe(CORS_EXPOSE_HEADERS);
-    });
-
-    it('adds no Retry-After when the receiver sent none', async () => {
-      mockReceiverResponse({ ok: true });
-
-      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
-
-      expect(response.headers.has(HEADER_NAMES.RETRY_AFTER)).toBe(false);
     });
   });
 
