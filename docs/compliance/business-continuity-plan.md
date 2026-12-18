@@ -281,7 +281,7 @@ OWNER: Technical Lead
 
 ### 7.1 Relationship to Incident Response Plan
 
-This BCP works in conjunction with the Incident Response Plan (`reports/incident-response-plan.md`).
+This BCP works in conjunction with the Incident Response Plan (`docs/compliance/incident-response-plan.md`).
 
 | Scenario | Primary Plan | Supporting Plan |
 |----------|--------------|-----------------|
@@ -660,7 +660,7 @@ This document is distributed to:
 - [Business Continuity Plan Guide](https://secureframe.com/blog/business-continuity-plan-soc-2) - Secureframe
 - [RTO vs RPO Guide](https://www.trustcloud.ai/risk-management/mastering-rto-and-rpo-for-bulletproof-business-continuity/) - TrustCloud
 - [BCP Best Practices](https://linfordco.com/blog/business-continuity-plan-bcp-importance-soc-2/) - Linford & Company
-- Incident Response Plan - `reports/incident-response-plan.md`
+- Incident Response Plan - `docs/compliance/incident-response-plan.md`
 
 ---
 

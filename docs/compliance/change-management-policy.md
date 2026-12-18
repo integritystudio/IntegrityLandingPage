@@ -566,9 +566,9 @@ For SOC 2 audits, maintain evidence of:
 
 ### 14.3 Related Documents
 
-- `reports/incident-response-plan.md` - For changes related to incidents
-- `reports/access-review-policy.md` - For access-related changes
-- `reports/business-continuity-plan.md` - For DR-related changes
+- `docs/compliance/incident-response-plan.md` - For changes related to incidents
+- `docs/compliance/access-review-policy.md` - For access-related changes
+- `docs/compliance/business-continuity-plan.md` - For DR-related changes
 
 ---
 

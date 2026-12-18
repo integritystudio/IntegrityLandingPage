@@ -546,9 +546,9 @@ See Appendix A: Initial Risk Register for the current risk inventory.
 
 ### Internal References
 
-- `reports/compliance-gap-analysis.md` - Current compliance status
-- `reports/data-processing-agreements.md` - Vendor DPA registry
-- `reports/dpo-designation.md` - DPO appointment documentation
+- `docs/compliance/compliance-gap-analysis.md` - Current compliance status
+- `docs/compliance/data-processing-agreements.md` - Vendor DPA registry
+- `docs/compliance/dpo-designation.md` - DPO appointment documentation
 
 ---
 

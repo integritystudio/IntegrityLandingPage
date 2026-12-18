@@ -260,7 +260,7 @@ Per GDPR Article 28, DPAs must include:
 - [ ] Deletion or return of data on termination
 - [ ] Audit rights
 
-**Reference:** See `reports/data-processing-agreements.md` for DPA registry.
+**Reference:** See `docs/compliance/data-processing-agreements.md` for DPA registry.
 
 ### 6.3 Security Addendum Requirements
 
@@ -411,7 +411,7 @@ Vendors using subprocessors must:
 
 ### 11.1 Vendor-Related Risks
 
-Vendor risks are tracked in the organizational risk register (`reports/risk-assessment-program.md`).
+Vendor risks are tracked in the organizational risk register (`docs/compliance/risk-assessment-program.md`).
 
 | Risk ID | Vendor Risk | Inherent Risk | Controls | Residual Risk |
 |---------|-------------|---------------|----------|---------------|
@@ -471,9 +471,9 @@ Vendor risks are tracked in the organizational risk register (`reports/risk-asse
 
 ### 13.3 Related Documents
 
-- `reports/data-processing-agreements.md` - DPA Registry
-- `reports/risk-assessment-program.md` - Risk Assessment Program
-- `reports/incident-response-plan.md` - Incident Response Plan
+- `docs/compliance/data-processing-agreements.md` - DPA Registry
+- `docs/compliance/risk-assessment-program.md` - Risk Assessment Program
+- `docs/compliance/incident-response-plan.md` - Incident Response Plan
 
 ---
 

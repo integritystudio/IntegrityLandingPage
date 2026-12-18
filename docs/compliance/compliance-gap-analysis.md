@@ -46,8 +46,8 @@ This gap analysis evaluates the Integrity Studio AI platform against GDPR, SOC 2
 | Data Retention Policies | Compliant | Documented retention periods |
 | Privacy Policy | Compliant | Comprehensive policy |
 | Cookie Policy | Compliant | Detailed policy with categories |
-| Data Protection Officer | Compliant | `reports/dpo-designation.md` |
-| Data Processing Agreements | Compliant | `reports/data-processing-agreements.md` |
+| Data Protection Officer | Compliant | `docs/compliance/dpo-designation.md` |
+| Data Processing Agreements | Compliant | `docs/compliance/data-processing-agreements.md` |
 
 #### Remaining Gaps
 
@@ -76,12 +76,12 @@ This gap analysis evaluates the Integrity Studio AI platform against GDPR, SOC 2
 
 | Control | Status | Evidence |
 |---------|--------|----------|
-| Risk Assessment Program | Compliant | `reports/risk-assessment-program.md` |
-| Vendor Risk Management | Compliant | `reports/vendor-risk-management-policy.md` |
-| Access Reviews | Compliant | `reports/access-review-policy.md` |
-| Incident Response Plan | Compliant | `reports/incident-response-plan.md` |
-| Business Continuity Plan | Compliant | `reports/business-continuity-plan.md` |
-| Change Management | Compliant | `reports/change-management-policy.md` |
+| Risk Assessment Program | Compliant | `docs/compliance/risk-assessment-program.md` |
+| Vendor Risk Management | Compliant | `docs/compliance/vendor-risk-management-policy.md` |
+| Access Reviews | Compliant | `docs/compliance/access-review-policy.md` |
+| Incident Response Plan | Compliant | `docs/compliance/incident-response-plan.md` |
+| Business Continuity Plan | Compliant | `docs/compliance/business-continuity-plan.md` |
+| Change Management | Compliant | `docs/compliance/change-management-policy.md` |
 
 #### Remaining Gaps
 
@@ -211,14 +211,14 @@ This gap analysis evaluates the Integrity Studio AI platform against GDPR, SOC 2
 
 | Document | Location | Last Updated |
 |----------|----------|--------------|
-| DPO Designation | `reports/dpo-designation.md` | January 29, 2026 |
-| Data Processing Agreements | `reports/data-processing-agreements.md` | January 29, 2026 |
-| Risk Assessment Program | `reports/risk-assessment-program.md` | January 29, 2026 |
-| Incident Response Plan | `reports/incident-response-plan.md` | January 29, 2026 |
-| Access Review Policy | `reports/access-review-policy.md` | January 29, 2026 |
-| Business Continuity Plan | `reports/business-continuity-plan.md` | January 29, 2026 |
-| Vendor Risk Management Policy | `reports/vendor-risk-management-policy.md` | January 29, 2026 |
-| Change Management Policy | `reports/change-management-policy.md` | January 29, 2026 |
+| DPO Designation | `docs/compliance/dpo-designation.md` | January 29, 2026 |
+| Data Processing Agreements | `docs/compliance/data-processing-agreements.md` | January 29, 2026 |
+| Risk Assessment Program | `docs/compliance/risk-assessment-program.md` | January 29, 2026 |
+| Incident Response Plan | `docs/compliance/incident-response-plan.md` | January 29, 2026 |
+| Access Review Policy | `docs/compliance/access-review-policy.md` | January 29, 2026 |
+| Business Continuity Plan | `docs/compliance/business-continuity-plan.md` | January 29, 2026 |
+| Vendor Risk Management Policy | `docs/compliance/vendor-risk-management-policy.md` | January 29, 2026 |
+| Change Management Policy | `docs/compliance/change-management-policy.md` | January 29, 2026 |
 
 ---
 
