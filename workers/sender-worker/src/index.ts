@@ -126,6 +126,9 @@ function failure(error: string, code: string, status: number, extras: ErrorExtra
   return reported(errorResponse(error, code, status, extras), code, extras);
 }
 
+/** The receiver's answer arrived but its body could not be read. */
+class ReceiverResponseUnreadableError extends Error {}
+
 async function forwardToReceiver(
   env: Env,
   payload: Record<string, unknown>,
@@ -162,7 +165,14 @@ async function forwardToReceiver(
     headers,
     body: bodyStr,
   });
-  const receiverBody = await receiverRes.text();
+  let receiverBody: string;
+  try {
+    receiverBody = await receiverRes.text();
+  } catch (err) {
+    // The receiver has answered, so unlike an unreachable one it may have minted a key.
+    logEvent("error", { event: "sender.receiver_body_unreadable", receiverStatus: receiverRes.status, error: err instanceof Error ? err.message : String(err) });
+    throw new ReceiverResponseUnreadableError();
+  }
   // This line is the record of what the sender signed after verifying the token:
   // each forward, the key it signed with and what the receiver answered. The receiver
   // raises the Sentry event for its own answer.
@@ -270,6 +280,9 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
     };
     return await forwardToReceiver(env, outbound, clientIp);
   } catch (err) {
+    if (err instanceof ReceiverResponseUnreadableError) {
+      return failure("receiver response unreadable", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.BAD_GATEWAY, { reason: SENDER_REASON.RECEIVER_RESPONSE_UNREADABLE });
+    }
     if (err instanceof TypeError) {
       return failure("receiver-worker unreachable", ERROR_CODE.INTERNAL_ERROR, HTTP_STATUS.BAD_GATEWAY, { reason: SENDER_REASON.RECEIVER_UNREACHABLE });
     }

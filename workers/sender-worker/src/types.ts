@@ -48,6 +48,13 @@ export const ERROR_CODE = {
   RECEIVER_PROVISION_ERROR: "PROVISION_ERROR",
   RECEIVER_PROVISION_RETRYABLE: "PROVISION_RETRYABLE",
   RECEIVER_NOT_IMPLEMENTED: "NOT_IMPLEMENTED",
+  RECEIVER_DEPENDENCY_UNAVAILABLE: "DEPENDENCY_UNAVAILABLE",
+  RECEIVER_DEPENDENCY_REFUSED: "DEPENDENCY_REFUSED",
+  RECEIVER_INVALID_SIGNATURE: "INVALID_SIGNATURE",
+  RECEIVER_INVALID_TIMESTAMP: "INVALID_TIMESTAMP",
+  RECEIVER_PAYLOAD_TOO_LARGE: "PAYLOAD_TOO_LARGE",
+  RECEIVER_UNSUPPORTED_MEDIA_TYPE: "UNSUPPORTED_MEDIA_TYPE",
+  RECEIVER_MISSING_AUTH_HEADERS: "MISSING_AUTH_HEADERS",
 } as const;
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
 
@@ -98,6 +105,20 @@ export const ERROR_DESCRIPTIONS: Partial<Record<ErrorCode, string>> = {
     "The key service did not confirm the key. The attempt was abandoned and any key it made was revoked, so retrying mints exactly one key.",
   [ERROR_CODE.RECEIVER_NOT_IMPLEMENTED]:
     "Receiver does not implement the requested action. Verify the action field is provision_api_key.",
+  [ERROR_CODE.RECEIVER_DEPENDENCY_UNAVAILABLE]:
+    "A service the receiver depends on did not answer. Nothing was created. Retry with the same request_id; details come from the reason field.",
+  [ERROR_CODE.RECEIVER_DEPENDENCY_REFUSED]:
+    "A service the receiver depends on refused the receiver's own credentials. Retrying cannot help until an operator fixes them. If the reason is key_cleanup_failed, a key may be live and the operator must remove it.",
+  [ERROR_CODE.RECEIVER_INVALID_SIGNATURE]:
+    "The receiver could not verify the sender's HMAC signature: its key map lacks the sender's key id, or the secrets differ. The user cannot fix this; an operator must align ACTIVE_KEY_ID and SIGNING_KEYS on both Workers.",
+  [ERROR_CODE.RECEIVER_INVALID_TIMESTAMP]:
+    "The receiver judged the signed timestamp too old or too far ahead. Retrying signs a fresh one; if it persists, a Worker clock is wrong and an operator must check.",
+  [ERROR_CODE.RECEIVER_PAYLOAD_TOO_LARGE]:
+    "The receiver refused the request body as over its size cap. Shorten name or org_name; repeating the same request is refused again.",
+  [ERROR_CODE.RECEIVER_UNSUPPORTED_MEDIA_TYPE]:
+    "The receiver refused the request's Content-Type. The sender always sends JSON, so this is a sender or receiver bug; an operator must investigate.",
+  [ERROR_CODE.RECEIVER_MISSING_AUTH_HEADERS]:
+    "The receiver found the signature headers missing from the forwarded request. The sender always sets them, so this is a sender or receiver bug; an operator must investigate.",
 } as const;
 
 /**
@@ -109,6 +130,7 @@ export const SENDER_REASON = {
   RECEIVER_BINDING_MISSING: "receiver_binding_missing",
   RECEIVER_UNREACHABLE: "receiver_unreachable",
   SEND_FAILED: "send_failed",
+  RECEIVER_RESPONSE_UNREADABLE: "receiver_response_unreadable",
   SIGNING_KEY_UNRESOLVED: "signing_key_unresolved",
   REQUEST_FIELDS_INVALID: "request_fields_invalid",
   JWT_VERIFICATION_UNAVAILABLE: "jwt_verification_unavailable",
@@ -145,7 +167,13 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
   organization_setup_failed:
     "The receiver could not create or read the organization, its membership, its plan or the dashboard role. No key was made; an organization may exist and is reused on retry.",
   key_service_failed:
-    "The api-keys-create function refused the request, before inserting anything, for a reason other than the key limit. No key was made, and repeating the same request will be refused again.",
+    "The api-keys-create function refused the request, before inserting anything, for a reason other than the key limit. No key was made. A 4xx repeats: the same request will be refused again. A 503 is transient, so retry with the same request_id.",
+  rate_limit_user_provider_accounts:
+    "This account asked for too many provider-account bindings this hour. Wait for details.retryAfterSeconds; switching network does not help.",
+  nonce_store_failed:
+    "The receiver could not read or write its replay-protection store. Nothing was created. Retry with the same request_id; the sender signs it afresh.",
+  key_cleanup_failed_no_request_id:
+    "The key service's outcome was unknown, the cleanup failed, and the request carried no request_id, so a retry cannot remove a key that may be live. An operator must revoke it; the receiver has raised provision.orphan_key_possible.",
   key_cleanup_failed:
     "The key service's outcome was unknown and the cleanup failed, so a key nobody saw may be live. Retry with the same request_id, which revokes it and mints a new one; the receiver has also raised provision.orphan_key_possible for an operator.",
   key_outcome_unknown:
@@ -156,6 +184,8 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "The sender Worker has no RECEIVER service binding, so nothing was sent. An operator must fix its wrangler configuration.",
   receiver_unreachable:
     "The sender could not reach the receiver Worker over its service binding. Nothing was provisioned. Retry with the same request_id.",
+  receiver_response_unreadable:
+    "The receiver answered, but the sender could not read its answer. The receiver may have minted a key that this response never delivered. Retry with the same request_id, which revokes any key an earlier attempt made.",
   send_failed:
     "The sender failed before or while forwarding the request. Whether the receiver saw it is unknown; retry with the same request_id.",
   signing_key_unresolved:

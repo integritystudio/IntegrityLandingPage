@@ -1101,6 +1101,29 @@ describe('Sender Worker', () => {
       expect(await response.json()).toMatchObject({ code: ERROR_CODE.INTERNAL_ERROR, reason: SENDER_REASON.RECEIVER_UNREACHABLE });
     });
 
+    it('marks a receiver answer it cannot read, not as an unreachable receiver', async () => {
+      const unreadable = new Response('x', { status: 201 });
+      vi.spyOn(unreadable, 'text').mockRejectedValueOnce(new TypeError('stream broke'));
+      mockReceiverFetch.mockResolvedValueOnce(unreadable);
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      expect(response.status).toBe(502);
+      expect(await response.json()).toMatchObject({ code: ERROR_CODE.INTERNAL_ERROR, reason: SENDER_REASON.RECEIVER_RESPONSE_UNREADABLE });
+    });
+
+    it.each([
+      'DEPENDENCY_UNAVAILABLE', 'DEPENDENCY_REFUSED', 'INVALID_SIGNATURE', 'INVALID_TIMESTAMP',
+      'PAYLOAD_TOO_LARGE', 'UNSUPPORTED_MEDIA_TYPE', 'MISSING_AUTH_HEADERS',
+    ])('describes the receiver code %s', async (code) => {
+      mockReceiverResponse({ error: 'x', code }, 503);
+
+      const response = await worker.fetch(makeSendRequest(validSendPayload), mockEnv);
+
+      const body = await response.json() as { description?: string };
+      expect(body.description).toEqual(expect.any(String));
+    });
+
     it('leaves an invalid-JSON error body unchanged', async () => {
       mockReceiverFetch.mockResolvedValueOnce(
         new Response('not json {', {
