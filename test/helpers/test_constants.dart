@@ -59,6 +59,11 @@ const kScrollToCTAOffset = Offset(0, -6000);
 /// the default iteration cap reaches the bottom CTA section.
 const kFullPageScrollDelta = 500.0;
 
+/// Per-scroll delta for scrollSubPageUntilVisible(): large enough that the
+/// default iteration cap (50) reaches any section of a SubPageShell page
+/// (50 × 300 = 15 000 logical pixels, covering the tallest doc pages).
+const kSubPageScrollDelta = 300.0;
+
 /// Scroll offset to reach the Developer Appendix section on the status page.
 const kScrollToDevAppendixOffset = Offset(0, -800);
 

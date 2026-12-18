@@ -110,14 +110,18 @@ extension WidgetTesterX on WidgetTester {
   /// Uses a fixed pump duration to avoid hanging on pages with continuous
   /// animations. Asserts the widget is found after scrolling to prevent
   /// silent failures when the target is never reached.
+  ///
+  /// Pass [scrollableType] to target a different scroll widget type, e.g.
+  /// [CustomScrollView] for pages built with SubPageShell.
   Future<void> scrollUntilVisible(
     Finder finder, {
     double delta = kScrollDelta,
     int maxScrolls = kMaxScrollIterations,
+    Type scrollableType = SingleChildScrollView,
   }) async {
     int scrollCount = 0;
     while (!finder.evaluate().isNotEmpty && scrollCount < maxScrolls) {
-      await drag(find.byType(SingleChildScrollView), Offset(0, -delta));
+      await drag(find.byType(scrollableType), Offset(0, -delta));
       await pump(kFramePumpDuration);
       scrollCount++;
     }
@@ -127,6 +131,17 @@ extension WidgetTesterX on WidgetTester {
       reason: 'Element not found after $maxScrolls scrolls',
     );
   }
+
+  /// Scroll until widget is visible on a page built with SubPageShell
+  /// (which wraps content in a [CustomScrollView]).
+  ///
+  /// Uses [kSubPageScrollDelta] per step so the default iteration cap (50)
+  /// reaches any section of a tall sub-page (up to 15 000 logical pixels).
+  Future<void> scrollSubPageUntilVisible(Finder finder) => scrollUntilVisible(
+    finder,
+    delta: kSubPageScrollDelta,
+    scrollableType: CustomScrollView,
+  );
 
   /// Wait for animations to complete with timeout.
   Future<void> pumpAndSettleWithTimeout({
