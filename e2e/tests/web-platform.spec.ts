@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { test, expect } from './fixtures';
+import { test, expect, isKnownFlutterError } from './fixtures';
 import { waitForFlutter, assertFlutterRendering, consentJson, waitForScriptSrc, settleCanvas } from './helpers';
 import {
   CONSENT_STORAGE_KEY,
@@ -29,17 +29,6 @@ const UNHANDLED_ERROR_PATTERNS = ['Uncaught', 'Unhandled', 'unhandled', 'EXCEPTI
 
 function isUnhandledError(msg: string): boolean {
   return UNHANDLED_ERROR_PATTERNS.some((p) => msg.includes(p));
-}
-
-function isKnownFlutterError(msg: string): boolean {
-  return (
-    msg.includes('service-worker') ||
-    msg.includes('CanvasKit') ||
-    msg.includes('Failed to load resource') ||
-    msg.includes('net::ERR_') ||
-    msg.includes('Content Security Policy directive') ||
-    msg.includes('is ignored when delivered via a <meta>')
-  );
 }
 
 async function getDataLayerLength(page: Page): Promise<number> {
@@ -77,12 +66,7 @@ test.describe('Web Platform: Tracking Initialization (#76)', () => {
     expect(await hasScriptSrc(page, `gtm.js?id=${GTM_CONTAINER_ID}`)).toBe(false);
   });
 
-  test('no console errors during tracking initialization', async ({ page }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-
+  test('no console errors during tracking initialization', async ({ page, consoleErrors }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
     await settleCanvas(page, GTM_INJECT_SETTLE_MS);
@@ -192,12 +176,7 @@ test.describe('Web Platform: External Links (#75)', () => {
     });
   });
 
-  test('footer renders without crash under poisoned window.open environment (#75)', async ({ page }) => {
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
-
+  test('footer renders without crash under poisoned window.open environment (#75)', async ({ page, consoleErrors }) => {
     await page.addInitScript(() => {
       window.open = (..._args: Parameters<typeof window.open>): null => {
         throw new Error('Simulated url_launcher failure');
@@ -267,16 +246,11 @@ test.describe('Web Platform: Consent Manager Web Storage (#76)', () => {
     await assertFlutterRendering(page);
   });
 
-  test('_initializeTracking does not crash with corrupted consent data', async ({ page }) => {
+  test('_initializeTracking does not crash with corrupted consent data', async ({ page, consoleErrors }) => {
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
 
     await page.evaluate(({ key }) => localStorage.setItem(key, '{invalid json!!!}'), { key: KEY });
-
-    const consoleErrors: string[] = [];
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);

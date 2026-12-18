@@ -31,19 +31,13 @@ async function hasFlutterSurface(page: Parameters<typeof waitForFlutter>[0]): Pr
 }
 
 test.describe('IntegrityStudio Landing Page', () => {
-  const consoleErrors: string[] = [];
-
-  test.beforeEach(async ({ page, browserName }) => {
+  test.beforeEach(async ({ browserName, page }) => {
     test.skip(browserName !== 'chromium', 'Flutter CanvasKit requires Chromium');
-    consoleErrors.length = 0;
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await waitForFlutter(page);
   });
 
-  test.afterEach(async ({}, testInfo) => {
+  test.afterEach(async ({ consoleErrors }, testInfo) => {
     if (consoleErrors.length > 0 && testInfo.status === 'passed') {
       console.warn(`Test "${testInfo.title}" passed but had console errors:`, consoleErrors);
     }

@@ -10,17 +10,11 @@ import { waitForFlutter, assertFlutterRendering, navigateAndWaitForFlutter, sett
  */
 
 test.describe('Route Group Coverage (#65)', () => {
-  const consoleErrors: string[] = [];
-
-  test.beforeEach(async ({ page, browserName }) => {
+  test.beforeEach(async ({ browserName }) => {
     test.skip(browserName !== 'chromium', 'Flutter CanvasKit requires Chromium');
-    consoleErrors.length = 0;
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
   });
 
-  test.afterEach(async ({}, testInfo) => {
+  test.afterEach(async ({ consoleErrors }, testInfo) => {
     if (consoleErrors.length > 0 && testInfo.status === 'passed') {
       console.warn(`Test "${testInfo.title}" passed with console errors:`, consoleErrors);
     }

@@ -1,4 +1,4 @@
-import { test, expect } from './fixtures';
+import { test, expect, isKnownFlutterError } from './fixtures';
 import { assertFlutterRendering, navigateAndWaitForFlutter, waitForFlutter, settleCanvas } from './helpers';
 import { CLICK_SETTLE_MS } from './constants';
 
@@ -13,17 +13,11 @@ import { CLICK_SETTLE_MS } from './constants';
  * verify page loads and stays stable rather than inspecting DOM elements.
  */
 test.describe('Contact Form Page', () => {
-  const consoleErrors: string[] = [];
-
-  test.beforeEach(async ({ page, browserName }) => {
+  test.beforeEach(async ({ browserName }) => {
     test.skip(browserName !== 'chromium', 'Flutter CanvasKit requires Chromium');
-    consoleErrors.length = 0;
-    page.on('console', (msg) => {
-      if (msg.type() === 'error') consoleErrors.push(msg.text());
-    });
   });
 
-  test.afterEach(async ({}, testInfo) => {
+  test.afterEach(async ({ consoleErrors }, testInfo) => {
     if (consoleErrors.length > 0 && testInfo.status === 'passed') {
       console.warn(`Test "${testInfo.title}" passed but had console errors:`, consoleErrors);
     }
@@ -64,18 +58,10 @@ test.describe('Contact Form Page', () => {
     await assertFlutterRendering(page);
   });
 
-  test('no console errors on contact page', async ({ page }) => {
+  test('no console errors on contact page', async ({ page, consoleErrors }) => {
     await navigateAndWaitForFlutter(page, '/contact');
     await settleCanvas(page, CLICK_SETTLE_MS);
 
-    const realErrors = consoleErrors.filter(
-      (e) =>
-        !e.includes('service-worker') &&
-        !e.includes('CanvasKit') &&
-        !e.includes('Failed to load resource') &&
-        !e.includes('Content Security Policy directive') &&
-        !e.includes('is ignored when delivered via a <meta>'),
-    );
-    expect(realErrors).toHaveLength(0);
+    expect(consoleErrors.filter((e) => !isKnownFlutterError(e))).toHaveLength(0);
   });
 });
