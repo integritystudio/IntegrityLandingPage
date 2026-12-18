@@ -756,11 +756,13 @@ The sender checks a token's shape only, and accepts requests with no `Origin`. T
 **Priority:** P2 | `src/index.ts` `failure()` → `Sentry.captureMessage`
 Every 400/401/403 goes to the Sentry project the receiver alerts from, and the sender has no rate limiter. A loop of bad requests can burn the shared quota. **Fix:** stop reporting caller-producible 4xx (the log lines now carry them) or sample them.
 
-### PR03: a JSON body that is not an object throws
+### ✅ PR03 — done (2026-12-17): a JSON body that is not an object throws
+**Status:** Done. `parseJsonBody` refuses null, scalars and arrays; merged in PR #47 and deployed. Production answers a `null` body with 400 `JSON_PARSE_ERROR`.
 **Priority:** P3 | `src/index.ts` `parseJsonBody`
 `null`, a number or a string passes `request.json()` and throws on the property read: a platform 500 with no CORS headers, and an unhandled exception in Sentry. **Fix:** refuse a non-object body with `JSON_PARSE_ERROR`.
 
-### PR04: the receiver's `Retry-After` is dropped
+### ✅ PR04 — done (2026-12-17): the receiver's `Retry-After` is dropped
+**Status:** Done. `forwardToReceiver` copies the header and CORS exposes it; merged in PR #47 and deployed by CI.
 **Priority:** P3 | `src/index.ts` `forwardToReceiver` rebuilds the response with `Content-Type` only, though the sender's own descriptions point at the header. **Fix:** copy it through and expose it in CORS.
 
 ### PR05: smaller sender contract gaps — **Done 2026-12-17**
@@ -769,7 +771,8 @@ Every 400/401/403 goes to the Sentry project the receiver alerts from, and the s
 
 Was: The `key_service_failed` description says a retry cannot help, also on the receiver's retryable 503; several receiver codes have no description; any `TypeError` while reading the receiver's answer is reported as "nothing was provisioned", including one after a key was minted.
 
-### PR06: an unused service-role key is bound to the sender
+### ✅ PR06 — done (2026-12-17): an unused service-role key is bound to the sender
+**Status:** Done. Removed from the code in PR #47 and unbound under [BD07](#bd07-unbind-the-senders-unused-supabase-secrets-the-manual-half-of-pr06); `wrangler secret list` shows neither secret on production or dev. The `wrangler.toml` comment still tells the reader to delete them.
 **Priority:** P3 | `src/types.ts`, `wrangler.toml`
 `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` are declared required and bound on production and dev (confirmed by `wrangler secret list`), but no code reads them: an RLS-bypassing key in an internet-facing Worker for nothing. **Fix:** remove from `Env`, tests and docs, then unbind.
 
@@ -778,13 +781,16 @@ Was: The `key_service_failed` description says a retry cannot help, also on the 
 **Priority:** P2 | `supabase/functions/api-keys-set-status/handler.ts` `reconcile`
 Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys row"). Now reported, not prevented. **Fix:** page with `.range()`, or look up only the listed hashes.
 
-### PR08: two overlapping rotates of one key both succeed
+### ✅ PR08 — done (2026-12-17): two overlapping rotates of one key both succeed
+**Status:** Done. The revoke of the old key is conditional on it still being active, and the loser gets 409 (the moved-bindings case remains as [BD04](#bd04-two-overlapping-rotates-can-leave-two-live-keys-when-bindings-have-moved)). Merged in PR #47; `api-keys-rotate`, `api-keys-revoke` and `provider-accounts` deployed to dev, then production (v47, v40, v5), with the new strings read back from the bundles and unauthenticated calls answering 401. No authenticated rotate or revoke has been run since.
 **Priority:** P3 | `api-keys-rotate/handler.ts`: the old key is revoked with no status guard and no row-count check, so two calls mint two live keys and bypass the org limit. **Fix:** revoke `.eq("status","active").select("id")` and roll back on zero rows.
 
-### PR09: set-status can un-revoke a row
+### ✅ PR09 — done (2026-12-17): set-status can un-revoke a row
+**Status:** Done. The update is conditional on the status just read and answers 409 on zero rows; the deployed `api-keys-set-status` on production and dev contains it.
 **Priority:** P3 | `api-keys-set-status/handler.ts`: the update is unconditional, so a revoke landing mid-call is overwritten, and `syncKvStatus` can put the KV record back. `api_key_access` still refuses the key. **Fix:** `.eq("status", row.status)` and 409 on zero rows.
 
-### PR10: revoke answers "Key not found" for a database failure
+### ✅ PR10 — done (2026-12-17): revoke answers "Key not found" for a database failure
+**Status:** Done. Only `PGRST116` answers 404; any other read failure answers 503. Merged in PR #47; `api-keys-rotate`, `api-keys-revoke` and `provider-accounts` deployed to dev, then production (v47, v40, v5), with the new strings read back from the bundles and unauthenticated calls answering 401. No authenticated rotate or revoke has been run since.
 **Priority:** P3 | `api-keys-revoke/handler.ts`: any error from `.single()` is 404. **Fix:** 404 only on `PGRST116`, 503 otherwise.
 
 ### ✅ PR11 — done (2026-12-18): test gaps closed
