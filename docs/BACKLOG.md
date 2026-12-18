@@ -803,7 +803,7 @@ Was: carried over unchanged when the handler was extracted for tests. CR46 says 
 
 ### BD03: reconcile's paged read is not a snapshot
 **Priority:** P4 | `supabase/functions/api-keys-set-status/handler.ts` `readAllKeyRows`
-✅ **Done 2026-12-17** — `readAllKeyRows` switched from offset-based paging (`.range(from, from + N - 1)`) to keyset paging (`.gt("id", lastId).limit(N)`) in `ba1fede`. The fake backend gained a `gt` filter and its `select()` sort was aligned to code-unit comparison to match (follow-up `bcbcc80`).
+✅ **Done 2026-12-17** — `readAllKeyRows` switched from offset-based paging (`.range(from, from + N - 1)`) to keyset paging (`.gt("id", lastId).limit(N)`) in `ba1fede`. The fake backend gained a `gt` filter and its `select()` sort was aligned to code-unit comparison to match (follow-up `bcbcc80`). **Deployed 2026-12-17** to production and dev with `supabase functions deploy api-keys-list api-keys-set-status`. Probed only without a token (GET answers 405 on both projects); the keyset path has run only in the local edge-function tests, so run a dry-run reconcile before the first non-dry-run one.
 
 Was: PR07 pages `api_keys` by `id`. A key deleted or inserted below the current offset while the pages are read shifts the rest by one, so a row can be skipped or read twice; a skipped hash reads as "no api_keys row" and a non-dry-run reconcile switches that live key off. **Fix:** keyset paging (`id > last`) instead of offsets, or a second look-up of every hash about to be disabled.
 
@@ -819,7 +819,7 @@ Was: With `AUTH0_DOMAIN` or `AUTH0_AUDIENCE` unbound, every `/send` answers 503 
 
 ### BD06: `.single()` cannot tell a missing row from a duplicate one
 **Priority:** P4 | `api-keys-revoke/handler.ts`, `api-keys-list/handler.ts`
-✅ **Done 2026-12-17** — `api-keys-list/handler.ts` switched the `users` lookup from `.single()` to `.limit(2)`: zero rows answers 404, one row proceeds as before, two or more rows answers 500 with an error log naming the duplicate user ids (`ac7e229`). The `api-keys-revoke` lookup is on `api_keys.id` (PK — no duplicates possible), so it was left as-is.
+✅ **Done 2026-12-17** — `api-keys-list/handler.ts` switched the `users` lookup from `.single()` to `.limit(2)`: zero rows answers 404, one row proceeds as before, two or more rows answers 500 with an error log naming the duplicate user ids (`ac7e229`). The `api-keys-revoke` lookup is on `api_keys.id` (PK — no duplicates possible), so it was left as-is. **Deployed 2026-12-17** to production and dev, together with the BD02 allowlist. Probed only without a token (401 on both, and the preflight still echoes an allowed origin and no other); the two-rows-one-`auth0_id` 500 has run only in the local tests.
 
 Was: PostgREST answers `PGRST116` for zero rows and for several, so two `users` rows sharing an `auth0_id` read as "User not found" (404) and hide the duplicate. Pre-existing; PR10 narrowed 404 to this code without separating the two cases. **Fix:** read with `.limit(2)` and answer 409/500 on two rows, or rely on a unique index on `users.auth0_id` and record that it exists.
 
