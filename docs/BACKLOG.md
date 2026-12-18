@@ -784,9 +784,15 @@ Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys
 ### PR10: revoke answers "Key not found" for a database failure
 **Priority:** P3 | `api-keys-revoke/handler.ts`: any error from `.single()` is 404. **Fix:** 404 only on `PGRST116`, 503 otherwise.
 
-### PR11: test gaps
+### ✅ PR11 — done (2026-12-18): test gaps closed
+
 **Priority:** P3
-`api-keys-revoke` and `api-keys-list` have no handler tests; no test runs the sender's real output through the receiver's real signature check; the sender's `RequestData` Sentry filter is tested only against a mocked SDK; `api-keys-rotate` copies the old key's tier rather than resolving the org's plan.
+
+- `api-keys-revoke` handler tests: trust-boundary, 404 and config tests added in `61db694` (TA01).
+- `api-keys-list` handler tests: added in `fix/bug-detective-2026-12-16` / PR #47, now merged.
+- Sender `RequestData` Sentry filter: `cacf596` replaced the mocked SDK with the real client posting to a test DSN; the envelope is read and checked for PII.
+- Tier-copy note: `api-key-rotate.ts` now carries a comment explaining that the tier is copied from the old key intentionally (a rotation must never downgrade); `api-keys-rotate.test.ts` has a dedicated test for this behaviour (`copies the tier from the old key, not from the org's current plan`, 2026-12-18).
+- Receiver-signature half: deferred to observability-toolkit `SENDER-RECEIVER-SIGNATURE-CONTRACT` (receiver lives in another repo).
 
 
 ## Bug-detective follow-ups 2026-12-16 (BD01–BD07)
