@@ -80,4 +80,33 @@ describe('redirect()', () => {
   it('accepts a custom status', () => {
     expect(redirect('/login', 301).status).toBe(301);
   });
+
+  it.each([
+    ['the root', '/'],
+    ['a nested path', '/orgs/123/billing'],
+    ['a query and a fragment', '/callback?code=abc&state=x%20y#done'],
+    ['a later double slash, which stays on this origin', '/a//b'],
+    ['a URL inside the query', '/login?next=https://example.com/'],
+  ])('allows %s', (_label, location) => {
+    expect(redirect(location).headers.get('location')).toBe(location);
+  });
+
+  it.each([
+    ['an absolute URL', 'https://evil.example/'],
+    ['a protocol-relative URL', '//evil.example'],
+    ['a javascript: URL', 'javascript:alert(1)'],
+    ['a data: URL', 'data:text/html,x'],
+    ['a backslash after the slash, which browsers read as //', '/\\evil.example'],
+    ['a leading backslash', '\\evil.example'],
+    ['a backslash later in the path', '/a\\b'],
+    ['leading whitespace, which the Headers API would trim', ' //evil.example'],
+    ['a tab between the slashes, which browsers drop', '/\t/evil.example'],
+    ['a newline between the slashes', '/\n/evil.example'],
+    ['a carriage return and newline, a header split', '/ok\r\nSet-Cookie: a=b'],
+    ['a path with no leading slash', 'login'],
+    ['a relative path', './login'],
+    ['an empty location', ''],
+  ])('refuses %s', (_label, location) => {
+    expect(() => redirect(location)).toThrow('redirect: location must be a path on this origin');
+  });
 });
