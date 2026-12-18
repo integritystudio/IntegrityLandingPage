@@ -43,6 +43,12 @@ jobs:
       - name: Analyze code
         run: flutter analyze --no-fatal-infos
 
+      # Tracked files only: build_runner's *.g.dart / *.freezed.dart are untracked and unformatted.
+      # Settings come from `formatter:` in analysis_options.yaml. To fix a failure locally:
+      #   dart format $(git ls-files '*.dart')
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed $(git ls-files '*.dart')
+
       # TS34: runners default to UTC, where a test that must tell the UTC month from
       # the local one cannot fail. A zone west of UTC lets it.
       - name: Run tests with coverage
