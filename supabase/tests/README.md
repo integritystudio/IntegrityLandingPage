@@ -317,6 +317,34 @@ through the real `current_app_user_id()`. `run.sh` adds one two-session check af
 | P12 | RLS: a signed-in user reads only their own rows and writes nothing; anon reads nothing; no client executes the functions |
 | P13 | a concurrent second bind to a `one-to-one` key waits on the key row, then raises |
 
+### `org-judge-keys/`
+
+Covers `migrations/20261217000000_org_judge_keys.sql` (expand) and
+`migrations/20261217010000_org_judge_configs_drop_key_columns.sql` (contract), which
+`verify.sql` applies itself after the expand step's assertions: one judge key per org and
+provider in `org_judge_keys`, `org_judge_configs` as the active selection with a cascading
+foreign key to it, `judge_org_config` through the join and the new `judge_org_key`
+(observability-toolkit review finding D9). The seed is `users-tier-derivation/`'s plus three
+one-key configs, so the backfill runs on real rows. Port 55450.
+
+| | assertion |
+|---|---|
+| K1 | every existing config becomes its provider's key; preview and writer kept, no fingerprint invented |
+| K2 | `judge_org_config` answers the same judge as before, the `grok` slug included |
+| K3 | a second provider's key sits beside the first; activating a provider with no key is refused (23503) |
+| K4 | `judge_org_key` reads a stored key whether or not it is active, and no other org's |
+| K5 | deleting a non-active key leaves the judge; deleting the active one clears the selection, with no fallback |
+| K6 | provider check (`x_ai` refused), fingerprint format, one key per provider, one key per gateway config |
+| K7 | RLS on; no client role and not `judge_reader` holds a table privilege; only `judge_reader` (and `service_role`) executes the two functions, both `security definer` with an empty `search_path` |
+| K8 | the window before the new receiver: the previous receiver's insert, rotation and provider switch are mirrored into the key table; a selection-only upsert fires no mirror |
+| K9 | no client executes the mirror trigger function |
+| K10 | re-applying the expand step changes nothing |
+| K11 | the contract step leaves the selection columns only, drops the triggers, and the judge reads the same |
+| K12 | re-applying either step after the contract is safe |
+
+Mutation-checked: dropping `on delete cascade` fails K5b (the delete is refused), and dropping
+the `judge_org_key` revoke fails K7d.
+
 ### `edge-functions/`
 
 Behavioural tests for the Edge Functions, not the migrations — a Node/vitest package, not
