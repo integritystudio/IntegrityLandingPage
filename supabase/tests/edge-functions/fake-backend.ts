@@ -450,7 +450,15 @@ export class FakeBackend {
     const order = params.get('order');
     if (order) {
       const [column, direction] = order.split('.');
-      rows.sort((a, b) => String(a[column]).localeCompare(String(b[column])) * (direction === 'desc' ? -1 : 1));
+      // Code-unit comparison (the same comparator `gt` / `lt` filters use) keeps the ordering
+      // consistent with keyset paging: a cursor built from one ordering and filtered with the
+      // other can skip or repeat rows on mixed-case or punctuated values.
+      rows.sort((a, b) => {
+        const av = String(a[column]);
+        const bv = String(b[column]);
+        const cmp = av < bv ? -1 : av > bv ? 1 : 0;
+        return direction === 'desc' ? -cmp : cmp;
+      });
     }
     // `.range(a, b)` arrives as offset + limit. Like PostgREST, never answer with more than
     // `max_rows` (supabase/config.toml [api]) and say nothing when it cuts the result.
