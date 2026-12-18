@@ -76,7 +76,33 @@ describe('api-keys-list', () => {
     expect((await get()).status).toBe(404);
   });
 
-  // Only PGRST116 means "no such user"; reporting an outage as 404 reads as "you have no account".
+  // BD06: .single() returns PGRST116 for both zero rows and multiple rows; use .limit(2) so a
+  // duplicate auth0_id surfaces as 500 instead of silently appearing as "user not found" (404).
+  it('answers 500, not 404, when two users share the same auth0_id', async () => {
+    const backend = new FakeBackend({
+      serviceKeys: [SERVICE_KEY],
+      cloudflareToken: 'unused',
+      tables: {
+        ...tables(),
+        users: [
+          { id: 'dup-a', auth0_id: AUTH0_ID },
+          { id: 'dup-b', auth0_id: AUTH0_ID },
+        ],
+      },
+    });
+    const handler = createApiKeysListHandler({
+      env: (name) => ENV[name],
+      createClient: (url: string, key: string) => createClient(url, key, { global: { fetch: backend.fetch } }),
+      verifySub: async () => AUTH0_ID,
+    });
+
+    const res = await handler(new Request(FUNCTION_URL));
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/multiple users/i);
+  });
+
+  // Only a database error maps to 503; reporting an outage as 404 reads as "you have no account".
   it('answers 503, not 404, when the user lookup fails in the database', async () => {
     const { get, backend } = setup();
     backend.fail('select:users', { kind: 'http', status: 500, body: { code: 'XX000', message: 'boom' } });

@@ -54,9 +54,6 @@ function corsHeaders(req: Request, deps: HandlerDeps): Record<string, string> {
   return headers;
 }
 
-/** PostgREST's answer to `.single()` when no row matches. */
-const NO_ROWS = "PGRST116";
-
 function jsonResponse(body: Record<string, unknown>, cors: Record<string, string>, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -92,21 +89,27 @@ export function createApiKeysListHandler(deps: HandlerDeps): (req: Request) => P
     }
     const supabase = deps.createClient(supabaseUrl, serviceRoleKey);
 
-    // Look up user by auth0_id. Only "no such row" is a 404; a database failure is a 503, so
-    // a caller does not read an outage as "you have no account".
-    const { data: user, error: userError } = await supabase
+    // Look up user by auth0_id. `.limit(2)` distinguishes zero rows (404) from multiple rows
+    // (500 — data integrity error that `.single()` would mask as PGRST116 / 404). A database
+    // failure is a 503, so a caller does not read an outage as "you have no account" (BD06).
+    const { data: users, error: userError } = await supabase
       .from("users")
       .select("id")
       .eq("auth0_id", sub)
-      .single();
+      .limit(2);
 
-    if (userError && userError.code !== NO_ROWS) {
+    if (userError) {
       console.error(`api-keys-list: user lookup failed: ${userError.message ?? userError.code}`);
       return errorResponse("Database error reading the user", cors, 503);
     }
-    if (!user) {
+    if (!users || users.length === 0) {
       return errorResponse("User not found", cors, 404);
     }
+    if (users.length > 1) {
+      console.error(`api-keys-list: duplicate users for sub ${sub}: ${users.map((u: { id: string }) => u.id).join(", ")}`);
+      return errorResponse("Data integrity error: multiple users for this identity", cors, 500);
+    }
+    const user = users[0] as { id: string };
 
     // Fetch keys — never expose hash
     const { data: keys, error: keysError } = await supabase
