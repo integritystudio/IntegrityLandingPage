@@ -684,13 +684,13 @@ The Flutter docs recommend `Key`s for widgets that repeat. The widget tests use 
 
 **Fix:** add keys only to what tests reach repeatedly (nav items, CTAs, pricing cards) and move those finders to `find.byKey`. **Not** a bulk conversion. Start from the tests that have broken on a copy edit, if the history shows any; if none have, this item is not worth doing.
 
-### TS39: page tests scroll with `tester.drag` at fixed offsets
+### ✅ TS39 — done (2026-12-17): scroll helper added; all fixed-offset drags converted
 
 **Priority:** P3 | `test/pages/docs_*_page_test.dart`, `security_page_test.dart`, `pricing_page_test.dart`
 
-`tester.drag(` appears 253 times in 20 files (46 in `docs_quickstart_page_test.dart`, 45 in `docs_interoperability_page_test.dart`); `scrollUntilVisible`/`dragUntilVisible` appear 11 times in 6 files. The docs use `scrollUntilVisible(finder, delta)` instead of hard-coded offsets, which keeps passing when the layout or screen size changes.
+Added `scrollSubPageUntilVisible(Finder)` (CustomScrollView, 300 px/step) and `scrollSectionUntilVisible(Finder)` (SingleChildScrollView) to `test/helpers/test_helpers.dart`; added `kSubPageScrollDelta = 300.0` to `test_constants.dart`. Converted 238 `tester.drag(find.byType(CustomScrollView), ...)` calls across 17 page-test files and 6 `SingleChildScrollView` calls in `contact_section_test.dart`. Left 3 drag calls that test scroll-controller mechanics directly (landing_page scroll-listener/position tests, status_page scroll-up after expand) and the integration-test dynamic-scrollable calls.
 
-**Check before fixing:** how many of the 253 are scrolling (convertible) rather than swiping a `Dismissible` or similar (not). Convert the scrolling ones, preferring the existing `WidgetTester.pumpPage` helper's neighbours in `test/helpers/test_helpers.dart`; leave the swipes.
+Commits: `0d7e035` (helpers), `a820ea9` (conversions). 2981 tests pass; `flutter analyze` 0 issues.
 
 ## Sender test mock review 2026-12-17 (TS40–TS43)
 
