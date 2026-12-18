@@ -807,13 +807,16 @@ describe('verifyJwt — RS256 via JWKS', () => {
 // ---------------------------------------------------------------------------
 // JWKS TTL and cooldown
 //
-// The cache has two time-based gates:
+// The cache has three time-based gates:
 //   JWKS_CACHE_TTL_MS (10 min): a stale entry triggers a refetch.
 //   JWKS_UNKNOWN_KID_REFETCH_COOLDOWN_MS (30 s): an unrecognised kid triggers
-//     at most one upstream refetch per window, so a stream of forged-kid
-//     requests cannot drive unbounded JWKS fetches.
+//     at most one upstream refetch per window, and at most
+//     JWKS_UNKNOWN_KID_MAX_TRACKED (4) distinct kids may do so inside one window,
+//     so a stream of forged-kid requests cannot drive unbounded JWKS fetches.
+//   JWKS_FAILED_FETCH_COOLDOWN_MS (10 s): a fetch that failed is not repeated
+//     until the window has passed.
 //
-// Both are tested by controlling Date.now() via vi.setSystemTime.
+// All are tested by controlling Date.now() via vi.setSystemTime.
 // ---------------------------------------------------------------------------
 
 describe('verifyJwt — JWKS TTL expiry', () => {
@@ -935,6 +938,195 @@ describe('verifyJwt — JWKS unknown-kid cooldown', () => {
 });
 
 // ---------------------------------------------------------------------------
+// The unknown-kid window is per kid. One shared window let any unrecognised kid use up
+// the refetch a newly published key needed, so a valid token was answered 401.
+// ---------------------------------------------------------------------------
+
+describe('verifyJwt — JWKS unknown-kid cooldown is per kid', () => {
+  const COOLDOWN_MS = 30 * 1000;
+  const FAILED_FETCH_COOLDOWN_MS = 10 * 1000;
+  const MAX_TRACKED = 4;
+  const ROTATED_KID = 'rotated-key-id';
+  let privateKey: CryptoKey;
+  let jwk: TestJwk;
+  let served: TestJwk[];
+  let upstreamUp: boolean;
+  let fetchCalls: number;
+
+  beforeAll(async () => {
+    const pair = await generateEs256KeyPair();
+    privateKey = pair.privateKey;
+    jwk = { ...pair.jwk, kid: TEST_KID, alg: 'ES256', use: 'sig' };
+  });
+
+  beforeEach(() => {
+    resetJwksCache();
+    served = [jwk];
+    upstreamUp = true;
+    fetchCalls = 0;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => {
+      fetchCalls++;
+      return upstreamUp ? new Response(JSON.stringify({ keys: served }), { status: 200 }) : new Response('down', { status: 503 });
+    });
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function verifyWithKid(kid: string) {
+    const token = await buildEs256Jwt(futureClaims(), privateKey, { alg: 'ES256', typ: 'JWT', kid });
+    return verifyJwt(token, { jwksUrl: JWKS_URL });
+  }
+
+  it('verifies a key published after another unknown kid used its refetch', async () => {
+    expect((await verifyWithKid('junk')).ok).toBe(false);
+
+    // The issuer publishes the new key while 'junk' is still inside its window.
+    served = [jwk, { ...jwk, kid: ROTATED_KID }];
+    vi.advanceTimersByTime(5 * 1000);
+
+    expect((await verifyWithKid(ROTATED_KID)).ok).toBe(true);
+  });
+
+  it('refetches for a limited number of distinct unknown kids per window, then answers 401 without one', async () => {
+    for (let i = 0; i < MAX_TRACKED; i++) await verifyWithKid(`junk-${i}`);
+    // The initial fetch, then one refetch per kid.
+    expect(fetchCalls).toBe(1 + MAX_TRACKED);
+
+    const result = await verifyWithKid('one-too-many');
+    expect(fetchCalls).toBe(1 + MAX_TRACKED);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.error.status).toBe(401);
+  });
+
+  it('refetches for a further unknown kid once an earlier one has left its window', async () => {
+    for (let i = 0; i < MAX_TRACKED; i++) await verifyWithKid(`junk-${i}`);
+    vi.advanceTimersByTime(COOLDOWN_MS + 1);
+
+    await verifyWithKid('later');
+    expect(fetchCalls).toBe(2 + MAX_TRACKED);
+  });
+
+  it('does not hold a kid off for its whole window when its refetch failed', async () => {
+    expect((await verifyWithKid(TEST_KID)).ok).toBe(true);
+
+    // The refetch for the new kid fails, and the held set says 401.
+    upstreamUp = false;
+    const refused = await verifyWithKid(ROTATED_KID);
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.error.status).toBe(401);
+
+    // The issuer is back with the key published. Only the failed-fetch cooldown has to pass.
+    upstreamUp = true;
+    served = [jwk, { ...jwk, kid: ROTATED_KID }];
+    vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS + 1);
+    expect(FAILED_FETCH_COOLDOWN_MS).toBeLessThan(COOLDOWN_MS);
+
+    expect((await verifyWithKid(ROTATED_KID)).ok).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A key set fetch that failed is not repeated on the next request. Without the
+// cooldown, every request made during an issuer outage waited on the fetch again.
+// ---------------------------------------------------------------------------
+
+describe('verifyJwt — failed JWKS fetch cooldown', () => {
+  const TTL_MS = 10 * 60 * 1000;
+  const FAILED_FETCH_COOLDOWN_MS = 10 * 1000;
+  const FAR_FUTURE_SECONDS = 4_000_000_000;
+  let privateKey: CryptoKey;
+  let jwk: TestJwk;
+  let upstreamUp: boolean;
+  let fetchCalls: number;
+
+  beforeAll(async () => {
+    const pair = await generateEs256KeyPair();
+    privateKey = pair.privateKey;
+    jwk = { ...pair.jwk, kid: TEST_KID, alg: 'ES256', use: 'sig' };
+  });
+
+  beforeEach(() => {
+    resetJwksCache();
+    upstreamUp = true;
+    fetchCalls = 0;
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async () => {
+      fetchCalls++;
+      return upstreamUp ? new Response(JSON.stringify({ keys: [jwk] }), { status: 200 }) : new Response('down', { status: 503 });
+    });
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  async function verify() {
+    const token = await buildEs256Jwt({ ...futureClaims(), exp: FAR_FUTURE_SECONDS }, privateKey);
+    return verifyJwt(token, { jwksUrl: JWKS_URL });
+  }
+
+  it('answers 503 without another fetch while nothing is cached and a fetch has just failed', async () => {
+    upstreamUp = false;
+    expect(await verify()).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
+    expect(fetchCalls).toBe(1);
+
+    vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS);
+    expect(await verify()).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
+    expect(fetchCalls).toBe(1);
+  });
+
+  it('fetches again once the cooldown has passed', async () => {
+    upstreamUp = false;
+    await verify();
+    vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS + 1);
+
+    await verify();
+    expect(fetchCalls).toBe(2);
+  });
+
+  it('verifies against the stale set without another fetch while a refetch has just failed', async () => {
+    expect((await verify()).ok).toBe(true);
+    upstreamUp = false;
+    vi.advanceTimersByTime(TTL_MS + 1);
+
+    expect((await verify()).ok).toBe(true);
+    expect(fetchCalls).toBe(2);
+
+    expect((await verify()).ok).toBe(true);
+    expect((await verify()).ok).toBe(true);
+    expect(fetchCalls).toBe(2);
+
+    vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS + 1);
+    expect((await verify()).ok).toBe(true);
+    expect(fetchCalls).toBe(3);
+  });
+
+  it('does not skip a fetch after one that succeeded', async () => {
+    upstreamUp = false;
+    await verify();
+    upstreamUp = true;
+    vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS + 1);
+    expect((await verify()).ok).toBe(true);
+
+    // The success cleared the failure: the next refetch, at TTL expiry, is not skipped.
+    upstreamUp = false;
+    vi.advanceTimersByTime(TTL_MS + 1);
+    await verify();
+    expect(fetchCalls).toBe(3);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Auth review F2: an audience the caller requires but has not configured refuses
 // every token, instead of skipping the `aud` check.
 // ---------------------------------------------------------------------------
@@ -989,6 +1181,7 @@ describe('verifyJwt — requireAudience', () => {
 describe('verifyJwt — stale JWKS while refetches fail', () => {
   const TTL_MS = 10 * 60 * 1000;
   const MAX_STALE_MS = 60 * 60 * 1000;
+  const FAILED_FETCH_COOLDOWN_MS = 10 * 1000;
   const FAR_FUTURE_SECONDS = 4_000_000_000;
   let privateKey: CryptoKey;
   let jwk: TestJwk;
@@ -1037,9 +1230,10 @@ describe('verifyJwt — stale JWKS while refetches fail', () => {
     if (!result.ok) expect(result.error.status).toBe(503);
   });
 
-  it('verifies again as soon as the key set can be fetched', async () => {
+  it('verifies again once the key set can be fetched and the failed-fetch cooldown has passed', async () => {
     expect(await verifyAfterOutageOf(TTL_MS + MAX_STALE_MS + 1)).toBe(false);
     upstreamUp = true;
+    vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS + 1);
     const token = await buildEs256Jwt({ ...futureClaims(), exp: FAR_FUTURE_SECONDS }, privateKey);
 
     expect((await verifyJwt(token, { jwksUrl: JWKS_URL })).ok).toBe(true);
