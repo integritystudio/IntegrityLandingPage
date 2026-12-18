@@ -543,8 +543,8 @@ export class FakeBackend {
 }
 
 /**
- * The `eq`, `is.null` and `in` filters a PostgREST request carries; `select`, `limit` and
- * `order` are not filters.
+ * The `eq`, `is.null`, `in` and `gt` filters a PostgREST request carries; `select`, `limit`
+ * and `order` are not filters.
  */
 function matches(row: Row, params: URLSearchParams): boolean {
   for (const [key, value] of params) {
@@ -557,6 +557,11 @@ function matches(row: Row, params: URLSearchParams): boolean {
     if (inList) {
       const members = inList[1].split(',').map((member) => member.replace(/^"(.*)"$/, '$1'));
       if (!members.includes(String(row[key]))) return false;
+      continue;
+    }
+    const gt = value.match(/^gt\.(.*)$/);
+    if (gt) {
+      if (String(row[key]) <= gt[1]) return false;
       continue;
     }
     const eq = value.match(/^eq\.(.*)$/);

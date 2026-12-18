@@ -220,22 +220,28 @@ const POSTGREST_MAX_ROWS = 1000;
 /**
  * Every `api_keys` (hash, status) pair, read a page at a time. One unpaged read stops at
  * `max_rows` without saying so, and a hash left out reads as "no api_keys row", which would
- * switch a live key off. Ordered by `id` so the pages do not overlap or skip. Null on a
- * database error.
+ * switch a live key off. Keyset paging on `id` avoids the offset-shift hazard: an insert or
+ * delete below the current page does not make a row skip a page boundary. Null on a database
+ * error.
  */
 // deno-lint-ignore no-explicit-any
 async function readAllKeyRows(supabase: any): Promise<{ hash: string; status: string }[] | null> {
   const all: { hash: string; status: string }[] = [];
-  for (let from = 0; ; from += POSTGREST_MAX_ROWS) {
-    const { data, error } = await supabase
+  let lastId: string | null = null;
+  for (;;) {
+    // deno-lint-ignore no-explicit-any
+    let query: any = supabase
       .from("api_keys")
-      .select("hash,status")
+      .select("id,hash,status")
       .order("id", { ascending: true })
-      .range(from, from + POSTGREST_MAX_ROWS - 1);
+      .limit(POSTGREST_MAX_ROWS);
+    if (lastId !== null) query = query.gt("id", lastId);
+    const { data, error } = await query;
     if (error) return null;
-    const page = data ?? [];
-    all.push(...page);
+    const page: { id: string; hash: string; status: string }[] = data ?? [];
+    all.push(...page.map((r) => ({ hash: r.hash, status: r.status })));
     if (page.length < POSTGREST_MAX_ROWS) return all;
+    lastId = page[page.length - 1].id;
   }
 }
 
