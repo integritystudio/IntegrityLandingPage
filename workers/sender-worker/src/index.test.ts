@@ -34,7 +34,7 @@ interface ErrorResponse {
 
 type ApiResponse = SuccessResponse | ErrorResponse;
 
-import worker from './index';
+import worker, { _resetSentryOnce, _isSentryOnceSent } from './index';
 
 // Mock receiver service binding
 const mockReceiverFetch = vi.fn<(...args: unknown[]) => Promise<Response>>();
@@ -197,16 +197,20 @@ function eventsIn(envelope: string): SentryEvent[] {
 
 /**
  * Runs `send` with a context whose `waitUntil` is awaited, so Sentry's flush completes, and
- * returns every event the Worker posted to the DSN while it ran.
+ * returns every event the Worker posted to the DSN while it ran. Pass `env` to test a
+ * different environment (defaults to `mockEnv`).
  */
-async function sentryEventsDuring(send: (sendRequest: (request: Request) => Promise<Response>) => Promise<unknown>): Promise<SentryEvent[]> {
+async function sentryEventsDuring(
+  send: (sendRequest: (request: Request) => Promise<Response>) => Promise<unknown>,
+  env: Env = mockEnv,
+): Promise<SentryEvent[]> {
   const pending: Promise<unknown>[] = [];
   const ctx = { waitUntil: (work: Promise<unknown>) => { pending.push(work); }, passThroughOnException: () => undefined } as unknown as ExecutionContext;
   // The Sentry wrapper takes the platform's third argument, which the handler's own type omits.
   const handler = worker as unknown as { fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> };
   // Sentry flushes when the response is done, which for a streamed body is when it is read.
   const sendRequest = async (request: Request): Promise<Response> => {
-    const response = await handler.fetch(request, mockEnv, ctx);
+    const response = await handler.fetch(request, env, ctx);
     await response.clone().text();
     await Promise.all(pending.splice(0));
     return response;
@@ -214,7 +218,8 @@ async function sentryEventsDuring(send: (sendRequest: (request: Request) => Prom
 
   // Earlier tests pass no context, so the cached client still holds their events. One request
   // that does flush sends them; they are dropped so only this test's remain.
-  await sendRequest(new Request('https://worker.test/health'));
+  await handler.fetch(new Request('https://worker.test/health'), mockEnv, ctx);
+  await Promise.all(pending.splice(0));
   sentryEnvelopes.length = 0;
 
   await send(sendRequest);
@@ -1276,6 +1281,7 @@ describe('Sender Worker', () => {
   describe('POST /send — token verification', () => {
     beforeEach(() => {
       mockReceiverFetch.mockReset();
+      _resetSentryOnce();
     });
 
     const rejected = async (jwt: string, env: Env = mockEnv) => {
@@ -1328,6 +1334,32 @@ describe('Sender Worker', () => {
       expect(response.status).toBe(503);
       expect(await response.json()).toMatchObject({ reason: SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE });
       expectFailureLogged(error, SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE, 503);
+    });
+
+    // BD05: a misconfigured Worker floods Sentry on every request; report to Sentry once per
+    // isolate, but keep logging every occurrence so the count is visible in Workers Logs.
+    it('marks jwt_verification_unavailable as sent after the first request so subsequent ones skip Sentry', async () => {
+      const brokenEnv = { ...mockEnv, AUTH0_DOMAIN: undefined } as unknown as Env;
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+      // Before any request the kind is unknown.
+      expect(_isSentryOnceSent(SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE)).toBe(false);
+
+      await worker.fetch(makeSendRequest(validSendPayload), brokenEnv);
+      // After the first request the kind is recorded; a second request would skip Sentry.
+      expect(_isSentryOnceSent(SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE)).toBe(true);
+
+      await worker.fetch(makeSendRequest(validSendPayload), brokenEnv);
+      // State is still set after the second request.
+      expect(_isSentryOnceSent(SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE)).toBe(true);
+
+      // Both requests produced a log line.
+      const logged = jsonLines(error).filter((l) => l.event === `sender.${SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE}`);
+      expect(logged.length).toBe(2);
+
+      // _resetSentryOnce clears the state so the next isolate sends again.
+      _resetSentryOnce();
+      expect(_isSentryOnceSent(SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE)).toBe(false);
     });
 
     it('forwards a verified token to the receiver', async () => {

@@ -55,6 +55,25 @@ function senderCors(origin: string | null, env: Env) {
 type LogLevel = "error" | "warning" | "info";
 
 /**
+ * Sentry event kinds that must fire at most once per isolate. `jwt_verification_unavailable`
+ * is the canonical case: it fires on every request when `AUTH0_DOMAIN` or `AUTH0_AUDIENCE` is
+ * unset, so a mis-bound dev Worker under traffic would flood the shared project quota (BD05).
+ * Other 5xx kinds are intermittent by nature and are not suppressed.
+ */
+const SENTRY_ONCE_KINDS: ReadonlySet<string> = new Set([SENDER_REASON.JWT_VERIFICATION_UNAVAILABLE]);
+const sentOnceKinds = new Set<string>();
+
+/** Test-only: forget which once-per-isolate Sentry events have been sent. */
+export function _resetSentryOnce(): void {
+  sentOnceKinds.clear();
+}
+
+/** Test-only: check whether a kind has already been sent in this isolate. */
+export function _isSentryOnceSent(kind: string): boolean {
+  return sentOnceKinds.has(kind);
+}
+
+/**
  * One JSON line for Workers Logs and the OTel export behind them: the copy of an event
  * that can be counted beside the request logs. Never the body, the JWT or the email.
  */
@@ -75,6 +94,9 @@ function logEvent(level: LogLevel, fields: Record<string, unknown>): void {
  * lines carry them for counting. Only the code, reason, status and field names are recorded;
  * never the body, the JWT or the email (see sentryOptions).
  *
+ * Kinds listed in `SENTRY_ONCE_KINDS` are reported to Sentry at most once per isolate; they
+ * still produce a log line on every call (BD05).
+ *
  * The receiver's answers are not reported here: it raises its own event for each. A 404
  * is not reported either, for the same reason as the other 4xx.
  */
@@ -84,6 +106,7 @@ function reported(response: Response, code: string, extras: ErrorExtras = {}): R
   const level = response.status >= HTTP_STATUS.INTERNAL_SERVER_ERROR ? "error" : "warning";
   logEvent(level, { event: `sender.${kind}`, code, status: response.status, ...(Array.isArray(fields) && { fields }) });
   if (response.status < HTTP_STATUS.INTERNAL_SERVER_ERROR) return response;
+  if (SENTRY_ONCE_KINDS.has(kind) && sentOnceKinds.has(kind)) return response;
   try {
     Sentry.captureMessage(`sender.${kind}`, {
       level,
@@ -91,6 +114,7 @@ function reported(response: Response, code: string, extras: ErrorExtras = {}): R
       tags: { failure: kind, code, status: String(response.status) },
       ...(Array.isArray(fields) && { extra: { fields } }),
     });
+    if (SENTRY_ONCE_KINDS.has(kind)) sentOnceKinds.add(kind);
   } catch {
     // Telemetry must never change the answer.
   }
