@@ -6,7 +6,6 @@ import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:integrity_studio_ai/widgets/sections/marketing_hero_section.dart';
 
-import '../helpers/test_constants.dart';
 import '../helpers/test_content.dart';
 import '../helpers/test_helpers.dart';
 
@@ -105,12 +104,8 @@ void main() {
       testWidgets('displays Support Information heading', (tester) async {
         await pumpContactPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.text('Support Information'));
         clearOverflowExceptions(tester);
-
-        expect(find.text('Support Information'), findsOneWidget);
       });
     });
 
@@ -118,23 +113,15 @@ void main() {
       testWidgets('renders FooterSection', (tester) async {
         await pumpContactPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
         clearOverflowExceptions(tester);
-
-        expect(find.byType(FooterSection), findsOneWidget);
       });
 
       testWidgets('passes onShowCookieSettings to footer', (tester) async {
         await pumpContactPage(tester, onShowCookieSettings: () {});
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
         clearOverflowExceptions(tester);
-
-        expect(find.byType(FooterSection), findsOneWidget);
       });
     });
 

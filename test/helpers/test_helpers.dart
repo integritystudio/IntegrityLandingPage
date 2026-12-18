@@ -143,6 +143,13 @@ extension WidgetTesterX on WidgetTester {
     scrollableType: CustomScrollView,
   );
 
+  /// Scroll until widget is visible on a widget-level section that uses
+  /// [SingleChildScrollView] (e.g. ContactSection, ProvisionPage dialogs).
+  Future<void> scrollSectionUntilVisible(Finder finder) => scrollUntilVisible(
+    finder,
+    scrollableType: SingleChildScrollView,
+  );
+
   /// Wait for animations to complete with timeout.
   Future<void> pumpAndSettleWithTimeout({
     Duration timeout = kSettleTimeout,

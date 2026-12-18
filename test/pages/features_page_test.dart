@@ -5,7 +5,6 @@ import 'package:integrity_studio_ai/pages/features_page.dart';
 import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 
-import '../helpers/test_constants.dart';
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -79,23 +78,15 @@ void main() {
       testWidgets('renders FooterSection', (tester) async {
         await pumpFeaturesPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
         clearOverflowExceptions(tester);
-
-        expect(find.byType(FooterSection), findsOneWidget);
       });
 
       testWidgets('passes onShowCookieSettings to footer', (tester) async {
         await pumpFeaturesPage(tester, onShowCookieSettings: () {});
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
         clearOverflowExceptions(tester);
-
-        expect(find.byType(FooterSection), findsOneWidget);
       });
     });
 

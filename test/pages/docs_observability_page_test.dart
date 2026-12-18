@@ -111,80 +111,56 @@ void main() {
       testWidgets('renders Quick Start section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
-        await tester.pump();
-
-        expect(find.text('Quick Start'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Quick Start'));
         expect(find.byIcon(LucideIcons.rocket), findsOneWidget);
       });
 
       testWidgets('renders Token Optimization section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.text('Token Optimization Strategies'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Token Optimization Strategies'));
         expect(find.byIcon(LucideIcons.coins), findsOneWidget);
       });
 
       testWidgets('renders Efficient Tool Usage section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-
-        expect(find.text('Efficient Tool Usage'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Efficient Tool Usage'));
         expect(find.byIcon(LucideIcons.wrench), findsOneWidget);
       });
 
       testWidgets('renders Context Window Management section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
-        await tester.pump();
-
-        expect(find.text('Context Window Management'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Context Window Management'));
         expect(find.byIcon(LucideIcons.layoutGrid), findsOneWidget);
       });
 
       testWidgets('renders MCP Server Optimization section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
-        await tester.pump();
-
-        expect(find.text('MCP Server Optimization'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('MCP Server Optimization'));
         expect(find.byIcon(LucideIcons.plug), findsOneWidget);
       });
 
       testWidgets('renders Metrics Reference section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2500));
-        await tester.pump();
-
-        expect(find.text('Metrics Reference'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Metrics Reference'));
         expect(find.byIcon(LucideIcons.barChart3), findsWidgets);
       });
 
       testWidgets('renders Cost Optimization section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3200));
-        await tester.pump();
-
-        expect(find.text('Cost Optimization'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Cost Optimization'));
         expect(find.byIcon(LucideIcons.trendingDown), findsOneWidget);
       });
 
       testWidgets('renders Recommendations section', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3800));
-        await tester.pump();
-
-        expect(find.text('Recommendations'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Recommendations'));
         expect(find.byIcon(LucideIcons.lightbulb), findsWidgets);
       });
     });
@@ -245,19 +221,13 @@ void main() {
       testWidgets('renders hybrid model approach header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
-        await tester.pump();
-
-        expect(find.text('Hybrid Model Approach'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Hybrid Model Approach'));
       });
 
       testWidgets('renders lazy loading results callout', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.text('Results from Lazy Loading'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Results from Lazy Loading'));
       });
     });
 
@@ -265,10 +235,7 @@ void main() {
       testWidgets('renders memory warning callout', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1200));
-        await tester.pump();
-
-        expect(find.text('Memory Warning'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Memory Warning'));
       });
     });
 
@@ -276,19 +243,13 @@ void main() {
       testWidgets('renders context degradation warning', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1600));
-        await tester.pump();
-
-        expect(find.text('Context Degradation'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Context Degradation'));
       });
 
       testWidgets('renders built-in commands header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1700));
-        await tester.pump();
-
-        expect(find.text('Built-in Commands'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Built-in Commands'));
       });
     });
 
@@ -296,10 +257,7 @@ void main() {
       testWidgets('renders performance improvements callout', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2300));
-        await tester.pump();
-
-        expect(find.text('Performance Improvements'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Performance Improvements'));
       });
     });
 
@@ -307,19 +265,13 @@ void main() {
       testWidgets('renders Hook Metrics header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2600));
-        await tester.pump();
-
-        expect(find.text('Hook Metrics'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Hook Metrics'));
       });
 
       testWidgets('renders GenAI Metrics header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2800));
-        await tester.pump();
-
-        expect(find.text('GenAI Metrics'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('GenAI Metrics'));
       });
     });
 
@@ -327,19 +279,13 @@ void main() {
       testWidgets('renders session strategy comparison header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3300));
-        await tester.pump();
-
-        expect(find.text('Session Strategy Comparison'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Session Strategy Comparison'));
       });
 
       testWidgets('renders the pattern callout', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3500));
-        await tester.pump();
-
-        expect(find.text('The Pattern'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('The Pattern'));
       });
     });
 
@@ -347,19 +293,13 @@ void main() {
       testWidgets('renders Maintain the Gains header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3900));
-        await tester.pump();
-
-        expect(find.text('Maintain the Gains'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Maintain the Gains'));
       });
 
       testWidgets('renders Daily Workflow header', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4100));
-        await tester.pump();
-
-        expect(find.text('Daily Workflow'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Daily Workflow'));
       });
     });
 
@@ -367,27 +307,17 @@ void main() {
       testWidgets('renders OpenTelemetry and SigNoz credit', (tester) async {
         await pumpObservabilityPage(tester);
 
-        // Scroll to very bottom of page in multiple steps
-        for (int i = 0; i < 10; i++) {
-          await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-        await tester.pump();
-
-        expect(find.text('Built with OpenTelemetry and SigNoz'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.text('Built with OpenTelemetry and SigNoz'),
+        );
       });
 
       testWidgets('renders copyright notice', (tester) async {
         await pumpObservabilityPage(tester);
 
-        // Scroll to very bottom of page in multiple steps
-        for (int i = 0; i < 10; i++) {
-          await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-          await tester.pump(const Duration(milliseconds: 50));
-        }
-        await tester.pump();
-
-        expect(find.text('\u00A9 2026 Integrity Studio LLC'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.text('\u00A9 2026 Integrity Studio LLC'),
+        );
       });
     });
 
@@ -442,18 +372,14 @@ void main() {
       testWidgets('renders warning callout with alert icon', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1200));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
         expect(find.byIcon(LucideIcons.alertTriangle), findsWidgets);
       });
 
       testWidgets('renders danger callout with alert circle', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1600));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
         expect(find.byIcon(LucideIcons.alertCircle), findsWidgets);
       });
     });
@@ -462,39 +388,28 @@ void main() {
       testWidgets('renders model table headers', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-
-        expect(find.text('Model'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Model'));
         expect(find.text('Use For'), findsOneWidget);
       });
 
       testWidgets('renders tool scenario table', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1100));
-        await tester.pump();
-
-        expect(find.text('Scenario'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Scenario'));
         expect(find.text('Recommended Tool'), findsOneWidget);
       });
 
       testWidgets('renders context window tier table', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-
-        expect(find.text('Tier'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Tier'));
         expect(find.text('Context Window'), findsOneWidget);
       });
 
       testWidgets('renders metrics reference table', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2700));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
         expect(find.text('Metric'), findsWidgets);
         expect(find.text('Type'), findsWidgets);
         expect(find.text('Description'), findsWidgets);
@@ -505,19 +420,15 @@ void main() {
       testWidgets('renders daily workflow code block', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4200));
-        await tester.pump();
-
         // Code block contains "Start session" - may appear multiple times
+        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
         expect(find.textContaining('Start session'), findsWidgets);
       });
 
       testWidgets('renders workflow steps in code block', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4300));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
         expect(find.textContaining('During work'), findsWidgets);
         expect(find.textContaining('Between tasks'), findsWidgets);
         expect(find.textContaining('End of session'), findsWidgets);

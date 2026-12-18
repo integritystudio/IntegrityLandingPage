@@ -160,11 +160,9 @@ void main() {
       testWidgets('displays privacy content sections', (tester) async {
         await pumpLegalPage(tester, LegalPageType.privacy);
 
-        // Scroll to reveal content
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.textContaining('What Data Do We Collect'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.textContaining('What Data Do We Collect'),
+        );
       });
     });
 
@@ -187,11 +185,9 @@ void main() {
       testWidgets('displays terms content sections', (tester) async {
         await pumpLegalPage(tester, LegalPageType.terms);
 
-        // Scroll to reveal content
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.textContaining('Agreement to Terms'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.textContaining('Agreement to Terms'),
+        );
       });
     });
 
@@ -214,11 +210,7 @@ void main() {
       testWidgets('displays cookie content sections', (tester) async {
         await pumpLegalPage(tester, LegalPageType.cookies);
 
-        // Scroll to reveal content
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.textContaining('Introduction'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('Introduction'));
       });
 
       testWidgets('renders the cookie category table as a DocTable', (tester) async {
@@ -251,11 +243,9 @@ void main() {
       testWidgets('displays accessibility content sections', (tester) async {
         await pumpLegalPage(tester, LegalPageType.accessibility);
 
-        // Scroll to reveal content
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.textContaining('Commitment to Accessibility'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.textContaining('Commitment to Accessibility'),
+        );
       });
     });
 

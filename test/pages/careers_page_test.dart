@@ -5,7 +5,6 @@ import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
-import '../helpers/test_constants.dart';
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -25,10 +24,9 @@ void main() {
     clearOverflow: true,
   );
 
-  /// Helper to scroll and clear overflow exceptions
-  Future<void> scrollDown(WidgetTester tester, double offset) async {
-    await tester.drag(find.byType(CustomScrollView), Offset(0, -offset));
-    await tester.pump();
+  /// Helper to scroll until a widget is visible and clear overflow exceptions
+  Future<void> scrollDown(WidgetTester tester, Finder target) async {
+    await tester.scrollSubPageUntilVisible(target);
     clearOverflowExceptions(tester);
   }
 
@@ -70,9 +68,7 @@ void main() {
       testWidgets('renders No Open Positions heading', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToNoOpenings);
-
-        expect(find.text('No Open Positions'), findsOneWidget);
+        await scrollDown(tester, find.text('No Open Positions'));
       });
 
       testWidgets('renders briefcase icon', (tester) async {
@@ -84,7 +80,10 @@ void main() {
       testWidgets('renders explanation text', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToNoOpenings);
+        await scrollDown(
+          tester,
+          find.textContaining('We don\'t have any open roles at the moment'),
+        );
 
         expect(
           find.textContaining('We don\'t have any open roles at the moment'),
@@ -97,7 +96,7 @@ void main() {
       testWidgets('renders Stay on Our Radar heading', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.text('Stay on Our Radar'), findsOneWidget);
       });
@@ -105,7 +104,7 @@ void main() {
       testWidgets('renders mail plus icon', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.byIcon(LucideIcons.mailPlus), findsOneWidget);
       });
@@ -113,7 +112,7 @@ void main() {
       testWidgets('renders resume submission description', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(
           find.textContaining('Send us a brief introduction'),
@@ -124,7 +123,7 @@ void main() {
       testWidgets('renders Keep in Touch button', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.text(CTAText.keepInTouch), findsOneWidget);
       });
@@ -132,7 +131,7 @@ void main() {
       testWidgets('renders response time info', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(
           find.text('We typically respond within 5 business days'),
@@ -143,7 +142,7 @@ void main() {
       testWidgets('renders info icon', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.byIcon(LucideIcons.info), findsOneWidget);
       });
@@ -153,7 +152,7 @@ void main() {
       testWidgets('Keep in Touch button is tappable', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         final button = find.text(CTAText.keepInTouch);
         expect(button, findsOneWidget);
@@ -193,12 +192,7 @@ void main() {
       testWidgets('includes FooterSection widget when scrolled into view', (tester) async {
         await pumpCareersPage(tester);
 
-        // Scroll to the bottom to make footer visible
-        await scrollDown(tester, kCareersScrollToFooterStep);
-        await scrollDown(tester, kCareersScrollToFooterStep);
-
-        // FooterSection is added to the sliver list
-        expect(find.byType(FooterSection), findsOneWidget);
+        await scrollDown(tester, find.byType(FooterSection));
       });
 
       testWidgets('page structure includes footer in slivers', (tester) async {
@@ -227,12 +221,12 @@ void main() {
         expect(heroFinder, findsOneWidget);
 
         // Scroll to see more content
-        await scrollDown(tester, kCareersScrollToMidContent);
+        await scrollDown(tester, find.text('No Open Positions'));
 
         final noOpeningsFinder = find.text('No Open Positions');
         expect(noOpeningsFinder, findsOneWidget);
 
-        await scrollDown(tester, kCareersScrollToMidContent);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         final submitFinder = find.text('Stay on Our Radar');
         expect(submitFinder, findsOneWidget);
@@ -249,7 +243,7 @@ void main() {
       testWidgets('renders mail plus icon in submit section', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.byIcon(LucideIcons.mailPlus), findsOneWidget);
       });
@@ -257,7 +251,7 @@ void main() {
       testWidgets('renders info icon in submit section', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.byIcon(LucideIcons.info), findsOneWidget);
       });
@@ -282,7 +276,7 @@ void main() {
       testWidgets('submit section renders correctly', (tester) async {
         await pumpCareersPage(tester);
 
-        await scrollDown(tester, kCareersScrollToKeepInTouch);
+        await scrollDown(tester, find.text('Stay on Our Radar'));
 
         expect(find.text('Stay on Our Radar'), findsOneWidget);
       });

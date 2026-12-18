@@ -6,7 +6,6 @@ import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../helpers/test_helpers.dart';
-import '../helpers/test_constants.dart';
 
 void main() {
   setUp(setUpOverflowErrorSuppression);
@@ -90,12 +89,7 @@ void main() {
       testWidgets('displays By the Numbers heading', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal stats section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('By the Numbers'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('By the Numbers'));
       });
     });
 
@@ -103,23 +97,13 @@ void main() {
       testWidgets('displays Our Mission heading', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('Our Mission'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Our Mission'));
       });
 
       testWidgets('displays Our Vision heading', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('Our Vision'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Our Vision'));
       });
     });
 
@@ -127,23 +111,13 @@ void main() {
       testWidgets('displays Our Story heading', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('Our Story'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Our Story'));
       });
 
       testWidgets('displays story step numbers', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('01'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('01'));
         expect(find.text('02'), findsOneWidget);
         expect(find.text('03'), findsOneWidget);
       });
@@ -153,12 +127,7 @@ void main() {
       testWidgets('displays Our Values heading', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2500));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('Our Values'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Our Values'));
       });
     });
 
@@ -166,12 +135,7 @@ void main() {
       testWidgets('displays Meet the Team heading', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to reveal section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3500));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.text('Meet the Team'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Meet the Team'));
       });
     });
 
@@ -179,12 +143,7 @@ void main() {
       testWidgets('renders FooterSection', (tester) async {
         await pumpAboutPage(tester);
 
-        // Scroll to bottom
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.byType(FooterSection), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
       });
 
       testWidgets('passes onShowCookieSettings to footer', (tester) async {
@@ -193,12 +152,7 @@ void main() {
           onShowCookieSettings: () {},
         );
 
-        // Scroll to bottom to render footer
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.byType(FooterSection), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
       });
     });
 
