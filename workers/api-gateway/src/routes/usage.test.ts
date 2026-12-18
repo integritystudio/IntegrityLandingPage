@@ -173,7 +173,7 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
     const bucketParams = stub.find('GET', 'usage_buckets_daily')!.url.searchParams;
     expect(bucketParams.get('organization_id')).toBe(`eq.${ORG_ID}`);
     expect(bucketParams.get('bucket_date')).toBe(`gte.${body.period_start}`);
-    expect(bucketParams.get('order')).toBe('bucket_date.desc');
+    expect(bucketParams.get('order')).toBe('bucket_date.desc,metric_key.asc');
     expect(bucketParams.get('select')).toContain('total_quantity');
   });
 

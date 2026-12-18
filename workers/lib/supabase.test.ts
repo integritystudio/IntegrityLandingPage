@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createSupabaseClient } from './supabase';
+import { createSupabaseFetchStub, httpError, okRows, pagedRows, type RouteResponder } from './test-helpers/supabase-fetch-stub';
 
 const SUPABASE_URL = 'https://project.supabase.co';
 const SERVICE_ROLE_KEY = 'test-service-role-key';
@@ -148,5 +149,149 @@ describe('supabase client write paths', () => {
       expect(lastRequest(fetchMock).url.searchParams.get('id'))
         .toBe('in.("org-1","a,b","say \\"hi\\"","back\\\\slash")');
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// queryAll: a read of every matching row. `query` returns no more than the server's
+// max-rows (1,000 on both projects) and gives no sign that it stopped there.
+// ---------------------------------------------------------------------------
+
+describe('queryAll', () => {
+  const TABLE = 'usage_buckets_daily';
+  const ORDER = [{ column: 'bucket_date' }, { column: 'metric_key' }] as const;
+  const numbered = (count: number) => Array.from({ length: count }, (_, id) => ({ id }));
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  function readAll(responder: RouteResponder, maxRows?: number) {
+    const stub = createSupabaseFetchStub({ [`GET ${TABLE}`]: responder });
+    vi.stubGlobal('fetch', stub.fetch);
+    const sb = createSupabaseClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+    return { stub, result: sb.queryAll<{ id: number }>(TABLE, { select: 'id', order: ORDER, maxRows }) };
+  }
+
+  it('reads every row of a result longer than the server returns per request, in order', async () => {
+    const rows = numbered(2_500);
+    const { stub, result } = readAll(pagedRows(rows));
+
+    expect(await result).toEqual({ ok: true, data: rows });
+    const requests = stub.findAll('GET', TABLE);
+    expect(requests.map((r) => r.url.searchParams.get('offset'))).toEqual([null, '1000', '2000']);
+    // The count is asked for once; the later pages do not pay for it again.
+    expect(requests.map((r) => r.headers.prefer)).toEqual(['count=exact', undefined, undefined]);
+  });
+
+  it('still reads every row when the server returns fewer per request than a page asks for', async () => {
+    const rows = numbered(700);
+    const { stub, result } = readAll(pagedRows(rows, 300));
+
+    expect(await result).toEqual({ ok: true, data: rows });
+    expect(stub.findAll('GET', TABLE).map((r) => r.url.searchParams.get('offset'))).toEqual([null, '300', '600']);
+  });
+
+  it('reads a result that fits one page in one request', async () => {
+    const rows = numbered(3);
+    const { stub, result } = readAll(pagedRows(rows));
+
+    expect(await result).toEqual({ ok: true, data: rows });
+    expect(stub.findAll('GET', TABLE)).toHaveLength(1);
+  });
+
+  it('answers an empty result with no rows', async () => {
+    const { stub, result } = readAll(pagedRows([]));
+
+    expect(await result).toEqual({ ok: true, data: [] });
+    expect(stub.findAll('GET', TABLE)).toHaveLength(1);
+  });
+
+  it('refuses a result over maxRows as an error, after the one request that counted it', async () => {
+    const { stub, result } = readAll(pagedRows(numbered(1_500)), 1_200);
+
+    expect(await result).toEqual({ ok: false, error: expect.stringContaining('1500 rows') });
+    expect(stub.findAll('GET', TABLE)).toHaveLength(1);
+  });
+
+  it('reads a result of exactly maxRows', async () => {
+    const rows = numbered(1_200);
+    const { result } = readAll(pagedRows(rows), 1_200);
+
+    expect(await result).toEqual({ ok: true, data: rows });
+  });
+
+  it('answers the error of a later page, not the rows read before it', async () => {
+    const paged = pagedRows(numbered(1_500));
+    const { result } = readAll((request) =>
+      request.url.searchParams.has('offset') ? new Response('down', { status: 503 }) : (paged as (r: typeof request) => Response)(request));
+
+    expect(await result).toEqual({ ok: false, error: 'HTTP 503: down' });
+  });
+
+  it('stops at an empty page when rows were deleted after they were counted', async () => {
+    const rows = numbered(1_000);
+    const { result } = readAll(({ url, headers }) => {
+      const firstPage = !url.searchParams.has('offset');
+      return new Response(JSON.stringify(firstPage ? rows : []), {
+        status: 200,
+        headers: headers.prefer ? { 'content-range': '0-999/1400' } : {},
+      });
+    });
+
+    expect(await result).toEqual({ ok: true, data: rows });
+  });
+
+  it('ends at the first page that is not full when the answer carries no count', async () => {
+    const { stub, result } = readAll(okRows(numbered(4)));
+
+    expect(await result).toEqual({ ok: true, data: numbered(4) });
+    expect(stub.findAll('GET', TABLE)).toHaveLength(1);
+  });
+
+  it('answers an HTTP error on the first page', async () => {
+    const { result } = readAll(httpError(500, 'down'));
+
+    expect(await result).toEqual({ ok: false, error: 'HTTP 500: down' });
+  });
+
+  it('sends the filters, the select and every order column on each page', async () => {
+    const stub = createSupabaseFetchStub({ [`GET ${TABLE}`]: pagedRows(numbered(1_001)) });
+    vi.stubGlobal('fetch', stub.fetch);
+    const sb = createSupabaseClient(SUPABASE_URL, SERVICE_ROLE_KEY);
+
+    await sb.queryAll(TABLE, {
+      select: 'id',
+      filters: [{ column: 'organization_id', operator: 'eq', value: 'org-1' }],
+      order: [{ column: 'bucket_date', ascending: false }, { column: 'metric_key' }],
+    });
+
+    const requests = stub.findAll('GET', TABLE);
+    expect(requests).toHaveLength(2);
+    for (const { url } of requests) {
+      expect(url.searchParams.get('select')).toBe('id');
+      expect(url.searchParams.get('organization_id')).toBe('eq.org-1');
+      expect(url.searchParams.get('order')).toBe('bucket_date.desc,metric_key.asc');
+      expect(url.searchParams.get('limit')).toBe('1000');
+    }
+  });
+});
+
+describe('query order', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    ['one column', { column: 'name' }, 'name.asc'],
+    ['one column, descending', { column: 'name', ascending: false }, 'name.desc'],
+    ['several columns', [{ column: 'name', ascending: false }, { column: 'id' }], 'name.desc,id.asc'],
+  ])('serializes %s', async (_label, order, expected) => {
+    const stub = createSupabaseFetchStub({ 'GET organizations': okRows([]) });
+    vi.stubGlobal('fetch', stub.fetch);
+
+    await createSupabaseClient(SUPABASE_URL, SERVICE_ROLE_KEY).query('organizations', { order });
+
+    expect(stub.find('GET', 'organizations')!.url.searchParams.get('order')).toBe(expected);
   });
 });

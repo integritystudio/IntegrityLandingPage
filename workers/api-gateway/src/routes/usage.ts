@@ -120,13 +120,16 @@ function usageMonthStart(now: Date): string {
 export async function loadUsageSummary(sb: SupabaseClient, orgId: string): Promise<LoadResult<UsageSummaryPayload>> {
   const monthStart = usageMonthStart(new Date());
 
-  const result = await sb.query<UsageBucket>('usage_buckets_daily', {
+  // Read in pages: an org that reports many metric keys passes the server's row cap within
+  // the month, and a plain `query` would return the newest rows only, as if they were all.
+  // `metric_key` completes the order, so that it identifies a row and the pages do not overlap.
+  const result = await sb.queryAll<UsageBucket>('usage_buckets_daily', {
     select: USAGE_BUCKET_SELECT,
     filters: [
       { column: 'organization_id', operator: 'eq', value: orgId },
       { column: 'bucket_date', operator: 'gte', value: monthStart },
     ],
-    order: { column: 'bucket_date', ascending: false },
+    order: [{ column: 'bucket_date', ascending: false }, { column: 'metric_key' }],
   });
 
   if (!result.ok) {

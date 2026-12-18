@@ -122,12 +122,16 @@ async function loadUsageSnapshot(orgId: string, sb: SupabaseClient): Promise<Usa
   // handler cannot reach, so the field was always null — and the Flutter model decoded that
   // null to 0, reporting "none remaining" for "unknown". Callers read the real values from
   // GET /v1/orgs/:id/quota/status instead.
-  const result = await sb.query<UsageBucketRow>('usage_buckets_daily', {
+  //
+  // Read in pages: a plain `query` stops at the server's row cap without saying so, and the
+  // total would be short for an org that reports many metric keys.
+  const result = await sb.queryAll<UsageBucketRow>('usage_buckets_daily', {
     select: 'total_quantity',
     filters: [
       { column: 'organization_id', operator: 'eq', value: orgId },
       { column: 'bucket_date', operator: 'gte', value: monthStart },
     ],
+    order: [{ column: 'bucket_date' }, { column: 'metric_key' }],
   });
 
   if (!result.ok) {

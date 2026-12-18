@@ -17,6 +17,7 @@ import {
   createdRows,
   httpError,
   okRows,
+  pagedRows,
   TEST_SERVICE_ROLE_KEY,
   TEST_SUPABASE_URL,
   type RouteResponder,
@@ -207,6 +208,17 @@ describe('the staff gate on every admin route', () => {
 });
 
 describe('GET /v1/admin/orgs', () => {
+  it('lists the whole directory when it is longer than the server returns per request', async () => {
+    const directory = Array.from({ length: 1_250 }, (_, i) => ({ ...ORG_ROW, id: `org-${i}`, name: `Org ${i}` }));
+    const stub = stubSupabase({ 'GET organizations': pagedRows(directory) });
+
+    const res = await handleAdminListOrgs(await staffRequest('/v1/admin/orgs'), opts);
+
+    const body = await res.json() as { organizations: unknown[] };
+    expect(body.organizations).toHaveLength(directory.length);
+    expect(stub.findAll('GET', 'organizations')).toHaveLength(2);
+  });
+
   it('lists every org with the five directory fields, sorted by name', async () => {
     const stub = stubSupabase({ 'GET organizations': okRows([ORG_ROW, OTHER_ORG_ROW]) });
 
@@ -217,7 +229,7 @@ describe('GET /v1/admin/orgs', () => {
     expect(body.organizations.map((o) => o.id)).toEqual([ORG_ID, OTHER_ORG_ID]);
     const params = stub.find('GET', 'organizations')!.url.searchParams;
     expect(params.get('select')).toBe(ADMIN_ORG_SELECT);
-    expect(params.get('order')).toBe('name.asc');
+    expect(params.get('order')).toBe('name.asc,id.asc');
     // A directory, not a membership list: no membership filter and no user filter.
     expect(params.get('id')).toBeNull();
     expect(stub.findAll('GET', 'organization_memberships')).toHaveLength(0);
@@ -280,7 +292,7 @@ describe('the org routes for a staff caller', () => {
     expect(body.buckets).toHaveLength(1);
     const params = stub.find('GET', 'usage_buckets_daily')!.url.searchParams;
     expect(params.get('bucket_date')).toBe(`gte.${body.period_start}`);
-    expect(params.get('order')).toBe('bucket_date.desc');
+    expect(params.get('order')).toBe('bucket_date.desc,metric_key.asc');
   });
 
   it('entitlements is the plan projection overlaid with the explicit rows', async () => {

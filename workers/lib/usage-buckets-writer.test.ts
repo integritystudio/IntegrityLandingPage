@@ -17,8 +17,8 @@ import { join } from 'node:path';
 const WORKERS_ROOT = join(__dirname, '..');
 const SKIPPED_DIRS = new Set(['node_modules', 'dist', '.wrangler']);
 const TABLE_REFERENCE = /(['"])usage_buckets_daily\1/g;
-/** The one permitted form: the table name as the first argument of a `.query(` read. */
-const READ_CALL_BEFORE = /\.query(<[^>]*>)?\(\s*$/;
+/** The one permitted form: the table name as the first argument of a `.query(` or `.queryAll(` read. */
+const READ_CALL_BEFORE = /\.query(All)?(<[^>]*>)?\(\s*$/;
 const LOOKBEHIND_CHARS = 80;
 
 function workerSourceFiles(): string[] {

@@ -46,6 +46,29 @@ export function okRows(rows: unknown[]): RouteResponder {
   return () => jsonResponse(rows, 200);
 }
 
+/** PostgREST's default `max-rows`, and the value both projects run with. */
+const POSTGREST_MAX_ROWS = 1_000;
+
+/**
+ * Serves `rows` the way PostgREST serves a select: it honours `limit` and `offset`, returns
+ * no more than `maxRows` per request whatever `limit` asks for, and reports the total in
+ * `Content-Range` when asked with `Prefer: count=exact` (206 when it returned only part).
+ * For tests of reads that must not stop at the server's row cap.
+ */
+export function pagedRows(rows: unknown[], maxRows = POSTGREST_MAX_ROWS): RouteResponder {
+  return ({ url, headers }) => {
+    const offset = Number(url.searchParams.get('offset') ?? 0);
+    const limit = Math.min(Number(url.searchParams.get('limit') ?? maxRows), maxRows);
+    const page = rows.slice(offset, offset + limit);
+    const counted = (headers.prefer ?? '').includes('count=exact');
+    const range = page.length === 0 ? '*' : `${offset}-${offset + page.length - 1}`;
+    return new Response(JSON.stringify(page), {
+      status: counted && page.length < rows.length ? 206 : 200,
+      headers: { 'content-type': 'application/json', 'content-range': `${range}/${counted ? rows.length : '*'}` },
+    });
+  };
+}
+
 /** 201 with the inserted rows, as returned under Prefer: return=representation. */
 export function createdRows(rows: unknown[]): RouteResponder {
   return () => jsonResponse(rows, 201);
