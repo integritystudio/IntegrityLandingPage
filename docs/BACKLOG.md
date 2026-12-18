@@ -723,7 +723,8 @@ They are the assertions on the structured log lines (`sender.forwarded`, `sender
 
 **Revisit if** the log lines move to a logger object with an injectable sink, at which point the tests can read the sink instead.
 
-### TS43: the Sentry tests carry a fake `ExecutionContext` and a `/health` drain request
+### ✅ TS43 — done (2026-12-17): the Sentry tests carry a fake `ExecutionContext` and a `/health` drain request
+**Status:** Done. The e2e config binds `SENTRY_DSN` and the suite's `fetch` stub records the envelopes, so the PR02 assertions run in workerd; the fake context, the drain request and the unit suite's DSN are gone. Three seeded faults (4xx reported, request data attached, nothing reported) each fail the new test. `worker-tests.yml` now runs the `sender-worker` workerd suite, which CI did not before (so the TS40 cases were outside CI too); the step has not run on GitHub yet.
 
 **Priority:** P3 | `workers/sender-worker/src/index.test.ts` (`sentryEventsDuring`)
 

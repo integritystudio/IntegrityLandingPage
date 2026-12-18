@@ -51,9 +51,6 @@ const TEST_SECRET_V2 = 'rotated-secret-v2';
 // TEST_SECRET_V2 is deliberately different from SHARED_SECRET: if a fallback to the legacy
 // credential were ever restored, an identical value would let every signature assertion still
 // pass. SHARED_SECRET stays bound because nothing reading it must be proven with it present.
-const SENTRY_TEST_HOST = 'sentry.test';
-const SENTRY_TEST_DSN = `https://0123456789abcdef0123456789abcdef@${SENTRY_TEST_HOST}/4501`;
-
 const mockEnv: Env = {
   SHARED_SECRET: 'test-shared-secret-key',
   ACTIVE_KEY_ID: TEST_KEY_ID,
@@ -61,11 +58,6 @@ const mockEnv: Env = {
   RECEIVER: mockReceiver,
   AUTH0_DOMAIN: TEST_AUTH0_DOMAIN,
   AUTH0_AUDIENCE: TEST_AUTH0_AUDIENCE,
-  // The SDK caches one client per isolate, built from the first request's options, so every test
-  // runs with the same DSN, as production does. The fetch stub below answers its host.
-  SENTRY_DSN: SENTRY_TEST_DSN,
-  // Read by the SDK itself. Without it every test event is tagged `production`.
-  SENTRY_ENVIRONMENT: 'dev',
 };
 
 // Helper to compute HMAC-SHA256 signature (matches receiver verification)
@@ -160,77 +152,10 @@ const expectFailureLogged = (spy: { mock: { calls: unknown[][] } }, reason: stri
   expect(jsonLines(spy)).toContainEqual(expect.objectContaining({ event: `sender.${reason}`, level: 'error', status }));
 };
 
-// The production Sentry client posts to SENTRY_TEST_DSN; the fetch stub records what it sends.
-// Nothing in the SDK is mocked: what the tests read is the envelope that would leave the Worker.
-const sentryEnvelopes: string[] = [];
-
-/** `fetch` for every test: the tenant's JWKS from the fixture, the Sentry DSN host recorded, the rest real. */
-function testFetch(): typeof fetch {
-  const withJwks = jwtFixture.wrap(realFetch);
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const url = new URL(input instanceof Request ? input.url : String(input));
-    if (url.host !== SENTRY_TEST_HOST) return withJwks(input, init);
-    const body = init?.body;
-    sentryEnvelopes.push(typeof body === 'string' ? body : new TextDecoder().decode(body as Uint8Array));
-    return new Response('{}', { status: 200 });
-  }) as typeof fetch;
-}
-
-interface SentryEvent {
-  message?: string;
-  level?: string;
-  tags?: Record<string, string>;
-  [field: string]: unknown;
-}
-
-/** An envelope is newline-delimited JSON: its header, then an (item header, payload) pair per item. */
-function eventsIn(envelope: string): SentryEvent[] {
-  const lines = envelope.split('\n').filter((line) => line !== '');
-  const events: SentryEvent[] = [];
-  for (let at = 1; at + 1 < lines.length; at += 2) {
-    if ((JSON.parse(lines[at]!) as { type?: string }).type !== 'event') continue;
-    const event = JSON.parse(lines[at + 1]!) as SentryEvent & { exception?: { values?: Array<{ value?: string }> } };
-    // This SDK version carries a captured message as the value of a synthetic exception.
-    events.push({ ...event, message: event.message ?? event.exception?.values?.[0]?.value });
-  }
-  return events;
-}
-
-/**
- * Runs `send` with a context whose `waitUntil` is awaited, so Sentry's flush completes, and
- * returns every event the Worker posted to the DSN while it ran. Pass `env` to test a
- * different environment (defaults to `mockEnv`).
- */
-async function sentryEventsDuring(
-  send: (sendRequest: (request: Request) => Promise<Response>) => Promise<unknown>,
-  env: Env = mockEnv,
-): Promise<SentryEvent[]> {
-  const pending: Promise<unknown>[] = [];
-  const ctx = { waitUntil: (work: Promise<unknown>) => { pending.push(work); }, passThroughOnException: () => undefined } as unknown as ExecutionContext;
-  // The Sentry wrapper takes the platform's third argument, which the handler's own type omits.
-  const handler = worker as unknown as { fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> };
-  // Sentry flushes when the response is done, which for a streamed body is when it is read.
-  const sendRequest = async (request: Request): Promise<Response> => {
-    const response = await handler.fetch(request, env, ctx);
-    await response.clone().text();
-    await Promise.all(pending.splice(0));
-    return response;
-  };
-
-  // Earlier tests pass no context, so the cached client still holds their events. One request
-  // that does flush sends them; they are dropped so only this test's remain.
-  await handler.fetch(new Request('https://worker.test/health'), mockEnv, ctx);
-  await Promise.all(pending.splice(0));
-  sentryEnvelopes.length = 0;
-
-  await send(sendRequest);
-  return sentryEnvelopes.flatMap(eventsIn);
-}
-
 beforeAll(async () => {
   jwtFixture = await createAuth0JwtFixture();
   validSendPayload.jwt = await jwtFixture.sign({ sub: 'user123' });
-  vi.stubGlobal('fetch', testFetch());
+  vi.stubGlobal('fetch', jwtFixture.wrap(realFetch));
 });
 
 // Restore after every test, pass or fail, so a failed assertion cannot leave a console spy or a
@@ -238,7 +163,7 @@ beforeAll(async () => {
 // rather than unstubbing, because unstubAllGlobals would expose the unwrapped realFetch.
 afterEach(() => {
   vi.restoreAllMocks();
-  vi.stubGlobal('fetch', testFetch());
+  vi.stubGlobal('fetch', jwtFixture.wrap(realFetch));
 });
 
 afterAll(() => {
@@ -1060,37 +985,13 @@ describe('Sender Worker', () => {
       expect(mockReceiverFetch).not.toHaveBeenCalled();
     });
 
-    // The sender's own server faults (5xx) reach Sentry once, by type, with nothing from the body.
-    // A 4xx is the caller's doing and anyone can send unlimited ones, so it is logged, never
-    // reported (PR02): a loop of bad requests must not burn the shared Sentry quota.
-    it('reports its own 5xx failures to Sentry by type, and neither 4xx nor the receiver\'s', async () => {
-      const events = await sentryEventsDuring(async (sendRequest) => {
-        await sendRequest(makeSendRequest({ ...validSendPayload, email: 'not-an-email' }));
-        mockReceiverFetch.mockRejectedValueOnce(new TypeError('fetch failed'));
-        await sendRequest(makeSendRequest(validSendPayload));
-        mockReceiverResponse({ error: 'x', code: ERROR_CODE.RECEIVER_QUOTA_EXCEEDED }, 429);
-        await sendRequest(makeSendRequest(validSendPayload));
-      });
-
-      expect(events.map(({ message }) => message)).toEqual([`sender.${SENDER_REASON.RECEIVER_UNREACHABLE}`]);
-      expect(events[0]).toMatchObject({ level: 'error', environment: 'dev', tags: { code: ERROR_CODE.INTERNAL_ERROR, status: '502' } });
-      // Nothing from the request body or headers may ride along (the RequestData integration is off).
-      const wire = JSON.stringify(events);
-      for (const secret of ['not-an-email', validSendPayload.email, validSendPayload.jwt]) {
-        expect(wire).not.toContain(secret);
-      }
-    });
-
-    it('still writes a log line for a 4xx it does not report', async () => {
+    // That a 4xx is logged and not reported to Sentry (PR02) is asserted in index.e2e.test.ts.
+    it('writes a log line for a 4xx', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-      let status = 0;
 
-      const events = await sentryEventsDuring(async (sendRequest) => {
-        status = (await sendRequest(makeSendRequest({ ...validSendPayload, email: 'not-an-email' }))).status;
-      });
+      const response = await worker.fetch(makeSendRequest({ ...validSendPayload, email: 'not-an-email' }), mockEnv);
 
-      expect(status).toBe(400);
-      expect(events).toEqual([]);
+      expect(response.status).toBe(400);
       expect(jsonLines(warn)).toContainEqual(
         expect.objectContaining({ event: `sender.${SENDER_REASON.REQUEST_FIELDS_INVALID}`, status: 400, level: 'warning' }),
       );

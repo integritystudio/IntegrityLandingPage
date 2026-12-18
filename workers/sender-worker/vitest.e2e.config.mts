@@ -26,6 +26,9 @@ import { TEST_AUTH0_AUDIENCE, TEST_AUTH0_DOMAIN } from "../lib/test-helpers/auth
 const COMPATIBILITY_DATE = "2026-03-19";
 const COMPATIBILITY_FLAGS = ["nodejs_compat"];
 
+/** Host of the e2e Sentry DSN; `index.e2e.test.ts` answers it with the same literal. */
+const SENTRY_E2E_HOST = "sentry.test";
+
 const RECEIVER_STUB_NAME = "receiver-stub";
 
 /** The active key id and its secret. `/send` cannot sign without both (CR29 step 2). */
@@ -95,6 +98,9 @@ const RECEIVER_SCENARIOS = {
     status: 200,
     json: { ok: true, code: "MISSING_FIELDS" },
   },
+  // The only way to make the sender fail on its own side (5xx) from a request: the stub throws,
+  // so the service-binding fetch rejects.
+  "scenario:throws": { throws: true },
   "scenario:non-json": { status: 502, text: "gateway error", headers: { "content-type": "text/plain" } },
 };
 
@@ -130,6 +136,7 @@ export default {
     let received = {};
     try { received = JSON.parse(raw); } catch {}
     const scenario = Object.hasOwn(SCENARIOS, received.name) ? SCENARIOS[received.name] : undefined;
+    if (scenario?.throws) throw new Error("receiver stub threw");
     if (scenario !== undefined) {
       const headers = scenario.headers ?? {};
       return scenario.text !== undefined
@@ -172,6 +179,10 @@ export default defineConfig({
             enterprise: "price_e2e_enterprise",
           }),
           APP_BASE_URL: "https://app.e2e.test",
+          // The real Sentry client posts here; the suite's fetch stub records the envelopes.
+          SENTRY_DSN: `https://0123456789abcdef0123456789abcdef@${SENTRY_E2E_HOST}/4501`,
+          // Read by the SDK itself. Without it every test event is tagged `production`.
+          SENTRY_ENVIRONMENT: "dev",
         },
         serviceBindings: { RECEIVER: RECEIVER_STUB_NAME },
         workers: [
