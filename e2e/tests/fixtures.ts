@@ -12,14 +12,18 @@ function isAnalyticsUrl(url: URL): boolean {
 
 /**
  * Console-error patterns that are expected noise in every Flutter-web spec.
- * Blocked analytics produce `Failed to load resource: net::ERR_BLOCKED_BY_CLIENT`
- * (covered by both `Failed to load resource` and `net::ERR_`).
+ *
+ * `Failed to load resource` covers SRI-pinned beacon failures.
+ * `net::ERR_BLOCKED_BY_CLIENT` is the error code Playwright's `route.abort('blockedbyclient')`
+ * injects for analytics fetch/XHR that Chrome logs without the "Failed to load resource"
+ * prefix; it is scoped to the specific blocked-by-client code so real app network
+ * failures (ERR_FAILED, ERR_CONNECTION_REFUSED, …) are not silently suppressed.
  */
 export const KNOWN_FLUTTER_ERRORS = [
   'service-worker',
   'CanvasKit',
   'Failed to load resource',
-  'net::ERR_',
+  'net::ERR_BLOCKED_BY_CLIENT',
   'Content Security Policy directive',
   'is ignored when delivered via a <meta>',
 ] as const;
@@ -46,11 +50,13 @@ export const test = base.extend<{ consoleErrors: string[] }>({
     await context.route(isAnalyticsUrl, (route) => route.abort('blockedbyclient'));
     await use(context);
   },
-  consoleErrors: async ({ page }, use) => {
+  // `auto: true` ensures the listener is attached before any beforeEach hook
+  // runs, so page-load errors from navigation in beforeEach are captured.
+  consoleErrors: [async ({ page }, use) => {
     const errors: string[] = [];
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text());
     });
     await use(errors);
-  },
+  }, { auto: true }],
 });
