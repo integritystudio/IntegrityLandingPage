@@ -800,7 +800,9 @@ Was: carried over unchanged when the handler was extracted for tests. CR46 says 
 
 ### BD03: reconcile's paged read is not a snapshot
 **Priority:** P4 | `supabase/functions/api-keys-set-status/handler.ts` `readAllKeyRows`
-PR07 pages `api_keys` by `id`. A key deleted or inserted below the current offset while the pages are read shifts the rest by one, so a row can be skipped or read twice; a skipped hash reads as "no api_keys row" and a non-dry-run reconcile switches that live key off. **Fix:** keyset paging (`id > last`) instead of offsets, or a second look-up of every hash about to be disabled.
+✅ **Done 2026-12-17** — `readAllKeyRows` switched from offset-based paging (`.range(from, from + N - 1)`) to keyset paging (`.gt("id", lastId).limit(N)`) in `ba1fede`. The fake backend gained a `gt` filter and its `select()` sort was aligned to code-unit comparison to match (follow-up `bcbcc80`).
+
+Was: PR07 pages `api_keys` by `id`. A key deleted or inserted below the current offset while the pages are read shifts the rest by one, so a row can be skipped or read twice; a skipped hash reads as "no api_keys row" and a non-dry-run reconcile switches that live key off. **Fix:** keyset paging (`id > last`) instead of offsets, or a second look-up of every hash about to be disabled.
 
 ### BD04: two overlapping rotates can leave two live keys when bindings have moved
 **Priority:** P3 | `supabase/functions/_shared/api-key-rotate.ts`
@@ -808,11 +810,15 @@ PR08 refuses the loser with 409 and rolls its key back, except when its provider
 
 ### BD05: an unset `AUTH0_*` var on the sender reports to Sentry on every request
 **Priority:** P4 | `workers/sender-worker/src/index.ts` `handleSend`
-With `AUTH0_DOMAIN` or `AUTH0_AUDIENCE` unbound, every `/send` answers 503 `jwt_verification_unavailable` and raises a Sentry event (one per request, grouped by fingerprint but counted against the quota). Deliberate, since a missing verifier must alert, but a mis-bound dev Worker under traffic would flood the project PR02 set out to protect. **Fix:** sample this one reason, or report it once per isolate.
+✅ **Done 2026-12-17** — `reported()` now tracks `SENTRY_ONCE_KINDS` reasons in a module-level `sentOnceKinds` set and skips `Sentry.captureMessage` for subsequent hits in the same isolate; `console.error` still fires on every request. `_resetSentryOnce()` and `_isSentryOnceSent()` (both test-only exports) allow tests to verify the state without depending on Sentry's HTTP transport (`ef63473`).
+
+Was: With `AUTH0_DOMAIN` or `AUTH0_AUDIENCE` unbound, every `/send` answers 503 `jwt_verification_unavailable` and raises a Sentry event (one per request, grouped by fingerprint but counted against the quota). Deliberate, since a missing verifier must alert, but a mis-bound dev Worker under traffic would flood the project PR02 set out to protect. **Fix:** sample this one reason, or report it once per isolate.
 
 ### BD06: `.single()` cannot tell a missing row from a duplicate one
 **Priority:** P4 | `api-keys-revoke/handler.ts`, `api-keys-list/handler.ts`
-PostgREST answers `PGRST116` for zero rows and for several, so two `users` rows sharing an `auth0_id` read as "User not found" (404) and hide the duplicate. Pre-existing; PR10 narrowed 404 to this code without separating the two cases. **Fix:** read with `.limit(2)` and answer 409/500 on two rows, or rely on a unique index on `users.auth0_id` and record that it exists.
+✅ **Done 2026-12-17** — `api-keys-list/handler.ts` switched the `users` lookup from `.single()` to `.limit(2)`: zero rows answers 404, one row proceeds as before, two or more rows answers 500 with an error log naming the duplicate user ids (`ac7e229`). The `api-keys-revoke` lookup is on `api_keys.id` (PK — no duplicates possible), so it was left as-is.
+
+Was: PostgREST answers `PGRST116` for zero rows and for several, so two `users` rows sharing an `auth0_id` read as "User not found" (404) and hide the duplicate. Pre-existing; PR10 narrowed 404 to this code without separating the two cases. **Fix:** read with `.limit(2)` and answer 409/500 on two rows, or rely on a unique index on `users.auth0_id` and record that it exists.
 
 ### BD07: unbind the sender's unused Supabase secrets (the manual half of PR06)
 **Priority:** P3 | `sender-worker` and `sender-worker-dev` (Cloudflare, not code)
