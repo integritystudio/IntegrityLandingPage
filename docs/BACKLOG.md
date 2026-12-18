@@ -742,15 +742,17 @@ Read-only reviews of `sender-worker`, the toolkit's `api-provisioning-receiver` 
 - `sender-worker` `2116f1f2` (07:50 UTC): every failure and every forward is a JSON log line (`6806a37`), and it describes `ORG_MEMBERSHIP_INACTIVE` (`401fbe4`). The app's copy for that code is committed, not released.
 - The provisioning signing key was rotated `v2` → `v3` on production, and `KEY_ROTATION_DATES` removed from both Doppler configs.
 
-**Fixed on branch `fix/bug-detective-2026-12-16` (2026-12-16; unmerged, undeployed until it merges):** PR01 (`/send` verifies the token, fails closed with 503 when `AUTH0_*` is unset), PR02 (4xx logged, not sent to Sentry), PR03, PR04 (with `Access-Control-Expose-Headers`), PR06 in code, PR07, PR08, PR09, PR10, and the `api-keys-list` half of PR11. **Still to do by hand:** `wrangler secret delete SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` on `sender-worker` and `--env dev` (PR06's unbinding); confirm a real sign-in still provisions a key after the deploy (PR01 refuses every request if the token's `iss` or `aud` is not the configured one). **Not done:** PR05 (needs the receiver's codes), the receiver-signature half of PR11 (the receiver lives in another repo), the Sentry `RequestData` filter test and the tier-copy note.
+**Fixed on branch `fix/bug-detective-2026-12-16` (2026-12-16; merged as PR #47 `b28a7e6` the same day):** PR01 (`/send` verifies the token, fails closed with 503 when `AUTH0_*` is unset), PR02 (4xx logged, not sent to Sentry), PR03, PR04 (with `Access-Control-Expose-Headers`), PR06 in code, PR07, PR08, PR09, PR10, and the `api-keys-list` half of PR11. **Still to do by hand:** `wrangler secret delete SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` on `sender-worker` and `--env dev` (PR06's unbinding); confirm a real sign-in still provisions a key after the deploy (PR01 refuses every request if the token's `iss` or `aud` is not the configured one). **Not done:** PR05 (needs the receiver's codes), the receiver-signature half of PR11 (the receiver lives in another repo), the Sentry `RequestData` filter test and the tier-copy note.
 
 **Open, from the reviewers' reading of the code (not reproduced; entries below marked above as fixed are kept for the record):**
 
-### PR01: `/send` signs for any JWT-shaped token
+### ✅ PR01 — done (2026-12-17): `/send` signs for any JWT-shaped token
+**Status:** Done. `handleSend` runs `verifyJwt` (tenant and custom-domain issuers, audience required) before signing; merged in PR #47 (`b28a7e6`) and deployed. Checked in production: an unsigned token answers 401 `INVALID_AUTH`, so `AUTH0_*` is bound. **One check left:** a real sign-in that provisions a key; `api_keys` had no new row between 2026-12-16 19:00Z and the check.
 **Priority:** P2 | `workers/sender-worker/src/types.ts` (`z.string().jwt()`), `src/index.ts` (no `Origin` passes)
 The sender checks a token's shape only, and accepts requests with no `Origin`. The HMAC proves "came through the sender", not "a signed-in user". Confirmed 2026-12-11: an unsigned token was signed and forwarded, and refused only at Auth0. **Fix:** verify the JWT (`workers/lib/auth.ts` `verifyJwt`, issuer and audience) before signing, or record this as accepted.
 
-### PR02: caller-producible 4xx are all reported to Sentry, unsampled
+### ✅ PR02 — done (2026-12-17): caller-producible 4xx are all reported to Sentry, unsampled
+**Status:** Done. `reported()` returns before `Sentry.captureMessage` for any status below 500 and still writes the log line; merged in PR #47 and deployed.
 **Priority:** P2 | `src/index.ts` `failure()` → `Sentry.captureMessage`
 Every 400/401/403 goes to the Sentry project the receiver alerts from, and the sender has no rate limiter. A loop of bad requests can burn the shared quota. **Fix:** stop reporting caller-producible 4xx (the log lines now carry them) or sample them.
 
@@ -771,7 +773,8 @@ Was: The `key_service_failed` description says a retry cannot help, also on the 
 **Priority:** P3 | `src/types.ts`, `wrangler.toml`
 `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` are declared required and bound on production and dev (confirmed by `wrangler secret list`), but no code reads them: an RLS-bypassing key in an internet-facing Worker for nothing. **Fix:** remove from `Env`, tests and docs, then unbind.
 
-### PR07: reconcile reads `api_keys` unpaginated
+### ✅ PR07 — done (2026-12-17): reconcile reads `api_keys` unpaginated
+**Status:** Done. `readAllKeyRows` pages the whole table (keyset paging since [BD03](#bd03-reconciles-paged-read-is-not-a-snapshot)); production `api-keys-set-status` v17. Run a dry-run reconcile before the first non-dry run: the keyset path has only run in local tests.
 **Priority:** P2 | `supabase/functions/api-keys-set-status/handler.ts` `reconcile`
 Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys row"). Now reported, not prevented. **Fix:** page with `.range()`, or look up only the listed hashes.
 
