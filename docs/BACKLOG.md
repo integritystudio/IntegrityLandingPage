@@ -667,11 +667,12 @@ Filed from a test-coverage review of the production code changed on 2026-09-29 (
 
 Filed from reading https://docs.flutter.dev/testing and its sub-pages against this repo's suite. The other findings of that comparison were acted on the same day (unused `mockito` removed, the opt-in landing-page scroll profile, condition waits in place of 10 e2e sleeps). The three below are the simplifications left. Counts are from a grep of the tree on that date and are the size of the question, not a measured defect.
 
-### TS37: the e2e specs each carry their own console-error capture and allowlist
+### ✅ TS37 — done (2026-12-17): the e2e specs each carry their own console-error capture and allowlist
 
 **Priority:** P3 | `e2e/tests/{scroll-analytics,web-platform,landing-page,contact-form,backlog-sprint,spa-navigation}.spec.ts`, `e2e/tests/fixtures.ts`
+✅ **Done 2026-12-17** (`a3c52b1`, `b1768f7`, `7bd7fdf`) — `KNOWN_FLUTTER_ERRORS` and `isKnownFlutterError` are now exported from `fixtures.ts`. The `consoleErrors` fixture is a plain test-scoped array; the `page` fixture is overridden to attach the console listener immediately when `page` is resolved (before any `beforeEach` body, since `beforeEach` hooks that request `page` trigger fixture setup before the hook body runs). The two per-spec allowlists were the same modulo `net::ERR_` (intentional in `web-platform.spec.ts`, which keeps its local `isUnhandledError`). Unexpected errors warn only, consistent with the existing afterEach behaviour.
 
-Six specs register their own `page.on('console', …)` listener (eight registrations; `web-platform.spec.ts` has three). Two define their own allowlist: `KNOWN_FLUTTER_ERRORS`/`isKnownError` in `scroll-analytics.spec.ts` and `isKnownFlutterError`/`isUnhandledError` in `web-platform.spec.ts`. The two lists are not the same list, so an error one spec tolerates fails another for no reason anyone chose.
+Was: Six specs register their own `page.on('console', …)` listener (eight registrations; `web-platform.spec.ts` has three). Two define their own allowlist: `KNOWN_FLUTTER_ERRORS`/`isKnownError` in `scroll-analytics.spec.ts` and `isKnownFlutterError`/`isUnhandledError` in `web-platform.spec.ts`. The two lists are not the same list, so an error one spec tolerates fails another for no reason anyone chose.
 
 **Fix:** move one allowlist and one collector into `fixtures.ts`, which already extends `test` (analytics blocking). Expose the collected errors as a fixture, so a spec asks for them rather than wiring the listener. **Decide first** whether the two allowlists differ on purpose (compare them entry by entry), and whether unexpected errors should fail the test by default or only warn, as `scroll-analytics.spec.ts` does today.
 

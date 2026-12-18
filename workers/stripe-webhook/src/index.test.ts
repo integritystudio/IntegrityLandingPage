@@ -740,6 +740,66 @@ describe('runReconciliation', () => {
     expect(linked).toEqual(['cus_a', 'cus_b']);
     expect(w.supabase.findAll('POST', 'webhook_events_log').map((r) => firstRow(r).stripe_event_id)).toEqual(['evt_a', 'evt_b']);
   });
+
+  // SW05 (1/2): with-reader variants for the three "nothing to write" event types. The routing
+  // table above tests them without STRIPE_SECRET_KEY; these confirm that binding the key routes
+  // through syncSubscription and writes Stripe's current subscription state rather than logging
+  // "nothing to write". A test-message assertion tied to log text cannot prove this.
+  it.each<[string, Record<string, unknown>]>([
+    ['checkout.session.expired', checkoutObject()],
+    ['checkout.session.async_payment_failed', checkoutObject()],
+    ['invoice.payment_action_required', { customer: 'cus_1', subscription: 'sub_1' }],
+  ])('%s: with STRIPE_SECRET_KEY bound the cron writes Stripe\'s current subscription state', async (eventType, object) => {
+    const w = world(
+      {
+        'GET webhook_dead_letters': okRows([
+          deadLetter({
+            id: 'dl_reader',
+            stripe_event_id: 'evt_reader',
+            event_type: eventType,
+            payload: stripeEvent('evt_reader', eventType, object),
+          }),
+        ]),
+      },
+      // Stripe returns the subscription as past_due; a non-terminal status skips the stale check.
+      async () => Response.json(subscriptionObject({ status: 'past_due' })),
+    );
+
+    await runCron({ ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' });
+
+    // The handler wrote Stripe's copy, not the "nothing to write" branch.
+    expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ stripe_subscription_id: 'sub_1', status: 'past_due' });
+    expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due' });
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_reader', status: 'resolved' })]);
+  });
+
+  // SW05 (2/2): stale-delete guard exercised end-to-end through the cron router, not just at
+  // handler level. A dead-lettered customer.subscription.deleted for sub_old while the org's
+  // live subscription is sub_new must write nothing (the guard) and still resolve the dead
+  // letter (success return from the handler → claimEvent + resolveDeadLetter).
+  it('stale delete: a dead-lettered customer.subscription.deleted for sub_old while the org holds sub_new writes nothing but resolves the dead letter', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([
+        deadLetter({
+          id: 'dl_stale',
+          stripe_event_id: 'evt_stale_del',
+          event_type: 'customer.subscription.deleted',
+          payload: stripeEvent('evt_stale_del', 'customer.subscription.deleted', subscriptionObject({ id: 'sub_old' })),
+        }),
+      ]),
+      // Org's current live subscription is sub_new, not sub_old.
+      'GET subscriptions': okRows([{ stripe_subscription_id: 'sub_new', status: 'active' }]),
+    });
+
+    await runCron();
+
+    expect(stateWrites(w)).toEqual([]);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('sub_old'));
+    // The handler returns { ok: true } despite writing nothing, so the cron logs the event
+    // and resolves the dead letter — it is not retried.
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_stale_del' });
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_stale', status: 'resolved' })]);
+  });
 });
 
 describe('handleWebhook edge cases', () => {
