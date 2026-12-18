@@ -114,13 +114,16 @@ Invariants:
 const parsed = parseApiKey(token);                       // obtk_ or int_live_, else 401
 const record = parsed.format === 'obtool'
   ? lookupByHash(await hashApiKeyToken(token))            // unique digest: no candidate row, no timing channel
-  : lookupByPrefix(parsed.prefix);
-if (!record) return unauthorized('API key not found');
+  : lookupByPrefix(parsed.prefix);                        // the prefix is not a secret
+if (parsed.format === 'legacy') {
+  // Secret first: until it is proven, a missing, revoked, inactive or expired key all get this one answer.
+  const valid = await verifyApiKeyHash(parsed.secret, record?.hash ?? NO_ROW_HASH, hmacSecret);  // constant-time HMAC compare
+  if (!record || !valid) return unauthorized('Invalid API key');
+} else if (!record) {
+  return unauthorized('API key not found');
+}
 if (record.revoked_at !== null || record.status !== 'active') return unauthorized(...);
 if (record.expires_at !== null && new Date(record.expires_at) < new Date()) return unauthorized('API key is expired');
-if (parsed.format === 'legacy' && !(await verifyApiKeyHash(parsed.secret, record.hash, hmacSecret))) {
-  return unauthorized('Invalid API key');               // constant-time HMAC compare
-}
 return { ok: true, apiKey: record, userId: record.user_id, organizationId: record.organization_id };
 ```
 

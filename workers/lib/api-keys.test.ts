@@ -162,10 +162,10 @@ describe('api-keys', () => {
     });
 
     it('looks a legacy key up by its prefix, so another prefix finds nothing', async () => {
-      const { sb } = apiKeysTable([await makeApiKey({ prefix: 'zzz99999' })]);
+      const { sb, stub } = apiKeysTable([await makeApiKey({ prefix: 'zzz99999' })]);
 
-      expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
-        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key not found') });
+      expect((await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb))).status).toBe(STATUS.UNAUTHORIZED);
+      expect(stub.find('GET', API_KEYS)!.url.searchParams.get('prefix')).toBe(`${EQ_PREFIX}${PREFIX}`);
     });
 
     it('refuses an invalid format without reading the table', async () => {
@@ -180,7 +180,47 @@ describe('api-keys', () => {
       const { sb } = apiKeysTable([]);
 
       expect(await refusal(await verifyApiKey(TOKEN, TEST_HMAC_SECRET, sb)))
-        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('API key not found') });
+        .toEqual({ status: STATUS.UNAUTHORIZED, text: expect.stringContaining('Invalid API key') });
+    });
+
+    // The legacy row is found by its display prefix, which is not a secret. Until the caller
+    // proves it holds the secret, the answer must not say whether the key exists or what
+    // state it is in.
+    describe('a caller that knows the prefix but not the secret', () => {
+      const WRONG_SECRET_TOKEN = `int_live_${PREFIX}_wrongsecret32charsminimum0000000`;
+
+      async function refusalFor(rows: ApiKey[]) {
+        const { sb } = apiKeysTable(rows);
+        return refusal(await verifyApiKey(WRONG_SECRET_TOKEN, TEST_HMAC_SECRET, sb));
+      }
+
+      it.each([
+        ['no such key', async () => []],
+        ['a revoked key', async () => [await makeApiKey({ status: 'revoked', revoked_at: '2026-01-01T00:00:00Z' })]],
+        ['an inactive key', async () => [await makeApiKey({ status: 'inactive' })]],
+        ['an expired key', async () => [await makeApiKey({ expires_at: '2020-01-01T00:00:00Z' })]],
+      ])('gets the same answer for %s as for an active key', async (_label, rows) => {
+        const forActiveKey = await refusalFor([await makeApiKey()]);
+        expect(forActiveKey.status).toBe(STATUS.UNAUTHORIZED);
+
+        expect(await refusalFor(await rows())).toEqual(forActiveKey);
+      });
+
+      it('does the HMAC comparison for an unknown prefix as for a known one', async () => {
+        // Built first: making the fixture row signs too, and that is not the work under test.
+        const activeKey = await makeApiKey();
+        const sign = vi.spyOn(crypto.subtle, 'sign');
+        const verify = vi.spyOn(crypto.subtle, 'verify');
+        await refusalFor([activeKey]);
+        const callsForKnownPrefix = sign.mock.calls.length + verify.mock.calls.length;
+        sign.mockClear();
+        verify.mockClear();
+
+        await refusalFor([]);
+
+        expect(callsForKnownPrefix).toBeGreaterThan(0);
+        expect(sign.mock.calls.length + verify.mock.calls.length).toBe(callsForKnownPrefix);
+      });
     });
 
     it.each([
