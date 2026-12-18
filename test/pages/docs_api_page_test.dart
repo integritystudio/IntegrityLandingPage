@@ -241,7 +241,7 @@ void main() {
       testWidgets('renders DELETE /v1/alerts/{alertId} endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.scrollSubPageUntilVisible(find.text('DELETE'));
+        await tester.scrollSubPageUntilVisible(find.text('Delete an alert rule'));
         expect(find.text('Delete an alert rule'), findsOneWidget);
       });
     });

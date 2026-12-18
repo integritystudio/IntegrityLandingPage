@@ -372,14 +372,14 @@ void main() {
       testWidgets('renders warning callout with alert icon', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.alertTriangle));
         expect(find.byIcon(LucideIcons.alertTriangle), findsWidgets);
       });
 
       testWidgets('renders danger callout with alert circle', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.alertCircle));
         expect(find.byIcon(LucideIcons.alertCircle), findsWidgets);
       });
     });
@@ -409,7 +409,7 @@ void main() {
       testWidgets('renders metrics reference table', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.text('Metric'));
         expect(find.text('Metric'), findsWidgets);
         expect(find.text('Type'), findsWidgets);
         expect(find.text('Description'), findsWidgets);
@@ -420,15 +420,14 @@ void main() {
       testWidgets('renders daily workflow code block', (tester) async {
         await pumpObservabilityPage(tester);
 
-        // Code block contains "Start session" - may appear multiple times
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.textContaining('Start session'));
         expect(find.textContaining('Start session'), findsWidgets);
       });
 
       testWidgets('renders workflow steps in code block', (tester) async {
         await pumpObservabilityPage(tester);
 
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.textContaining('During work'));
         expect(find.textContaining('During work'), findsWidgets);
         expect(find.textContaining('Between tasks'), findsWidgets);
         expect(find.textContaining('End of session'), findsWidgets);

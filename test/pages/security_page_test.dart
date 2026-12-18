@@ -146,7 +146,7 @@ void main() {
         await pumpSecurityPage(tester);
 
         // Multiple check icons for checklist items
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.check));
         expect(find.byIcon(LucideIcons.check), findsWidgets);
       });
     });

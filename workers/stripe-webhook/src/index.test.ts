@@ -828,6 +828,32 @@ describe('runReconciliation', () => {
     expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_stale_terminal' });
     expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_stale_terminal', status: 'resolved' })]);
   });
+
+  it('stale delete: re-queues the dead letter when findCurrentSubscriptionId fails after findLiveSubscriptionId returns null', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([
+        deadLetter({
+          id: 'dl_current_err',
+          stripe_event_id: 'evt_current_err',
+          event_type: 'customer.subscription.deleted',
+          payload: stripeEvent('evt_current_err', 'customer.subscription.deleted', subscriptionObject({ id: 'sub_old' })),
+        }),
+      ]),
+      // findLiveSubscriptionId (has status=neq filters) → null; findCurrentSubscriptionId → DB error.
+      'GET subscriptions': (req) => req.url.searchParams.has('status')
+        ? new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } })
+        : new Response('DB down', { status: 500 }),
+    });
+
+    await runCron();
+
+    // staleForOrg returns ok:false → handler returns ok:false → cron increments retry and re-queues (not resolved).
+    expect(stateWrites(w)).toEqual([]);
+    // The dead letter was patched (retry count incremented, stays pending) but NOT resolved.
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_current_err', status: 'pending' })]);
+    expect(w.supabase.find('PATCH', 'webhook_dead_letters')).not.toBeUndefined();
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
+  });
 });
 
 describe('handleWebhook edge cases', () => {

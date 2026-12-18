@@ -306,7 +306,7 @@ void main() {
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
         // GradientButton with "Contact Sales" text
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.text(CTAText.contactSales));
         expect(find.text(CTAText.contactSales), findsWidgets);
       });
     });
@@ -317,7 +317,7 @@ void main() {
 
         // SCROLL REQUIRED: Footer is at the very bottom and needs scrolling to render
         // Footer should contain company copyright
-        await tester.scrollSubPageUntilVisible(find.byType(SizedBox));
+        await tester.scrollSubPageUntilVisible(find.textContaining(CompanyInfo.name));
         expect(find.textContaining(CompanyInfo.name), findsWidgets);
       });
     });
