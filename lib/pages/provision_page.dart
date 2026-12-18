@@ -114,9 +114,9 @@ class _ProvisionPageState extends State<ProvisionPage> {
   /// in hand, so it goes in route args like the callback's — never in a URL
   /// (CR04). CR56.
   void _goToDashboard() => context.go(
-        Routes.dashboard,
-        extra: DashboardArgs(jwt: widget.args.session.accessToken),
-      );
+    Routes.dashboard,
+    extra: DashboardArgs(jwt: widget.args.session.accessToken),
+  );
 
   /// Paid tiers pay only now that the org exists, so the checkout session can be
   /// attributed to it (a checkout opened before provisioning was never linked).
@@ -268,8 +268,7 @@ class _ProvisionPageState extends State<ProvisionPage> {
                   const SizedBox(height: AppSpacing.lg),
 
                   // Error message
-                  if (_errorMessage != null)
-                    Alert.error(message: _errorMessage!),
+                  if (_errorMessage != null) Alert.error(message: _errorMessage!),
 
                   // API Key display
                   if (_apiKey != null) ...[

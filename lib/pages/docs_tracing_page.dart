@@ -27,8 +27,7 @@ class DocsTracingPage extends StatelessWidget {
         badgeColor: AppColors.success,
         badgeLabel: 'EU AI Act Compliant',
         headline: 'Distributed Tracing for AI Compliance',
-        subheadline:
-            'How OpenTelemetry tracing enables EU AI Act compliance through automatic logging, record-keeping, and auditable AI operations.',
+        subheadline: 'How OpenTelemetry tracing enables EU AI Act compliance through automatic logging, record-keeping, and auditable AI operations.',
         isMobile: isMobile,
       ),
       content: const _DocsContent(),
@@ -83,40 +82,46 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const _Timeline(items: [
-                _TimelineItem(
-                  date: 'February 2, 2025',
-                  title: 'Prohibited AI Practices',
-                  description: 'Ban on social scoring, manipulative AI, and certain biometric systems.',
-                ),
-                _TimelineItem(
-                  date: 'August 2, 2025',
-                  title: 'GPAI Model Rules',
-                  description: 'Governance rules and obligations for general-purpose AI models.',
-                ),
-                _TimelineItem(
-                  date: 'August 2, 2026',
-                  title: 'Full Enforcement',
-                  description: 'All high-risk AI system requirements become fully applicable.',
-                ),
-                _TimelineItem(
-                  date: 'August 2, 2027',
-                  title: 'Product-Embedded AI',
-                  description: 'Extended deadline for high-risk AI embedded in regulated products.',
-                ),
-              ]),
+              const _Timeline(
+                items: [
+                  _TimelineItem(
+                    date: 'February 2, 2025',
+                    title: 'Prohibited AI Practices',
+                    description:
+                        'Ban on social scoring, manipulative AI, and certain biometric systems.',
+                  ),
+                  _TimelineItem(
+                    date: 'August 2, 2025',
+                    title: 'GPAI Model Rules',
+                    description: 'Governance rules and obligations for general-purpose AI models.',
+                  ),
+                  _TimelineItem(
+                    date: 'August 2, 2026',
+                    title: 'Full Enforcement',
+                    description: 'All high-risk AI system requirements become fully applicable.',
+                  ),
+                  _TimelineItem(
+                    date: 'August 2, 2027',
+                    title: 'Product-Embedded AI',
+                    description:
+                        'Extended deadline for high-risk AI embedded in regulated products.',
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Who Must Comply?',
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(items: [
-                'Providers \u2014 Organizations developing or placing AI systems on the market',
-                'Deployers \u2014 Organizations using AI systems in their operations',
-                'Importers \u2014 Entities bringing AI systems into the EU market',
-                'Distributors \u2014 Those making AI systems available in the supply chain',
-              ]),
+              const DocBulletList(
+                items: [
+                  'Providers \u2014 Organizations developing or placing AI systems on the market',
+                  'Deployers \u2014 Organizations using AI systems in their operations',
+                  'Importers \u2014 Entities bringing AI systems into the EU market',
+                  'Distributors \u2014 Those making AI systems available in the supply chain',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Global Impact',
@@ -159,13 +164,15 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(items: [
-                'Period of use \u2014 When the system was active and processing',
-                'Reference databases \u2014 Which data sources were consulted',
-                'Input data \u2014 What data was processed (with appropriate redaction)',
-                'Personnel identification \u2014 Who verified the results',
-                'Significant changes \u2014 Any modifications to system behavior',
-              ]),
+              const DocBulletList(
+                items: [
+                  'Period of use \u2014 When the system was active and processing',
+                  'Reference databases \u2014 Which data sources were consulted',
+                  'Input data \u2014 What data was processed (with appropriate redaction)',
+                  'Personnel identification \u2014 Who verified the results',
+                  'Significant changes \u2014 Any modifications to system behavior',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               const DocCodeBlock(
                 code: '''// Example: OpenTelemetry span with Article 12 attributes
@@ -307,40 +314,49 @@ async function processAIRequest(request) {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(checked: true, items: [
-                'Automatic logging enabled for all AI operations',
-                'Trace IDs generated for request correlation',
-                'Span attributes include required Article 12 data',
-                'Input/output tokens recorded (redacted as needed)',
-                'Operator/verifier identification captured',
-                'Database/model versions logged',
-                'Timestamps in ISO 8601 format',
-              ]),
+              const DocBulletList(
+                checked: true,
+                items: [
+                  'Automatic logging enabled for all AI operations',
+                  'Trace IDs generated for request correlation',
+                  'Span attributes include required Article 12 data',
+                  'Input/output tokens recorded (redacted as needed)',
+                  'Operator/verifier identification captured',
+                  'Database/model versions logged',
+                  'Timestamps in ISO 8601 format',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Operational Requirements',
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(checked: true, items: [
-                'Real-time monitoring dashboards configured',
-                'Alerting for anomalous AI behavior',
-                'Incident response procedures documented',
-                'Post-market monitoring process established',
-                'Human oversight workflows defined',
-              ]),
+              const DocBulletList(
+                checked: true,
+                items: [
+                  'Real-time monitoring dashboards configured',
+                  'Alerting for anomalous AI behavior',
+                  'Incident response procedures documented',
+                  'Post-market monitoring process established',
+                  'Human oversight workflows defined',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Data Management',
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(checked: true, items: [
-                'PII redaction rules implemented',
-                'Long-term retention storage configured',
-                'Data export procedures for auditors',
-                'Backup and disaster recovery tested',
-              ]),
+              const DocBulletList(
+                checked: true,
+                items: [
+                  'PII redaction rules implemented',
+                  'Long-term retention storage configured',
+                  'Data export procedures for auditors',
+                  'Backup and disaster recovery tested',
+                ],
+              ),
             ],
           ),
         ),
@@ -401,23 +417,27 @@ const redactPII = (text) => {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(items: [
-                'EU AI Act - Shaping Europe\'s Digital Future',
-                'Article 12: Record-Keeping Requirements',
-                'Article 26: Obligations of Deployers',
-                'High-Level Summary of the AI Act',
-              ]),
+              const DocBulletList(
+                items: [
+                  'EU AI Act - Shaping Europe\'s Digital Future',
+                  'Article 12: Record-Keeping Requirements',
+                  'Article 26: Obligations of Deployers',
+                  'High-Level Summary of the AI Act',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Technical Documentation',
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(items: [
-                'OpenTelemetry Documentation',
-                'SigNoz Documentation',
-                'Full Observability Framework Guide',
-              ]),
+              const DocBulletList(
+                items: [
+                  'OpenTelemetry Documentation',
+                  'SigNoz Documentation',
+                  'Full Observability Framework Guide',
+                ],
+              ),
             ],
           ),
         ),
@@ -539,4 +559,3 @@ class _Timeline extends StatelessWidget {
     );
   }
 }
-

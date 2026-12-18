@@ -23,19 +23,25 @@ class ReceiverAnswer {
 
 /// Every answer in the golden file, in its order.
 final List<ReceiverAnswer> receiverAnswers = () {
-  final golden =
-      jsonDecode(File(_goldenPath).readAsStringSync()) as Map<String, dynamic>;
+  final golden = jsonDecode(File(_goldenPath).readAsStringSync()) as Map<String, dynamic>;
   return (golden['cases'] as List<dynamic>)
       .cast<Map<String, dynamic>>()
-      .map((c) => ReceiverAnswer(
-          c['name'] as String, c['status'] as int, c['body'] as Map<String, dynamic>))
+      .map(
+        (c) => ReceiverAnswer(
+          c['name'] as String,
+          c['status'] as int,
+          c['body'] as Map<String, dynamic>,
+        ),
+      )
       .toList();
 }();
 
 /// The receiver's success body: `{ ok, token, keyId, prefix, tier }`.
-final ReceiverAnswer receiverSuccess =
-    receiverAnswers.singleWhere((a) => a.name == _successCaseName);
+final ReceiverAnswer receiverSuccess = receiverAnswers.singleWhere(
+  (a) => a.name == _successCaseName,
+);
 
 /// Every error answer.
-final List<ReceiverAnswer> receiverErrors =
-    receiverAnswers.where((a) => a.name != _successCaseName).toList();
+final List<ReceiverAnswer> receiverErrors = receiverAnswers
+    .where((a) => a.name != _successCaseName)
+    .toList();

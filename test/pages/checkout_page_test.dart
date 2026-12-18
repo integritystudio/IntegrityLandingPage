@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/pages/checkout_page.dart';
 import 'package:integrity_studio_ai/services/dashboard_service.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
+
 import '../helpers/test_helpers.dart';
 
 import '../helpers/mock_http_adapter.dart';
@@ -22,13 +23,11 @@ GoRouter _makeCheckoutRouter({required CheckoutArgs args}) {
       ),
       GoRoute(
         path: '/request_failure',
-        builder: (_, _) =>
-            const Scaffold(body: Text('request_failure_page')),
+        builder: (_, _) => const Scaffold(body: Text('request_failure_page')),
       ),
       GoRoute(
         path: '/request_success',
-        builder: (_, _) =>
-            const Scaffold(body: Text('request_success_page')),
+        builder: (_, _) => const Scaffold(body: Text('request_success_page')),
       ),
     ],
   );
@@ -67,7 +66,13 @@ void main() {
       'POST',
       {
         'organizations': [
-          {'id': _orgId, 'name': 'Acme', 'role': 'owner', 'plan_key': 'starter', 'billing_status': 'inactive'},
+          {
+            'id': _orgId,
+            'name': 'Acme',
+            'role': 'owner',
+            'plan_key': 'starter',
+            'billing_status': 'inactive',
+          },
         ],
         'active_org_id': _orgId,
         'entitlements': {'monthly_units': 0},
@@ -79,10 +84,12 @@ void main() {
 
   Future<void> pumpAndSettleRequests(WidgetTester tester, CheckoutArgs args) async {
     setDesktopSize(tester);
-    await tester.pumpWidget(MaterialApp.router(
-      theme: testTheme,
-      routerConfig: _makeCheckoutRouter(args: args),
-    ));
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: testTheme,
+        routerConfig: _makeCheckoutRouter(args: args),
+      ),
+    );
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -92,10 +99,14 @@ void main() {
     setDesktopSize(tester);
     provisioning.stubNever('POST');
 
-    await tester.pumpWidget(MaterialApp(
-      theme: testTheme,
-      home: const CheckoutPage(args: CheckoutArgs(jwt: _jwt, tier: 'growth')),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: testTheme,
+        home: const CheckoutPage(
+          args: CheckoutArgs(jwt: _jwt, tier: 'growth'),
+        ),
+      ),
+    );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1));
 
@@ -103,7 +114,9 @@ void main() {
     expect(find.textContaining('Redirecting'), findsOneWidget);
   });
 
-  testWidgets('checks out the bootstrap org through the gateway with the session token', (tester) async {
+  testWidgets('checks out the bootstrap org through the gateway with the session token', (
+    tester,
+  ) async {
     stubBootstrap();
     dashboard.stubJson('POST', {'url': _checkoutUrl}, path: '/v1/orgs/$_orgId/checkout-session');
 
@@ -115,16 +128,25 @@ void main() {
     expect(find.text('request_failure_page'), findsNothing);
   });
 
-  testWidgets('routes to /request_failure when the gateway refuses a growth checkout', (tester) async {
+  testWidgets('routes to /request_failure when the gateway refuses a growth checkout', (
+    tester,
+  ) async {
     stubBootstrap();
-    dashboard.stubJson('POST', {'error': 'Forbidden'}, statusCode: 403, path: '/v1/orgs/$_orgId/checkout-session');
+    dashboard.stubJson(
+      'POST',
+      {'error': 'Forbidden'},
+      statusCode: 403,
+      path: '/v1/orgs/$_orgId/checkout-session',
+    );
 
     await pumpAndSettleRequests(tester, const CheckoutArgs(jwt: _jwt, tier: 'growth'));
 
     expect(find.text('request_failure_page'), findsOneWidget);
   });
 
-  testWidgets('routes to /request_failure, calling no checkout, when bootstrap fails', (tester) async {
+  testWidgets('routes to /request_failure, calling no checkout, when bootstrap fails', (
+    tester,
+  ) async {
     provisioning.stubJson('POST', {'error': 'Unauthorized'}, statusCode: 401, path: '/bootstrap');
 
     await pumpAndSettleRequests(tester, const CheckoutArgs(jwt: _jwt, tier: 'growth'));
@@ -135,8 +157,12 @@ void main() {
 
   testWidgets('routes to /request_success when an enterprise checkout fails', (tester) async {
     stubBootstrap();
-    dashboard.stubJson('POST', {'error': 'Plan enterprise is not available for self-serve checkout'},
-        statusCode: 400, path: '/v1/orgs/$_orgId/checkout-session');
+    dashboard.stubJson(
+      'POST',
+      {'error': 'Plan enterprise is not available for self-serve checkout'},
+      statusCode: 400,
+      path: '/v1/orgs/$_orgId/checkout-session',
+    );
 
     await pumpAndSettleRequests(tester, const CheckoutArgs(jwt: _jwt, tier: 'enterprise'));
 

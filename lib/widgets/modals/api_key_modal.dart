@@ -76,38 +76,37 @@ class ApiKeyModal extends StatelessWidget {
                       ),
                     ],
                   ),
-                const SizedBox(height: AppSpacing.md),
-                // Warning — non-dismissible
-                const Alert(
-                  variant: AlertVariant.warning,
-                  title: 'Save this key now',
-                  message:
-                      'This key will not be shown again. Copy it before closing.',
-                  dismissible: false,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                // Key display
-                CopyableCodeField(
-                  key: const ValueKey('api-key-field'),
-                  code: apiKey,
-                  label: 'API Key',
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                // Confirm button — full width
-                SizedBox(
-                  width: double.infinity,
-                  child: GradientButton(
-                    key: const ValueKey('api-key-confirm-button'),
-                    text: "I've copied my API key",
-                    icon: LucideIcons.check,
-                    onPressed: () => Navigator.of(context).pop(),
+                  const SizedBox(height: AppSpacing.md),
+                  // Warning — non-dismissible
+                  const Alert(
+                    variant: AlertVariant.warning,
+                    title: 'Save this key now',
+                    message: 'This key will not be shown again. Copy it before closing.',
+                    dismissible: false,
                   ),
-                ),
-              ],
+                  const SizedBox(height: AppSpacing.md),
+                  // Key display
+                  CopyableCodeField(
+                    key: const ValueKey('api-key-field'),
+                    code: apiKey,
+                    label: 'API Key',
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+                  // Confirm button — full width
+                  SizedBox(
+                    width: double.infinity,
+                    child: GradientButton(
+                      key: const ValueKey('api-key-confirm-button'),
+                      text: "I've copied my API key",
+                      icon: LucideIcons.check,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

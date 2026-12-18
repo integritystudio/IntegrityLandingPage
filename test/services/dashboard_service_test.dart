@@ -970,36 +970,44 @@ void main() {
       expect(err, contains('log in'));
     });
 
-    test('returns sanitized permission message on 403 — does not surface raw API string (L20)', () async {
-      serverHandler.mockPostResponse({'error': 'Forbidden: org billing restricted'}, statusCode: 403);
+    test(
+      'returns sanitized permission message on 403 — does not surface raw API string (L20)',
+      () async {
+        serverHandler.mockPostResponse({
+          'error': 'Forbidden: org billing restricted',
+        }, statusCode: 403);
 
-      final result = await DashboardService.fetchBillingPortalUrl(
-        orgId: 'org-1',
-        jwt: 'jwt',
-      );
+        final result = await DashboardService.fetchBillingPortalUrl(
+          orgId: 'org-1',
+          jwt: 'jwt',
+        );
 
-      expect(result, isA<BillingPortalError>());
-      final err = (result as BillingPortalError).error;
-      expect(err, isNot('Forbidden: org billing restricted'));
-      expect(err, contains('permission'));
-    });
+        expect(result, isA<BillingPortalError>());
+        final err = (result as BillingPortalError).error;
+        expect(err, isNot('Forbidden: org billing restricted'));
+        expect(err, contains('permission'));
+      },
+    );
 
-    test('returns sanitized not-found message on 404 — does not surface raw API string (L20)', () async {
-      serverHandler.mockPostResponse({'error': 'org_id not in stripe'}, statusCode: 404);
+    test(
+      'returns sanitized not-found message on 404 — does not surface raw API string (L20)',
+      () async {
+        serverHandler.mockPostResponse({'error': 'org_id not in stripe'}, statusCode: 404);
 
-      final result = await DashboardService.fetchBillingPortalUrl(
-        orgId: 'unknown-org',
-        jwt: 'jwt',
-      );
+        final result = await DashboardService.fetchBillingPortalUrl(
+          orgId: 'unknown-org',
+          jwt: 'jwt',
+        );
 
-      expect(result, isA<BillingPortalError>());
-      final err = (result as BillingPortalError).error;
-      expect(err, isNot('org_id not in stripe'));
-      // Copy changed from 'Organization not found.' — that told an owner looking at
-      // their own org that it did not exist, when the actual and far more common
-      // cause of this 404 is the org having no Stripe customer.
-      expect(err, contains('No billing account'));
-    });
+        expect(result, isA<BillingPortalError>());
+        final err = (result as BillingPortalError).error;
+        expect(err, isNot('org_id not in stripe'));
+        // Copy changed from 'Organization not found.' — that told an owner looking at
+        // their own org that it did not exist, when the actual and far more common
+        // cause of this 404 is the org having no Stripe customer.
+        expect(err, contains('No billing account'));
+      },
+    );
 
     test('returns generic unexpected error on unrecognized 4xx — does not surface raw API string (L20)', () async {
       serverHandler.mockPostResponse(
@@ -1329,23 +1337,33 @@ void main() {
       expect(testInterceptor.lastRequestHeaders?['Authorization'], 'Bearer $testJwt');
     });
 
-    test('fetchBillingPortalUrl sends POST to /v1/orgs/:id/billing-portal with Bearer token', () async {
-      serverHandler.mockPostResponse({'url': 'https://billing.stripe.com/session/abc'}, statusCode: 200);
+    test(
+      'fetchBillingPortalUrl sends POST to /v1/orgs/:id/billing-portal with Bearer token',
+      () async {
+        serverHandler.mockPostResponse({
+          'url': 'https://billing.stripe.com/session/abc',
+        }, statusCode: 200);
 
-      await DashboardService.fetchBillingPortalUrl(orgId: orgId, jwt: testJwt);
+        await DashboardService.fetchBillingPortalUrl(orgId: orgId, jwt: testJwt);
 
-      expect(testInterceptor.lastRequestPath, '/v1/orgs/$orgId/billing-portal');
-      expect(testInterceptor.lastRequestHeaders?['Authorization'], 'Bearer $testJwt');
-    });
+        expect(testInterceptor.lastRequestPath, '/v1/orgs/$orgId/billing-portal');
+        expect(testInterceptor.lastRequestHeaders?['Authorization'], 'Bearer $testJwt');
+      },
+    );
 
-    test('createCheckoutSession sends POST to /v1/orgs/:id/checkout-session with Bearer token', () async {
-      serverHandler.mockPostResponse({'url': 'https://checkout.stripe.com/c/pay/abc'}, statusCode: 200);
+    test(
+      'createCheckoutSession sends POST to /v1/orgs/:id/checkout-session with Bearer token',
+      () async {
+        serverHandler.mockPostResponse({
+          'url': 'https://checkout.stripe.com/c/pay/abc',
+        }, statusCode: 200);
 
-      await DashboardService.createCheckoutSession(orgId: orgId, jwt: testJwt, plan: 'growth');
+        await DashboardService.createCheckoutSession(orgId: orgId, jwt: testJwt, plan: 'growth');
 
-      expect(testInterceptor.lastRequestPath, '/v1/orgs/$orgId/checkout-session');
-      expect(testInterceptor.lastRequestHeaders?['Authorization'], 'Bearer $testJwt');
-    });
+        expect(testInterceptor.lastRequestPath, '/v1/orgs/$orgId/checkout-session');
+        expect(testInterceptor.lastRequestHeaders?['Authorization'], 'Bearer $testJwt');
+      },
+    );
 
     test('fetchOrgList sends GET to /v1/orgs with Bearer token', () async {
       serverHandler.mockGetResponse({
@@ -1512,9 +1530,7 @@ class _FakeServerHandler {
     if (isPost) {
       postCallCount++;
       final raw = await request.readAsString();
-      lastPostBody = raw.isEmpty
-          ? null
-          : jsonDecode(raw) as Map<String, dynamic>;
+      lastPostBody = raw.isEmpty ? null : jsonDecode(raw) as Map<String, dynamic>;
       // Note: errors are handled by _TestInterceptor; this only returns valid HTTP responses
       return shelf.Response(
         _postStatusCode,

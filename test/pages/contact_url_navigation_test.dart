@@ -28,9 +28,21 @@ void main() {
       page: const PricingPage(),
       link: find.widgetWithText(GradientButton, 'Contact Sales'),
     ),
-    (name: "the help center's Contact Support", page: const HelpCenterPage(), link: find.text('Contact Support')),
-    (name: "request-failure's Try Again", page: const RequestFailurePage(), link: find.text('Try Again')),
-    (name: "the docs index's Support quick link", page: const DocsIndexPage(), link: find.text('Support')),
+    (
+      name: "the help center's Contact Support",
+      page: const HelpCenterPage(),
+      link: find.text('Contact Support'),
+    ),
+    (
+      name: "request-failure's Try Again",
+      page: const RequestFailurePage(),
+      link: find.text('Try Again'),
+    ),
+    (
+      name: "the docs index's Support quick link",
+      page: const DocsIndexPage(),
+      link: find.text('Support'),
+    ),
     (
       name: "the sub-page app bar's Contact",
       page: Scaffold(body: CustomScrollView(slivers: [SharedAppBar.subPage()])),
@@ -44,7 +56,10 @@ void main() {
       final router = GoRouter(
         routes: [
           GoRoute(path: '/', builder: (_, _) => site.page),
-          GoRoute(path: testContactUrl, builder: (_, _) => const Scaffold(body: Text(destination))),
+          GoRoute(
+            path: testContactUrl,
+            builder: (_, _) => const Scaffold(body: Text(destination)),
+          ),
         ],
       );
       setDesktopSize(tester);
@@ -53,7 +68,11 @@ void main() {
       await tester.pump();
 
       // Builds a lazily built link, then jumps to it; the pump lays out the jump.
-      await tester.scrollUntilVisible(site.link, scrollStep, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(
+        site.link,
+        scrollStep,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pump();
       await tester.tap(site.link);
       await tester.pump();

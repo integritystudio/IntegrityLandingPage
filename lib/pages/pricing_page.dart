@@ -140,28 +140,23 @@ class _FAQSection extends StatelessWidget {
   static const _faqs = [
     {
       'question': 'Can I switch plans at any time?',
-      'answer':
-          'Yes, you can upgrade or downgrade your plan at any time. Changes take effect immediately, and billing is prorated.',
+      'answer': 'Yes, you can upgrade or downgrade your plan at any time. Changes take effect immediately, and billing is prorated.',
     },
     {
       'question': 'What happens when I exceed my token limit?',
-      'answer':
-          'You\'ll receive alerts as you approach your limit. You can either upgrade your plan or purchase additional tokens at our standard overage rate.',
+      'answer': 'You\'ll receive alerts as you approach your limit. You can either upgrade your plan or purchase additional tokens at our standard overage rate.',
     },
     {
       'question': 'Do you offer a free trial?',
-      'answer':
-          'Our Starter plan is free forever with 100K tokens/month. For Enterprise features, we offer a 14-day free trial with full access.',
+      'answer': 'Our Starter plan is free forever with 100K tokens/month. For Enterprise features, we offer a 14-day free trial with full access.',
     },
     {
       'question': 'What payment methods do you accept?',
-      'answer':
-          'We accept all major credit cards, ACH transfers, and wire transfers for Enterprise accounts. Annual billing is available for additional savings.',
+      'answer': 'We accept all major credit cards, ACH transfers, and wire transfers for Enterprise accounts. Annual billing is available for additional savings.',
     },
     {
       'question': 'Is there a setup fee?',
-      'answer':
-          'No setup fees for any plan. Enterprise customers receive complimentary onboarding and integration support.',
+      'answer': 'No setup fees for any plan. Enterprise customers receive complimentary onboarding and integration support.',
     },
   ];
 
@@ -296,8 +291,9 @@ class _PricingCTASection extends StatelessWidget {
             children: [
               Text(
                 'Need a Custom Solution?',
-                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG)
-                    .copyWith(color: Colors.white),
+                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG).copyWith(
+                  color: Colors.white,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -309,8 +305,7 @@ class _PricingCTASection extends StatelessWidget {
               const SizedBox(height: AppSpacing.xl),
               GradientButton(
                 text: 'Contact Sales',
-                onPressed: () =>
-                    context.go(ContentLoader.contactUrl),
+                onPressed: () => context.go(ContentLoader.contactUrl),
               ),
             ],
           ),

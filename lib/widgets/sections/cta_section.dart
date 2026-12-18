@@ -106,37 +106,37 @@ class _CTAButtonState extends State<_CTAButton> {
               horizontal: AppSpacing.xl,
               vertical: AppSpacing.md,
             ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
-            boxShadow: _isHovered
-                ? [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.2),
-                      blurRadius: 16,
-                      offset: const Offset(0, 8),
-                    ),
-                  ]
-                : [],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Start Free Trial',
-                style: AppTypography.buttonText.copyWith(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+              boxShadow: _isHovered
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        blurRadius: 16,
+                        offset: const Offset(0, 8),
+                      ),
+                    ]
+                  : [],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Start Free Trial',
+                  style: AppTypography.buttonText.copyWith(
+                    color: AppColors.blue600,
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                const Icon(
+                  LucideIcons.arrowRight,
+                  size: 20,
                   color: AppColors.blue600,
                 ),
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              const Icon(
-                LucideIcons.arrowRight,
-                size: 20,
-                color: AppColors.blue600,
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );

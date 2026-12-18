@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/pages/pricing_page.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -15,11 +16,10 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        PricingPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-      );
+  }) => tester.pumpPage(
+    PricingPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+  );
 
   group('PricingPage', () {
     group('page structure', () {
@@ -55,7 +55,8 @@ void main() {
 
         expect(
           find.text(
-              'Start free and scale as your AI operations grow. All plans include core observability features.'),
+            'Start free and scale as your AI operations grow. All plans include core observability features.',
+          ),
           findsOneWidget,
         );
       });
@@ -165,7 +166,6 @@ void main() {
           findsWidgets,
         );
       });
-
     });
 
     group('feature lists', () {
@@ -236,11 +236,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
         await tester.pump();
 
         expect(find.text('Frequently Asked Questions'), findsOneWidget);
@@ -250,11 +248,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
         await tester.pump();
 
         expect(find.text('Can I switch plans at any time?'), findsOneWidget);
@@ -264,11 +260,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
         await tester.pump();
 
         expect(find.text('Do you offer a free trial?'), findsOneWidget);
@@ -278,11 +272,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
         await tester.pump();
 
         // Plus icons indicate collapsed state
@@ -294,8 +286,7 @@ void main() {
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
         for (int i = 0; i < 4; i++) {
-          await tester.drag(
-              find.byType(CustomScrollView), const Offset(0, -500));
+          await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
           await tester.pump();
         }
 
@@ -324,11 +315,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1000));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
         await tester.pump();
 
         expect(find.text('Need a Custom Solution?'), findsOneWidget);
@@ -338,11 +327,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1000));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
         await tester.pump();
 
         expect(
@@ -355,11 +342,9 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1000));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
         await tester.pump();
 
         // GradientButton with "Contact Sales" text
@@ -372,14 +357,11 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: Footer is at the very bottom and needs scrolling to render
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1500));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
         await tester.pump();
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, -1000));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
         await tester.pump();
 
         // Footer should contain company copyright

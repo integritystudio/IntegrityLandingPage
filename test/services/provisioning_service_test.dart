@@ -68,8 +68,7 @@ void main() {
   });
 
   group('sendEvent', () {
-    test('returns ProvisioningSuccess with the token on 200',
-        () async {
+    test('returns ProvisioningSuccess with the token on 200', () async {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-test-key-123',
@@ -91,9 +90,9 @@ void main() {
       adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
       adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
       adapter.enqueueJson('POST', {
-          'ok': true,
-          'token': 'sk-recovered',
-        }, statusCode: 200);
+        'ok': true,
+        'token': 'sk-recovered',
+      }, statusCode: 200);
 
       final event = const ProvisioningEvent(
         action: 'provision_api_key',
@@ -109,7 +108,8 @@ void main() {
     });
 
     test('returns ProvisioningError on 500 after max retries', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {'error': 'Server error'},
         statusCode: 500,
       );
@@ -123,13 +123,13 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningError>());
-      expect((result as ProvisioningError).error,
-          'Server error. Please try again.');
+      expect((result as ProvisioningError).error, 'Server error. Please try again.');
       expect(adapter.requestCount('POST'), 3); // Initial + 2 retries
     });
 
     test('a 500 that names its stage shows that stage, and carries code and reason', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {
           'error': 'the sign-in service did not answer; try again',
           'code': 'PROVISION_ERROR',
@@ -158,9 +158,11 @@ void main() {
     // request_id revokes it, so the caller must keep the id (observability-toolkit
     // api-provisioning-receiver error-messages.ts).
     test('a 503 saying a key may be live is marked outcome-unknown', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {
-          'error': 'a key may have been created that could not be removed; '
+          'error':
+              'a key may have been created that could not be removed; '
               'try again to remove it and get a new one',
           'code': 'PROVISION_RETRYABLE',
           'reason': 'key_cleanup_failed',
@@ -182,7 +184,8 @@ void main() {
     });
 
     test('a 503 saying nothing was left behind is settled', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {
           'error': 'the key service did not confirm the key, and none was left behind; try again',
           'code': 'PROVISION_RETRYABLE',
@@ -202,7 +205,8 @@ void main() {
     });
 
     test('a refusal carries its details and the copy built from them', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {
           'error': 'API key limit reached: 3 of 3 in use; revoke a key or upgrade the plan',
           'code': 'QUOTA_EXCEEDED',
@@ -221,8 +225,10 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       final error = result as ProvisioningError;
-      expect(error.error,
-          'Your plan allows 3 API keys and all are in use. Revoke a key or upgrade your plan.');
+      expect(
+        error.error,
+        'Your plan allows 3 API keys and all are in use. Revoke a key or upgrade your plan.',
+      );
       expect(error.details.limit, 3);
       expect(error.outcomeUnknown, isFalse);
       expect(adapter.requestCount('POST'), 1);
@@ -231,10 +237,11 @@ void main() {
     test('reports an error answer to Sentry once, by reason, without the server text', () async {
       final reports = <(String, Map<String, dynamic>)>[];
       final original = ProvisioningService.reportServerError;
-      ProvisioningService.reportServerError =
-          (message, extra) async => reports.add((message, extra));
+      ProvisioningService.reportServerError = (message, extra) async =>
+          reports.add((message, extra));
       addTearDown(() => ProvisioningService.reportServerError = original);
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {
           'error': 'server text that must not be reported',
           'code': 'PROVISION_ERROR',
@@ -261,9 +268,9 @@ void main() {
     test('retries on 504 gateway timeout', () async {
       adapter.enqueueJson('POST', {'error': 'Gateway timeout'}, statusCode: 504);
       adapter.enqueueJson('POST', {
-          'ok': true,
-          'token': 'sk-recovered',
-        }, statusCode: 200);
+        'ok': true,
+        'token': 'sk-recovered',
+      }, statusCode: 200);
 
       final event = const ProvisioningEvent(
         action: 'provision_api_key',
@@ -298,8 +305,7 @@ void main() {
 
     // Sign-up review S8: the server is probably still working after a receive
     // timeout, so a second request would only race it and mint a second key.
-    test('does not retry on receiveTimeout and reports the outcome as unknown',
-        () async {
+    test('does not retry on receiveTimeout and reports the outcome as unknown', () async {
       adapter.enqueueError('POST', DioExceptionType.receiveTimeout);
       adapter.stubJson('POST', {
         'ok': true,
@@ -323,9 +329,9 @@ void main() {
       adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
       adapter.enqueueJson('POST', {'error': 'Server error'}, statusCode: 500);
       adapter.enqueueJson('POST', {
-          'ok': true,
-          'token': 'sk-key',
-        }, statusCode: 200);
+        'ok': true,
+        'token': 'sk-key',
+      }, statusCode: 200);
 
       final event = const ProvisioningEvent(
         action: 'provision_api_key',
@@ -340,13 +346,11 @@ void main() {
       expect(ids.toSet(), hasLength(1));
       expect(
         ids.first,
-        matches(RegExp(
-            r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')),
+        matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')),
       );
     });
 
-    test('sends the caller\'s request_id, and a new one per call otherwise',
-        () async {
+    test('sends the caller\'s request_id, and a new one per call otherwise', () async {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
@@ -367,8 +371,7 @@ void main() {
       expect(ids[1], isNot(ids[2]));
     });
 
-    test('waits longer for a provision than the general receive timeout',
-        () async {
+    test('waits longer for a provision than the general receive timeout', () async {
       adapter.stubJson('POST', {
         'ok': true,
         'token': 'sk-key',
@@ -381,13 +384,13 @@ void main() {
 
       await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
-      expect(adapter.requestLog.last.receiveTimeout,
-          const Duration(seconds: 60));
+      expect(adapter.requestLog.last.receiveTimeout, const Duration(seconds: 60));
     });
 
     test('a settled answer is not marked outcome-unknown', () async {
-      adapter.stubJson('POST', {'error': 'verify your email address, then try again'},
-          statusCode: 403);
+      adapter.stubJson('POST', {
+        'error': 'verify your email address, then try again',
+      }, statusCode: 403);
       final event = const ProvisioningEvent(
         action: 'provision_api_key',
         name: 'user-123',
@@ -431,8 +434,7 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningError>());
-      expect((result as ProvisioningError).error,
-          'Connection timed out. Please try again.');
+      expect((result as ProvisioningError).error, 'Connection timed out. Please try again.');
       expect(adapter.requestCount('POST'), 3);
     });
 
@@ -448,13 +450,13 @@ void main() {
       final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
       expect(result, isA<ProvisioningError>());
-      expect((result as ProvisioningError).error,
-          'Network error. Please try again.');
+      expect((result as ProvisioningError).error, 'Network error. Please try again.');
       expect(adapter.requestCount('POST'), 3);
     });
 
     test('does not retry on non-retryable 400 status', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {'error': 'Bad request'},
         statusCode: 400,
       );
@@ -472,7 +474,8 @@ void main() {
     });
 
     test('uses error from response data if available', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {'error': 'Invalid userId format'},
         statusCode: 400,
       );
@@ -494,8 +497,7 @@ void main() {
       const unexpectedError = 'An unexpected error occurred.';
 
       for (final status in [502, 503]) {
-        test('on $status yields a ProvisioningError without the raw HTML',
-            () async {
+        test('on $status yields a ProvisioningError without the raw HTML', () async {
           adapter.stubText('POST', htmlBody, statusCode: status);
           final event = const ProvisioningEvent(
             action: 'provision_api_key',
@@ -503,8 +505,7 @@ void main() {
             email: 'user@example.com',
           );
 
-          final result =
-              await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+          final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
           expect(result, isA<ProvisioningError>());
           final error = (result as ProvisioningError).error;
@@ -524,8 +525,7 @@ void main() {
           email: 'user@example.com',
         );
 
-        final result =
-            await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+        final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
         expect((result as ProvisioningError).outcomeUnknown, isTrue);
       });
@@ -538,8 +538,7 @@ void main() {
           email: 'user@example.com',
         );
 
-        final result =
-            await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
+        final result = await ProvisioningService.sendEvent(event, jwt: 'test-jwt');
 
         expect((result as ProvisioningError).outcomeUnknown, isFalse);
       });
@@ -548,13 +547,13 @@ void main() {
 
   group('checkHealth', () {
     test('returns false on non-200 without retrying', () async {
-      adapter.stubJson('GET',
+      adapter.stubJson(
+        'GET',
         {'error': 'Service unavailable'},
         statusCode: 500,
       );
 
-      final result =
-          await ProvisioningService.checkHealth('https://receiver.example.com');
+      final result = await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, false);
       expect(adapter.requestCount('GET'), 1);
@@ -563,15 +562,13 @@ void main() {
     test('returns false on DioException', () async {
       adapter.stubError('GET', DioExceptionType.connectionError);
 
-      final result =
-          await ProvisioningService.checkHealth('https://receiver.example.com');
+      final result = await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, false);
     });
 
     test('rejects non-https URLs', () async {
-      final result =
-          await ProvisioningService.checkHealth('http://receiver.example.com');
+      final result = await ProvisioningService.checkHealth('http://receiver.example.com');
 
       expect(result, false);
       expect(adapter.requestCount('GET'), 0); // No HTTP call made
@@ -588,8 +585,7 @@ void main() {
       adapter.enqueueError('GET', DioExceptionType.receiveTimeout);
       adapter.enqueueJson('GET', {'ok': true});
 
-      final result =
-          await ProvisioningService.checkHealth('https://receiver.example.com');
+      final result = await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, true);
       expect(adapter.requestCount('GET'), 2);
@@ -598,13 +594,11 @@ void main() {
     test('returns false after max retries on transient errors', () async {
       adapter.stubError('GET', DioExceptionType.connectionTimeout);
 
-      final result =
-          await ProvisioningService.checkHealth('https://receiver.example.com');
+      final result = await ProvisioningService.checkHealth('https://receiver.example.com');
 
       expect(result, false);
       expect(adapter.requestCount('GET'), 3); // Initial + 2 retries
     });
-
   });
 
   group('bootstrap', () {
@@ -616,7 +610,7 @@ void main() {
           'role': 'owner',
           'plan_key': 'growth',
           'billing_status': 'active',
-        }
+        },
       ],
       'active_org_id': 'org-1',
       'entitlements': {
@@ -631,8 +625,7 @@ void main() {
       },
     };
 
-    test('returns BootstrapSuccess with org, entitlements, usage on 200',
-        () async {
+    test('returns BootstrapSuccess with org, entitlements, usage on 200', () async {
       adapter.stubJson('POST', bootstrapPayload);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
@@ -651,8 +644,7 @@ void main() {
 
     // The server sets this when the usage aggregate could not be read, so a database problem is
     // distinguishable from a genuinely new account instead of both rendering as 0.
-    test('surfaces unavailable when the server flags the aggregate as unread',
-        () async {
+    test('surfaces unavailable when the server flags the aggregate as unread', () async {
       adapter.stubJson('POST', {
         ...bootstrapPayload,
         'usage_snapshot': {'month_to_date_units': 0, 'unavailable': true},
@@ -667,8 +659,7 @@ void main() {
 
     // A missing usage_snapshot is unknown, not zero usage — the same distinction the server
     // draws, applied to the fallback the client builds when the key is absent entirely.
-    test('treats a missing usage_snapshot as unavailable rather than zero',
-        () async {
+    test('treats a missing usage_snapshot as unavailable rather than zero', () async {
       final payload = Map<String, dynamic>.from(bootstrapPayload);
       payload.remove('usage_snapshot');
       adapter.stubJson('POST', payload);
@@ -683,8 +674,7 @@ void main() {
     // default of 0 while the server always sent null, so the generated decoder turned "unknown"
     // into "none remaining". The field is gone; a server still sending it must be ignored, not
     // silently decoded back into a zero that reads as real data.
-    test('ignores a legacy current_minute_remaining key in the payload',
-        () async {
+    test('ignores a legacy current_minute_remaining key in the payload', () async {
       adapter.stubJson('POST', {
         ...bootstrapPayload,
         'usage_snapshot': {
@@ -714,7 +704,8 @@ void main() {
     });
 
     test('returns BootstrapError on 401', () async {
-      adapter.stubJson('POST',
+      adapter.stubJson(
+        'POST',
         {'error': 'Unauthorized'},
         statusCode: 401,
       );
@@ -753,7 +744,7 @@ void main() {
             'role': 'member',
             'plan_key': 'free',
             'billing_status': 'active',
-          }
+          },
         ],
         'active_org_id': 'org-1',
         // no entitlements or usage_snapshot
@@ -786,15 +777,13 @@ void main() {
       expect(adapter.requestCount('POST'), 2);
     });
 
-    test('returns BootstrapError on connectionError after max retries',
-        () async {
+    test('returns BootstrapError on connectionError after max retries', () async {
       adapter.stubError('POST', DioExceptionType.connectionError);
 
       final result = await ProvisioningService.bootstrap(jwt: 'test-jwt');
 
       expect(result, isA<BootstrapError>());
-      expect((result as BootstrapError).error,
-          'Network error. Please try again.');
+      expect((result as BootstrapError).error, 'Network error. Please try again.');
       expect(adapter.requestCount('POST'), 3);
     });
   });

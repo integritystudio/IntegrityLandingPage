@@ -28,10 +28,10 @@ class Auth0Session {
   });
 
   Map<String, dynamic> toJson() => {
-        'accessToken': accessToken,
-        'email': email,
-        'expiresAt': expiresAt.toIso8601String(),
-      };
+    'accessToken': accessToken,
+    'email': email,
+    'expiresAt': expiresAt.toIso8601String(),
+  };
 
   static Auth0Session? tryDecode(String? raw) {
     if (raw == null) return null;
@@ -59,13 +59,12 @@ class SignupIntent {
 
   const SignupIntent({required this.tier, this.orgName});
 
-  bool get isPaidTier =>
-      tier == SignupTiers.growth || tier == SignupTiers.enterprise;
+  bool get isPaidTier => tier == SignupTiers.growth || tier == SignupTiers.enterprise;
 
   Map<String, dynamic> toJson() => {
-        'tier': tier,
-        if (orgName != null) 'orgName': orgName,
-      };
+    'tier': tier,
+    if (orgName != null) 'orgName': orgName,
+  };
 
   static SignupIntent? tryDecode(String? raw) {
     if (raw == null) return null;
@@ -126,6 +125,7 @@ abstract final class Auth0Service {
       'This sign-in link is invalid or has already been used. Please sign in again.';
   static const String _errorNetwork =
       'Could not reach the sign-in service. Please check your connection and try again.';
+
   /// OAuth error codes that mean the grant is dead, so the stored refresh token
   /// must be dropped. Anything else (5xx, 429, a post-login Action denying while
   /// Supabase is unreachable) is worth retrying with the same token.
@@ -135,8 +135,7 @@ abstract final class Auth0Service {
     'unauthorized_client',
   };
 
-  static const String _errorTokenResponse =
-      'Sign-in failed. Please try again.';
+  static const String _errorTokenResponse = 'Sign-in failed. Please try again.';
 
   static Dio _dio = _defaultDio();
   static Auth0Browser _browser = Auth0Browser.platformDefault();
@@ -147,10 +146,12 @@ abstract final class Auth0Service {
   /// refresh token counts as reuse and revokes the whole token family.
   static Future<Auth0Session?>? _refreshing;
 
-  static Dio _defaultDio() => Dio(BaseOptions(
-        connectTimeout: AppTimings.httpConnectTimeout,
-        receiveTimeout: AppTimings.httpReceiveTimeout,
-      ));
+  static Dio _defaultDio() => Dio(
+    BaseOptions(
+      connectTimeout: AppTimings.httpConnectTimeout,
+      receiveTimeout: AppTimings.httpReceiveTimeout,
+    ),
+  );
 
   @visibleForTesting
   static void setForTesting({
@@ -194,13 +195,15 @@ abstract final class Auth0Service {
     } else {
       _browser.remove(BrowserStore.session, _signupKey);
     }
-    _browser.navigate(authorizeUrl(
-      redirectUri: _redirectUri,
-      state: state,
-      codeChallenge: codeChallenge(verifier),
-      signup: signup != null,
-      loginHint: loginHint,
-    ).toString());
+    _browser.navigate(
+      authorizeUrl(
+        redirectUri: _redirectUri,
+        state: state,
+        codeChallenge: codeChallenge(verifier),
+        signup: signup != null,
+        loginHint: loginHint,
+      ).toString(),
+    );
   }
 
   /// Complete the redirect back from Auth0: check `state`, then exchange the code.
@@ -338,30 +341,28 @@ abstract final class Auth0Service {
     required String codeChallenge,
     bool signup = false,
     String? loginHint,
-  }) =>
-      Uri.https(Auth0Config.domain, '/authorize', {
-        'response_type': 'code',
-        'client_id': Auth0Config.clientId,
-        'redirect_uri': redirectUri,
-        'audience': Auth0Config.audience,
-        'scope': Auth0Config.scope,
-        'state': state,
-        'code_challenge': codeChallenge,
-        'code_challenge_method': 'S256',
-        // Without prompt=login an existing Auth0 session answers /authorize silently:
-        // screen_hint and login_hint are ignored and the browser's current account is
-        // signed in instead of a new one being created. A plain login keeps SSO.
-        if (signup) 'prompt': 'login',
-        if (signup) 'screen_hint': 'signup',
-        if (loginHint != null && loginHint.isNotEmpty) 'login_hint': loginHint,
-      });
+  }) => Uri.https(Auth0Config.domain, '/authorize', {
+    'response_type': 'code',
+    'client_id': Auth0Config.clientId,
+    'redirect_uri': redirectUri,
+    'audience': Auth0Config.audience,
+    'scope': Auth0Config.scope,
+    'state': state,
+    'code_challenge': codeChallenge,
+    'code_challenge_method': 'S256',
+    // Without prompt=login an existing Auth0 session answers /authorize silently:
+    // screen_hint and login_hint are ignored and the browser's current account is
+    // signed in instead of a new one being created. A plain login keeps SSO.
+    if (signup) 'prompt': 'login',
+    if (signup) 'screen_hint': 'signup',
+    if (loginHint != null && loginHint.isNotEmpty) 'login_hint': loginHint,
+  });
 
   @visibleForTesting
-  static Uri logoutUrl({required String returnTo}) =>
-      Uri.https(Auth0Config.domain, '/v2/logout', {
-        'client_id': Auth0Config.clientId,
-        'returnTo': returnTo,
-      });
+  static Uri logoutUrl({required String returnTo}) => Uri.https(Auth0Config.domain, '/v2/logout', {
+    'client_id': Auth0Config.clientId,
+    'returnTo': returnTo,
+  });
 
   /// S256 code challenge: base64url(SHA-256(ASCII(verifier))), unpadded.
   @visibleForTesting
@@ -400,8 +401,8 @@ abstract final class Auth0Service {
   }
 
   static String _randomBase64Url() => _base64UrlNoPad(
-      List<int>.generate(_randomByteLength, (_) => _random.nextInt(_byteValueCount)));
+    List<int>.generate(_randomByteLength, (_) => _random.nextInt(_byteValueCount)),
+  );
 
-  static String _base64UrlNoPad(List<int> bytes) =>
-      base64Url.encode(bytes).replaceAll('=', '');
+  static String _base64UrlNoPad(List<int> bytes) => base64Url.encode(bytes).replaceAll('=', '');
 }

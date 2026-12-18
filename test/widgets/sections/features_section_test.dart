@@ -5,10 +5,10 @@ import 'package:integrity_studio_ai/widgets/sections/features_section.dart';
 import 'package:integrity_studio_ai/widgets/common/cards.dart';
 import 'package:integrity_studio_ai/widgets/common/containers.dart';
 import 'package:integrity_studio_ai/config/content.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
-
   group('FeaturesSection', () {
     group('structure', () {
       testWidgets('renders as SectionContainer', (tester) async {
@@ -91,8 +91,7 @@ void main() {
     });
 
     group('responsive layout', () {
-      testWidgets('stacks feature cards in one column on mobile without overflow',
-          (tester) async {
+      testWidgets('stacks feature cards in one column on mobile without overflow', (tester) async {
         setMobileSize(tester);
 
         await tester.pumpWidget(

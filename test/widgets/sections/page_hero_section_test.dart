@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/sections/page_hero_section.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -106,9 +107,10 @@ void main() {
       testWidgets('renders outer Container with LinearGradient', (tester) async {
         await tester.pumpWidget(buildHero());
         final containers = tester.widgetList<Container>(find.byType(Container));
-        final hasGradient = containers.any((c) =>
-          c.decoration is BoxDecoration &&
-          (c.decoration as BoxDecoration).gradient is LinearGradient,
+        final hasGradient = containers.any(
+          (c) =>
+              c.decoration is BoxDecoration &&
+              (c.decoration as BoxDecoration).gradient is LinearGradient,
         );
         expect(hasGradient, isTrue);
       });

@@ -57,8 +57,9 @@ class MarketingHeroSection extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
           Text(
             headline,
-            style: (isMobile ? AppTypography.headingLG : AppTypography.headingXL)
-                .copyWith(color: Colors.white),
+            style: (isMobile ? AppTypography.headingLG : AppTypography.headingXL).copyWith(
+              color: Colors.white,
+            ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppSpacing.md),

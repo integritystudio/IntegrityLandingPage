@@ -11,14 +11,13 @@ void main() {
     String? reason,
     String? serverMessage,
     Object? details,
-  }) =>
-      provisioningErrorMessage(
-        fallback: fallback,
-        code: code,
-        reason: reason,
-        serverMessage: serverMessage,
-        details: ProvisioningErrorDetails.fromJson(details),
-      );
+  }) => provisioningErrorMessage(
+    fallback: fallback,
+    code: code,
+    reason: reason,
+    serverMessage: serverMessage,
+    details: ProvisioningErrorDetails.fromJson(details),
+  );
 
   group('provisioningErrorMessage', () {
     test('the reason wins over the code', () {
@@ -79,14 +78,22 @@ void main() {
     });
 
     test('an operator fault does not ask the user to retry', () {
-      for (final reason in ['signing_key_unresolved', 'receiver_binding_missing', 'receiver_misconfigured']) {
+      for (final reason in [
+        'signing_key_unresolved',
+        'receiver_binding_missing',
+        'receiver_misconfigured',
+      ]) {
         expect(message(code: 'INTERNAL_ERROR', reason: reason), contains('contact support'));
       }
     });
 
     test('an unknown code and reason fall back to the server message', () {
       expect(
-        message(code: 'SOME_NEW_CODE', reason: 'some_new_reason', serverMessage: 'server said this'),
+        message(
+          code: 'SOME_NEW_CODE',
+          reason: 'some_new_reason',
+          serverMessage: 'server said this',
+        ),
         'server said this',
       );
     });
@@ -113,11 +120,11 @@ void main() {
   // Every error answer the receiver builds (helpers/provisioning_contract.dart).
   group('the receiver\'s answers', () {
     String copyFor(ReceiverAnswer answer) => message(
-          code: answer.body['code'] as String?,
-          reason: answer.body['reason'] as String?,
-          serverMessage: answer.body['error'] as String?,
-          details: answer.body['details'],
-        );
+      code: answer.body['code'] as String?,
+      reason: answer.body['reason'] as String?,
+      serverMessage: answer.body['error'] as String?,
+      details: answer.body['details'],
+    );
 
     for (final answer in receiverErrors) {
       test('${answer.name} has its own copy, not the server text', () {
@@ -128,16 +135,19 @@ void main() {
     }
 
     test('a refused credential never says to try again, whatever the stage', () {
-      for (final answer in receiverErrors
-          .where((a) => a.body['code'] == ProvisioningErrorCode.dependencyRefused)) {
+      for (final answer in receiverErrors.where(
+        (a) => a.body['code'] == ProvisioningErrorCode.dependencyRefused,
+      )) {
         expect(copyFor(answer), isNot(contains('Try again')), reason: answer.name);
       }
     });
 
     test('a key left behind is never "nothing was left behind"', () {
-      for (final answer in receiverErrors.where((a) =>
-          (a.body['reason'] as String?)?.startsWith(ProvisioningErrorReason.keyCleanupFailed) ??
-          false)) {
+      for (final answer in receiverErrors.where(
+        (a) =>
+            (a.body['reason'] as String?)?.startsWith(ProvisioningErrorReason.keyCleanupFailed) ??
+            false,
+      )) {
         expect(copyFor(answer), contains('creating your key'), reason: answer.name);
         expect(copyFor(answer), isNot(contains('nothing was left behind')), reason: answer.name);
       }

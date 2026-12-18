@@ -122,8 +122,7 @@ class _SessionRestorePageState extends State<SessionRestorePage> {
   }
 
   @override
-  Widget build(BuildContext context) =>
-      const GradientPageShell(child: AuthProgress());
+  Widget build(BuildContext context) => const GradientPageShell(child: AuthProgress());
 }
 
 /// The "signing you in" spinner shared by the callback and restore pages.

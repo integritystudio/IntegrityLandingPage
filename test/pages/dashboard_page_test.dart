@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -64,7 +65,9 @@ void main() {
       expect(tester.getTopLeft(find.text('Observability')).dy, greaterThan(entitlementsTop));
     });
 
-    testWidgets('is reachable on a short screen: the page scrolls rather than clipping', (tester) async {
+    testWidgets('is reachable on a short screen: the page scrolls rather than clipping', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(400, 500);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -103,10 +106,10 @@ void main() {
     tearDown(DashboardService.resetDio);
 
     void stubTeam({required bool member}) => adapter.stubJson('GET', {
-          'domain': 'acme.com',
-          'team': teamOrg,
-          'member': member,
-        }, path: '/v1/me/team');
+      'domain': 'acme.com',
+      'team': teamOrg,
+      'member': member,
+    }, path: '/v1/me/team');
 
     testWidgets('is offered when a team org exists and the user is not in it', (tester) async {
       stubTeam(member: false);
@@ -124,7 +127,11 @@ void main() {
     });
 
     testWidgets('is not offered when no team org exists', (tester) async {
-      adapter.stubJson('GET', {'domain': 'acme.com', 'team': null, 'member': false}, path: '/v1/me/team');
+      adapter.stubJson('GET', {
+        'domain': 'acme.com',
+        'team': null,
+        'member': false,
+      }, path: '/v1/me/team');
       await tester.pumpApp(const DashboardPage(args: DashboardArgs(jwt: 'test.jwt')));
 
       expect(find.text('Join your team'), findsNothing);
@@ -156,7 +163,14 @@ void main() {
 
     testWidgets('a refusal keeps the card and shows why', (tester) async {
       stubTeam(member: false);
-      adapter.stubJson('POST', {'error': {'message': 'nope'}}, statusCode: 403, path: '/v1/me/team');
+      adapter.stubJson(
+        'POST',
+        {
+          'error': {'message': 'nope'},
+        },
+        statusCode: 403,
+        path: '/v1/me/team',
+      );
       await tester.pumpApp(const DashboardPage(args: DashboardArgs(jwt: 'test.jwt')));
 
       await tester.ensureVisible(find.text('Join acme.com'));
@@ -176,13 +190,17 @@ void main() {
       provisionArgs = null;
       browser = FakeAuth0Browser();
       Auth0Service.setForTesting(browser: browser);
-      DashboardService.setDioForTesting(dioWithMockAdapter(MockHttpAdapter()
-        ..stubJson('GET', {
-          'organizations': [
-            {'id': 'org-1', 'name': 'Org One'},
-          ],
-        }, path: '/v1/orgs')
-        ..stubJson('GET', noTeam, path: '/v1/me/team')));
+      DashboardService.setDioForTesting(
+        dioWithMockAdapter(
+          MockHttpAdapter()
+            ..stubJson('GET', {
+              'organizations': [
+                {'id': 'org-1', 'name': 'Org One'},
+              ],
+            }, path: '/v1/orgs')
+            ..stubJson('GET', noTeam, path: '/v1/me/team'),
+        ),
+      );
     });
 
     tearDown(() {
@@ -191,28 +209,43 @@ void main() {
     });
 
     Future<void> pumpDashboardRouter(WidgetTester tester) async {
-      await tester.pumpWidget(MaterialApp.router(
-        theme: testTheme,
-        routerConfig: GoRouter(routes: [
-          GoRoute(path: '/', builder: (_, _) => const DashboardPage(args: DashboardArgs(jwt: 'test.jwt'))),
-          GoRoute(
-            path: Routes.provision,
-            builder: (_, state) {
-              provisionArgs = state.extra as ProvisionArgs;
-              return const Text('provision');
-            },
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: testTheme,
+          routerConfig: GoRouter(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, _) => const DashboardPage(args: DashboardArgs(jwt: 'test.jwt')),
+              ),
+              GoRoute(
+                path: Routes.provision,
+                builder: (_, state) {
+                  provisionArgs = state.extra as ProvisionArgs;
+                  return const Text('provision');
+                },
+              ),
+            ],
           ),
-        ]),
-      ));
+        ),
+      );
       await tester.pumpAndSettle();
     }
 
-    testWidgets('opens provisioning with the stored session, so an org without a key can get one', (tester) async {
-      browser.write(BrowserStore.session, 'auth0_session', jsonEncode(Auth0Session(
-        accessToken: 'stored.jwt',
-        email: 'Owner@Example.com',
-        expiresAt: DateTime.now().add(const Duration(hours: 1)),
-      ).toJson()));
+    testWidgets('opens provisioning with the stored session, so an org without a key can get one', (
+      tester,
+    ) async {
+      browser.write(
+        BrowserStore.session,
+        'auth0_session',
+        jsonEncode(
+          Auth0Session(
+            accessToken: 'stored.jwt',
+            email: 'Owner@Example.com',
+            expiresAt: DateTime.now().add(const Duration(hours: 1)),
+          ).toJson(),
+        ),
+      );
       await pumpDashboardRouter(tester);
 
       await tester.ensureVisible(find.text('API key'));
@@ -232,10 +265,13 @@ void main() {
       browser = FakeAuth0Browser();
       browser.write(BrowserStore.local, 'auth0_refresh_token', 'refresh-1');
       Auth0Service.setForTesting(browser: browser);
-      DashboardService.setDioForTesting(dioWithMockAdapter(
+      DashboardService.setDioForTesting(
+        dioWithMockAdapter(
           MockHttpAdapter()
             ..stubJson('GET', {'organizations': <dynamic>[]}, path: '/v1/orgs')
-            ..stubJson('GET', noTeam, path: '/v1/me/team')));
+            ..stubJson('GET', noTeam, path: '/v1/me/team'),
+        ),
+      );
     });
 
     tearDown(() {

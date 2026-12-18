@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/widgets/sections/pricing_section.dart';
 import 'package:integrity_studio_ai/widgets/common/cards.dart';
 import 'package:integrity_studio_ai/widgets/common/containers.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -101,10 +102,12 @@ void main() {
         ],
       );
 
-      await tester.pumpWidget(buildPricingSection(
-        content: customContent,
-        onSelectTier: (tier) => selectedTier = tier,
-      ));
+      await tester.pumpWidget(
+        buildPricingSection(
+          content: customContent,
+          onSelectTier: (tier) => selectedTier = tier,
+        ),
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(PricingSection), findsOneWidget);
@@ -157,7 +160,8 @@ void main() {
 
       // Annual prices validation
       for (final tier in content.tiers) {
-        final hasContactSales = tier.monthlyPrice.toLowerCase().contains('contact') ||
+        final hasContactSales =
+            tier.monthlyPrice.toLowerCase().contains('contact') ||
             tier.monthlyPrice.toLowerCase().contains('custom');
         if (!hasContactSales) {
           expect(tier.monthlyPrice, isNotNull);

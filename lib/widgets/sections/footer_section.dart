@@ -92,9 +92,11 @@ class FooterSection extends StatelessWidget {
           child: _buildBrandColumn(content),
         ),
         // Link columns
-        ...content.linkGroups.map((group) => Expanded(
-              child: _buildLinkColumn(context, group),
-            )),
+        ...content.linkGroups.map(
+          (group) => Expanded(
+            child: _buildLinkColumn(context, group),
+          ),
+        ),
       ],
     );
   }
@@ -172,34 +174,36 @@ class FooterSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.md),
-        ...group.links.map((link) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-              child: HoverTextLink(
-                text: link.label,
-                defaultColor: AppColors.gray400,
-                hoverColor: AppColors.textPrimary,
-                style: AppTypography.bodySM,
-                onTap: () {
-                  // Handle blog navigation specially
-                  if (link.url == Routes.blog) {
-                    if (onNavigateToBlog != null) {
-                      onNavigateToBlog!();
-                    } else {
-                      context.go(Routes.blog);
-                    }
-                  } else if (link.url.startsWith('http')) {
-                    // External URLs - launch in browser
-                    _launchUrl(link.url);
-                  } else if (link.url.startsWith('#')) {
-                    // Anchor links - navigate to home
-                    context.go(Routes.home);
+        ...group.links.map(
+          (link) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: HoverTextLink(
+              text: link.label,
+              defaultColor: AppColors.gray400,
+              hoverColor: AppColors.textPrimary,
+              style: AppTypography.bodySM,
+              onTap: () {
+                // Handle blog navigation specially
+                if (link.url == Routes.blog) {
+                  if (onNavigateToBlog != null) {
+                    onNavigateToBlog!();
                   } else {
-                    // Internal routes - navigate directly
-                    context.go(link.url);
+                    context.go(Routes.blog);
                   }
-                },
-              ),
-            )),
+                } else if (link.url.startsWith('http')) {
+                  // External URLs - launch in browser
+                  _launchUrl(link.url);
+                } else if (link.url.startsWith('#')) {
+                  // Anchor links - navigate to home
+                  context.go(Routes.home);
+                } else {
+                  // Internal routes - navigate directly
+                  context.go(link.url);
+                }
+              },
+            ),
+          ),
+        ),
       ],
     );
   }

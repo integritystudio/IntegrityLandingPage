@@ -1,8 +1,10 @@
 import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:integrity_studio_ai/theme/typography.dart';
+
 import 'coverage_setup.dart';
 import 'helpers/test_content.dart';
 

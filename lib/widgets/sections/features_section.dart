@@ -34,8 +34,7 @@ class FeaturesSection extends StatelessWidget {
   });
 
   // Use content from widget or fallback to AppContent
-  FeaturesContent get _content =>
-      content.features.isEmpty ? AppContent.features : content;
+  FeaturesContent get _content => content.features.isEmpty ? AppContent.features : content;
 
   @override
   Widget build(BuildContext context) {
@@ -58,15 +57,17 @@ class FeaturesSection extends StatelessWidget {
             tabletColumns: 2,
             desktopColumns: 3,
             children: _content.features
-                .map((feature) => FeatureCard(
-                      icon: feature.icon,
-                      title: feature.title,
-                      description: feature.description,
-                      features: feature.bullets,
-                      onTap: () {
-                        AnalyticsService.trackFeatureInteraction(feature.title);
-                      },
-                    ))
+                .map(
+                  (feature) => FeatureCard(
+                    icon: feature.icon,
+                    title: feature.title,
+                    description: feature.description,
+                    features: feature.bullets,
+                    onTap: () {
+                      AnalyticsService.trackFeatureInteraction(feature.title);
+                    },
+                  ),
+                )
                 .toList(),
           ),
         ],

@@ -88,7 +88,6 @@ void main() {
       expect(ContentLoader.getHeroVariant('current'), isNotEmpty);
       expect(ContentLoader.getHeroVariant('current'), isNotEmpty);
     });
-
   });
 
   group('ContentLoader with loaded content', () {
@@ -315,15 +314,19 @@ void main() {
     group('signup tier content', () {
       test('starter returns correct heading, description, cta', () {
         expect(ContentLoader.signupHeading('starter'), equals('Start Your Free Trial'));
-        expect(ContentLoader.signupDescription('starter'),
-            equals('Perfect for individual developers getting started with AI observability.'));
+        expect(
+          ContentLoader.signupDescription('starter'),
+          equals('Perfect for individual developers getting started with AI observability.'),
+        );
         expect(ContentLoader.signupCta('starter'), equals('Start Free Trial'));
       });
 
       test('growth returns correct heading, description, cta', () {
         expect(ContentLoader.signupHeading('growth'), equals('Create Your Account'));
-        expect(ContentLoader.signupDescription('growth'),
-            equals('For growing teams that need advanced monitoring features.'));
+        expect(
+          ContentLoader.signupDescription('growth'),
+          equals('For growing teams that need advanced monitoring features.'),
+        );
         expect(ContentLoader.signupCta('growth'), equals('Create Account'));
       });
 
@@ -333,13 +336,17 @@ void main() {
       });
 
       test('starter features list is correct', () {
-        expect(ContentLoader.signupFeatures('starter'),
-            equals(['14-day free trial', 'No credit card required', 'Cancel anytime']));
+        expect(
+          ContentLoader.signupFeatures('starter'),
+          equals(['14-day free trial', 'No credit card required', 'Cancel anytime']),
+        );
       });
 
       test('growth features list is correct', () {
-        expect(ContentLoader.signupFeatures('growth'),
-            equals(['Instant access after signup', 'Secure checkout', 'Cancel anytime']));
+        expect(
+          ContentLoader.signupFeatures('growth'),
+          equals(['Instant access after signup', 'Secure checkout', 'Cancel anytime']),
+        );
       });
 
       test('tier lookup is case-insensitive', () {
@@ -454,47 +461,49 @@ void main() {
     tearDown(() {
       ContentLoader.reset();
       // Remove the binary-messenger mock added in the test below.
-      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler('flutter/assets', null);
+      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMessageHandler(
+        'flutter/assets',
+        null,
+      );
     });
 
     test(
-        'failed load() with no concurrent waiters does not produce an unhandled async error',
-        () async {
-      // Force rootBundle.loadString to fail by returning null from the asset
-      // channel.  This reliably exercises the error path regardless of whether
-      // content.yaml is present in the test runner's asset bundle.
-      TestWidgetsFlutterBinding.instance.defaultBinaryMessenger
-          .setMockMessageHandler(
-        'flutter/assets',
-        (ByteData? message) async => null,
-      );
+      'failed load() with no concurrent waiters does not produce an unhandled async error',
+      () async {
+        // Force rootBundle.loadString to fail by returning null from the asset
+        // channel.  This reliably exercises the error path regardless of whether
+        // content.yaml is present in the test runner's asset bundle.
+        TestWidgetsFlutterBinding.instance.defaultBinaryMessenger.setMockMessageHandler(
+          'flutter/assets',
+          (ByteData? message) async => null,
+        );
 
-      final zoneErrors = <Object>[];
-      await runZonedGuarded(
-        () async {
-          // Exactly one caller — no concurrent waiters.  The error must be
-          // delivered to this caller via rethrow; the completer's future must
-          // NOT create a second unhandled async error in the zone.
-          await expectLater(
-            ContentLoader.load(),
-            throwsA(isA<ContentLoadException>()),
-          );
-        },
-        (error, _) => zoneErrors.add(error),
-      );
+        final zoneErrors = <Object>[];
+        await runZonedGuarded(
+          () async {
+            // Exactly one caller — no concurrent waiters.  The error must be
+            // delivered to this caller via rethrow; the completer's future must
+            // NOT create a second unhandled async error in the zone.
+            await expectLater(
+              ContentLoader.load(),
+              throwsA(isA<ContentLoadException>()),
+            );
+          },
+          (error, _) => zoneErrors.add(error),
+        );
 
-      // Flush the microtask queue so any zone-reported errors would have arrived.
-      await Future<void>.delayed(Duration.zero);
+        // Flush the microtask queue so any zone-reported errors would have arrived.
+        await Future<void>.delayed(Duration.zero);
 
-      expect(
-        zoneErrors,
-        isEmpty,
-        reason:
-            'completer.future.ignore() must prevent a duplicate zone error '
-            'when the sole load() caller already receives the error via rethrow',
-      );
-    });
+        expect(
+          zoneErrors,
+          isEmpty,
+          reason:
+              'completer.future.ignore() must prevent a duplicate zone error '
+              'when the sole load() caller already receives the error via rethrow',
+        );
+      },
+    );
   });
 
   group('ContentLoadException', () {

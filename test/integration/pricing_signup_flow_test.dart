@@ -7,6 +7,7 @@ import 'package:integrity_studio_ai/services/auth0_service.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 import 'package:integrity_studio_ai/widgets/common/cards.dart';
+
 import '../helpers/fake_auth0_browser.dart';
 import 'helpers/integration_test_helpers.dart';
 
@@ -22,8 +23,8 @@ void main() {
   late FakeAuth0Browser browser;
 
   Finder pricingCardFor(PricingTierContent tier) => find.byWidgetPredicate(
-        (widget) => widget is PricingCard && widget.tier == tier.name,
-      );
+    (widget) => widget is PricingCard && widget.tier == tier.name,
+  );
 
   Future<void> tapTierCta(WidgetTester tester, PricingTierContent tier) async {
     final cta = find.descendant(
@@ -64,8 +65,9 @@ void main() {
       expect(find.byType(PricingPage), findsOneWidget);
     });
 
-    testWidgets('every pricing tier renders its name and annual price from content',
-        (tester) async {
+    testWidgets('every pricing tier renders its name and annual price from content', (
+      tester,
+    ) async {
       setDesktopSize(tester);
 
       await tester.pumpWidget(
@@ -158,8 +160,9 @@ void main() {
 
   group('Pricing to Signup Navigation', () {
     for (final tier in pricingTiers) {
-      testWidgets('${tier.name} CTA on the real PricingPage opens signup for that tier',
-          (tester) async {
+      testWidgets('${tier.name} CTA on the real PricingPage opens signup for that tier', (
+        tester,
+      ) async {
         final expectedTier = tier.name.toLowerCase();
         expect(SignupTiers.all, contains(expectedTier));
 
@@ -192,8 +195,7 @@ void main() {
       expect(find.textContaining('growing teams'), findsOneWidget);
     });
 
-    testWidgets('Growth CTA through signup submit hands Auth0 the growth tier',
-        (tester) async {
+    testWidgets('Growth CTA through signup submit hands Auth0 the growth tier', (tester) async {
       final growth = pricingTiers.firstWhere(
         (tier) => tier.name.toLowerCase() == SignupTiers.growth,
       );

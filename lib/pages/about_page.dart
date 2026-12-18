@@ -108,9 +108,7 @@ class _AboutHeroSection extends StatelessWidget {
             padding: EdgeInsets.symmetric(
               vertical: isMobile ? 60 : 100,
             ),
-            child: isMobile
-                ? _buildMobileLayout(context)
-                : _buildDesktopLayout(context, isTablet),
+            child: isMobile ? _buildMobileLayout(context) : _buildDesktopLayout(context, isTablet),
           ),
         ],
       ),
@@ -242,28 +240,32 @@ class _AboutHeroSection extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: isMobile ? CrossAxisAlignment.center : CrossAxisAlignment.start,
-      children: points.map((point) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-        child: Row(
-          mainAxisSize: isMobile ? MainAxisSize.min : MainAxisSize.max,
-          children: [
-            const Icon(
-              LucideIcons.check,
-              size: 16,
-              color: AppColors.success,
-            ),
-            const SizedBox(width: AppSpacing.sm),
-            Flexible(
-              child: Text(
-                point,
-                style: AppTypography.bodySM.copyWith(
-                  color: AppColors.gray300,
-                ),
+      children: points
+          .map(
+            (point) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Row(
+                mainAxisSize: isMobile ? MainAxisSize.min : MainAxisSize.max,
+                children: [
+                  const Icon(
+                    LucideIcons.check,
+                    size: 16,
+                    color: AppColors.success,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      point,
+                      style: AppTypography.bodySM.copyWith(
+                        color: AppColors.gray300,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      )).toList(),
+          )
+          .toList(),
     );
   }
 
@@ -420,7 +422,11 @@ class _StatsSection extends StatelessWidget {
       const _StatData('6', 'Team Members', AppColors.blue500),
       const _StatData('12+', 'Avg Yrs Experience', AppColors.indigo500),
       const _StatData('2025', 'Founded', AppColors.purple500),
-      const _StatData('${CompanyInfo.locationCity}, ${CompanyInfo.locationRegionAbbrev}', 'Headquarters', AppColors.blue500),
+      const _StatData(
+        '${CompanyInfo.locationCity}, ${CompanyInfo.locationRegionAbbrev}',
+        'Headquarters',
+        AppColors.blue500,
+      ),
     ];
 
     return SectionContainer(
@@ -684,22 +690,26 @@ class _StoryTimelineSection extends StatelessWidget {
           if (isMobile)
             Column(
               children: storySteps
-                  .map((step) => Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                        child: _StoryCard(step: step),
-                      ))
+                  .map(
+                    (step) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                      child: _StoryCard(step: step),
+                    ),
+                  )
                   .toList(),
             )
           else
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: storySteps
-                  .map((step) => Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                          child: _StoryCard(step: step),
-                        ),
-                      ))
+                  .map(
+                    (step) => Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                        child: _StoryCard(step: step),
+                      ),
+                    ),
+                  )
                   .toList(),
             ),
         ],
@@ -818,9 +828,7 @@ class _ValuesSection extends StatelessWidget {
             tabletColumns: 2,
             desktopColumns: 4,
             spacing: AppSpacing.xl,
-            children: content.values
-                .map((value) => _ValueCard(value: value))
-                .toList(),
+            children: content.values.map((value) => _ValueCard(value: value)).toList(),
           ),
         ],
       ),
@@ -926,9 +934,7 @@ class _TeamSection extends StatelessWidget {
             tabletColumns: 2,
             desktopColumns: 3,
             spacing: AppSpacing.xl,
-            children: content.team
-                .map((member) => _TeamMemberCard(member: member))
-                .toList(),
+            children: content.team.map((member) => _TeamMemberCard(member: member)).toList(),
           ),
         ],
       ),
@@ -965,9 +971,7 @@ class _TeamMemberCardState extends State<_TeamMemberCard> {
       onExit: (_) => setState(() => _isHovered = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        transform: _isHovered
-            ? Matrix4.translationValues(0, -4, 0)
-            : Matrix4.identity(),
+        transform: _isHovered ? Matrix4.translationValues(0, -4, 0) : Matrix4.identity(),
         child: GlassCard(
           tier: GlassCardTier.secondary,
           child: Column(
@@ -976,9 +980,7 @@ class _TeamMemberCardState extends State<_TeamMemberCard> {
               // Avatar with hover effect
               AnimatedContainer(
                 duration: const Duration(milliseconds: 200),
-                transform: _isHovered
-                    ? Matrix4.diagonal3Values(1.05, 1.05, 1)
-                    : Matrix4.identity(),
+                transform: _isHovered ? Matrix4.diagonal3Values(1.05, 1.05, 1) : Matrix4.identity(),
                 child: CircleAvatar(
                   radius: 56,
                   backgroundColor: AppColors.gray700,
@@ -1087,8 +1089,7 @@ class _SocialIconButton extends StatefulWidget {
     required this.url,
     required this.tooltip,
     required this.hoverColor,
-  }) : assert(icon != null || iconBuilder != null,
-            'Either icon or iconBuilder must be provided');
+  }) : assert(icon != null || iconBuilder != null, 'Either icon or iconBuilder must be provided');
 
   @override
   State<_SocialIconButton> createState() => _SocialIconButtonState();
@@ -1108,9 +1109,7 @@ class _SocialIconButtonState extends State<_SocialIconButton> {
         message: widget.tooltip,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 150),
-          transform: _isHovered
-              ? Matrix4.diagonal3Values(1.2, 1.2, 1)
-              : Matrix4.identity(),
+          transform: _isHovered ? Matrix4.diagonal3Values(1.2, 1.2, 1) : Matrix4.identity(),
           child: IconButton(
             icon: widget.iconBuilder != null
                 ? widget.iconBuilder!(color)
@@ -1159,9 +1158,7 @@ class _AboutCTASection extends StatelessWidget {
           children: [
             Text(
               "Let's Talk About Trustworthy AI",
-              style: isMobile
-                  ? AppTypography.headingMD
-                  : AppTypography.headingLG,
+              style: isMobile ? AppTypography.headingMD : AppTypography.headingLG,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.md),

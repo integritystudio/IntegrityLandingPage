@@ -217,25 +217,26 @@ class DocTable extends StatelessWidget {
       label: 'Table: ${headers.join(', ')}',
       container: true,
       child: SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 300),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
-          border: Border.all(color: AppColors.gray700),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
-          child: Table(
-            defaultColumnWidth: const IntrinsicColumnWidth(),
-            border: const TableBorder.symmetric(
-              inside: BorderSide(color: AppColors.gray700),
-            ),
-            children: [
-              TableRow(
-                decoration: const BoxDecoration(color: AppColors.gray800),
-                children: headers
-                    .map((h) => Padding(
+        scrollDirection: Axis.horizontal,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 300),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+            border: Border.all(color: AppColors.gray700),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+            child: Table(
+              defaultColumnWidth: const IntrinsicColumnWidth(),
+              border: const TableBorder.symmetric(
+                inside: BorderSide(color: AppColors.gray700),
+              ),
+              children: [
+                TableRow(
+                  decoration: const BoxDecoration(color: AppColors.gray800),
+                  children: headers
+                      .map(
+                        (h) => Padding(
                           padding: const EdgeInsets.all(AppSpacing.md),
                           child: Text(
                             h,
@@ -244,13 +245,15 @@ class DocTable extends StatelessWidget {
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ))
-                    .toList(),
-              ),
-              ...rows.map(
-                (row) => TableRow(
-                  children: row
-                      .map((cell) => Padding(
+                        ),
+                      )
+                      .toList(),
+                ),
+                ...rows.map(
+                  (row) => TableRow(
+                    children: row
+                        .map(
+                          (cell) => Padding(
                             padding: const EdgeInsets.all(AppSpacing.md),
                             child: Text(
                               cell,
@@ -258,15 +261,16 @@ class DocTable extends StatelessWidget {
                                 color: AppColors.gray300,
                               ),
                             ),
-                          ))
-                      .toList(),
+                          ),
+                        )
+                        .toList(),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
     );
   }
 }
@@ -293,9 +297,10 @@ class DocBulletList extends StatelessWidget {
       label: 'List: ${items.length} items',
       container: true,
       child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: items
-          .map((item) => Padding(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: items
+            .map(
+              (item) => Padding(
                 padding: const EdgeInsets.only(bottom: AppSpacing.sm),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,9 +329,10 @@ class DocBulletList extends StatelessWidget {
                     ),
                   ],
                 ),
-              ))
-          .toList(),
-    ),
+              ),
+            )
+            .toList(),
+      ),
     );
   }
 }
@@ -458,53 +464,68 @@ class DocCallout extends StatelessWidget {
     this.message,
     this.items,
     this.variant = DocCalloutVariant.info,
-  }) : assert(message != null || items != null, 'DocCallout requires at least one of message or items');
+  }) : assert(
+         message != null || items != null,
+         'DocCallout requires at least one of message or items',
+       );
 
   const DocCallout.success({
     super.key,
     required this.title,
     this.message,
     this.items,
-  })  : variant = DocCalloutVariant.success,
-        assert(message != null || items != null, 'DocCallout requires at least one of message or items');
+  }) : variant = DocCalloutVariant.success,
+       assert(
+         message != null || items != null,
+         'DocCallout requires at least one of message or items',
+       );
 
   const DocCallout.info({
     super.key,
     required this.title,
     this.message,
     this.items,
-  })  : variant = DocCalloutVariant.info,
-        assert(message != null || items != null, 'DocCallout requires at least one of message or items');
+  }) : variant = DocCalloutVariant.info,
+       assert(
+         message != null || items != null,
+         'DocCallout requires at least one of message or items',
+       );
 
   const DocCallout.warning({
     super.key,
     required this.title,
     this.message,
     this.items,
-  })  : variant = DocCalloutVariant.warning,
-        assert(message != null || items != null, 'DocCallout requires at least one of message or items');
+  }) : variant = DocCalloutVariant.warning,
+       assert(
+         message != null || items != null,
+         'DocCallout requires at least one of message or items',
+       );
 
   const DocCallout.danger({
     super.key,
     required this.title,
     this.message,
     this.items,
-  })  : variant = DocCalloutVariant.danger,
-        assert(message != null || items != null, 'DocCallout requires at least one of message or items');
+  }) : variant = DocCalloutVariant.danger,
+       assert(
+         message != null || items != null,
+         'DocCallout requires at least one of message or items',
+       );
 
   Color get _color => switch (variant) {
-        DocCalloutVariant.success => AppColors.success,
-        DocCalloutVariant.info => AppColors.blue500,
-        DocCalloutVariant.warning => AppColors.warning,
-        DocCalloutVariant.danger => AppColors.error,
-      };
+    DocCalloutVariant.success => AppColors.success,
+    DocCalloutVariant.info => AppColors.blue500,
+    DocCalloutVariant.warning => AppColors.warning,
+    DocCalloutVariant.danger => AppColors.error,
+  };
 
   IconData get _icon => switch (variant) {
-        DocCalloutVariant.success => LucideIcons.checkCircle,
-        DocCalloutVariant.info => LucideIcons.lightbulb,
-        DocCalloutVariant.warning => LucideIcons.alertTriangle,
-        DocCalloutVariant.danger => LucideIcons.alertCircle,
-      };
+    DocCalloutVariant.success => LucideIcons.checkCircle,
+    DocCalloutVariant.info => LucideIcons.lightbulb,
+    DocCalloutVariant.warning => LucideIcons.alertTriangle,
+    DocCalloutVariant.danger => LucideIcons.alertCircle,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -541,20 +562,21 @@ class DocCallout extends StatelessWidget {
               Text(
                 message!,
                 style: AppTypography.bodyMD.copyWith(
-                  color: variant == DocCalloutVariant.warning ||
-                          variant == DocCalloutVariant.danger
+                  color: variant == DocCalloutVariant.warning || variant == DocCalloutVariant.danger
                       ? _color
                       : AppColors.gray300,
                 ),
               ),
             if (items != null)
-              ...items!.map((item) => Padding(
-                    padding: const EdgeInsets.only(left: AppSpacing.lg, bottom: 4),
-                    child: Text(
-                      '$kDocBulletChar $item',
-                      style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
-                    ),
-                  )),
+              ...items!.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(left: AppSpacing.lg, bottom: 4),
+                  child: Text(
+                    '$kDocBulletChar $item',
+                    style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
+                  ),
+                ),
+              ),
           ],
         ),
       ),

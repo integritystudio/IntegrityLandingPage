@@ -137,7 +137,12 @@ void main() {
       'org_id': 'org-1',
       'period_start': '2026-09-01',
       'buckets': [
-        {'bucket_date': '2026-09-01', 'metric_key': 'requests', 'total_quantity': bucketUnits, 'request_count': 1},
+        {
+          'bucket_date': '2026-09-01',
+          'metric_key': 'requests',
+          'total_quantity': bucketUnits,
+          'request_count': 1,
+        },
       ],
     };
 
@@ -170,10 +175,14 @@ void main() {
     /// The usage bar by its accessible name; needs semantics on (`tester.ensureSemantics`).
     Finder usageBar() => find.bySemanticsLabel(RegExp('^Monthly usage, '));
 
-    Color? barColor(WidgetTester tester) =>
-        tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).valueColor?.value;
+    Color? barColor(WidgetTester tester) => tester
+        .widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator))
+        .valueColor
+        ?.value;
 
-    testWidgets('shows the enforced monthlyUsed against the limit, not the bucket total', (tester) async {
+    testWidgets('shows the enforced monthlyUsed against the limit, not the bucket total', (
+      tester,
+    ) async {
       stubQuota(used: 40);
       await pumpPage(tester);
 
@@ -228,7 +237,10 @@ void main() {
 
       expect(find.text('80% used'), findsOneWidget);
       expect(find.text('Approaching your monthly limit'), findsOneWidget);
-      expect(find.textContaining("You have used 80% of this month's $monthlyLimit units."), findsOneWidget);
+      expect(
+        find.textContaining("You have used 80% of this month's $monthlyLimit units."),
+        findsOneWidget,
+      );
     });
 
     // QuotaThresholds: warning from 75%, danger from 90%, reached at the limit. Danger
@@ -236,12 +248,48 @@ void main() {
     const approachingTitle = 'Approaching your monthly limit';
     const reachedLabel = 'Monthly limit reached';
     final belowLimit = <({String name, int used, String status, String? alert, Color color})>[
-      (name: 'normal, well under', used: 40, status: '1% used', alert: null, color: AppColors.blue500),
-      (name: 'normal, one unit under 75%', used: 2249, status: '74% used', alert: null, color: AppColors.blue500),
-      (name: 'warning at exactly 75%', used: 2250, status: '75% used', alert: approachingTitle, color: AppColors.warning),
-      (name: 'warning, one unit under 90%', used: 2699, status: '89% used', alert: approachingTitle, color: AppColors.warning),
-      (name: 'danger at exactly 90%', used: 2700, status: '90% used', alert: approachingTitle, color: AppColors.error),
-      (name: 'danger one unit short: never "100% used"', used: 2999, status: '99% used', alert: approachingTitle, color: AppColors.error),
+      (
+        name: 'normal, well under',
+        used: 40,
+        status: '1% used',
+        alert: null,
+        color: AppColors.blue500,
+      ),
+      (
+        name: 'normal, one unit under 75%',
+        used: 2249,
+        status: '74% used',
+        alert: null,
+        color: AppColors.blue500,
+      ),
+      (
+        name: 'warning at exactly 75%',
+        used: 2250,
+        status: '75% used',
+        alert: approachingTitle,
+        color: AppColors.warning,
+      ),
+      (
+        name: 'warning, one unit under 90%',
+        used: 2699,
+        status: '89% used',
+        alert: approachingTitle,
+        color: AppColors.warning,
+      ),
+      (
+        name: 'danger at exactly 90%',
+        used: 2700,
+        status: '90% used',
+        alert: approachingTitle,
+        color: AppColors.error,
+      ),
+      (
+        name: 'danger one unit short: never "100% used"',
+        used: 2999,
+        status: '99% used',
+        alert: approachingTitle,
+        color: AppColors.error,
+      ),
     ];
     for (final level in belowLimit) {
       testWidgets('level ${level.name}', (tester) async {
@@ -263,9 +311,15 @@ void main() {
         expect(find.text('$used / $monthlyLimit units'), findsOneWidget);
         // The status line and the alert title.
         expect(find.text(reachedLabel), findsNWidgets(2));
-        expect(find.textContaining('New requests are refused until the quota resets.'), findsOneWidget);
+        expect(
+          find.textContaining('New requests are refused until the quota resets.'),
+          findsOneWidget,
+        );
         expect(barColor(tester), AppColors.error);
-        expect(tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value, 1.0);
+        expect(
+          tester.widget<LinearProgressIndicator>(find.byType(LinearProgressIndicator)).value,
+          1.0,
+        );
       });
     }
 
@@ -324,27 +378,38 @@ void main() {
       expect(quotaFetches(), quotaAfterLoad + 2, reason: 'each poll refreshes the quota too');
     });
 
-    testWidgets('keeps polling while inactive, and resuming replaces the timer rather than adding one', (tester) async {
-      stubQuota(used: 40);
-      await pumpPage(tester);
-      // Move out of phase with the first timer, so a leaked one would fire on its own beat.
-      await tester.pump(const Duration(seconds: 20));
-      final afterLoad = quotaFetches();
+    testWidgets(
+      'keeps polling while inactive, and resuming replaces the timer rather than adding one',
+      (tester) async {
+        stubQuota(used: 40);
+        await pumpPage(tester);
+        // Move out of phase with the first timer, so a leaked one would fire on its own beat.
+        await tester.pump(const Duration(seconds: 20));
+        final afterLoad = quotaFetches();
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      await tester.pump(const Duration(seconds: 15));
-      expect(quotaFetches(), afterLoad + 1, reason: 'inactive (e.g. a focus change) keeps polling');
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+        await tester.pump(const Duration(seconds: 15));
+        expect(
+          quotaFetches(),
+          afterLoad + 1,
+          reason: 'inactive (e.g. a focus change) keeps polling',
+        );
 
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pump(const Duration(seconds: 1));
-      expect(quotaFetches(), afterLoad + 2, reason: 'resuming refreshes once');
+        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        await tester.pump(const Duration(seconds: 1));
+        expect(quotaFetches(), afterLoad + 2, reason: 'resuming refreshes once');
 
-      await tester.pump(pollInterval);
-      expect(quotaFetches(), afterLoad + 3, reason: 'one poll per interval, not one per resume');
-    });
+        await tester.pump(pollInterval);
+        expect(quotaFetches(), afterLoad + 3, reason: 'one poll per interval, not one per resume');
+      },
+    );
 
     final quotaFailures = <({String name, void Function() restub})>[
-      (name: 'is refused', restub: () => adapter.stubJson('GET', {'error': 'Forbidden'}, statusCode: 403, path: quotaPath)),
+      (
+        name: 'is refused',
+        restub: () =>
+            adapter.stubJson('GET', {'error': 'Forbidden'}, statusCode: 403, path: quotaPath),
+      ),
       (name: 'has no plan', restub: () => stubQuota(limit: null, planKey: null)),
     ];
     for (final failure in quotaFailures) {

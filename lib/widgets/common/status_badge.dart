@@ -30,14 +30,13 @@ class StatusBadge extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: bg,
-        border: borderColor == Colors.transparent
-            ? null
-            : Border.all(color: border),
+        border: borderColor == Colors.transparent ? null : Border.all(color: border),
         borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
       ),
       child: Text(
         label,
-        style: textStyle ??
+        style:
+            textStyle ??
             AppTypography.bodySM.copyWith(
               color: color,
               fontWeight: FontWeight.w500,

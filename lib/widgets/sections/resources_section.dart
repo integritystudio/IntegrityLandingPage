@@ -45,8 +45,7 @@ class ResourcesSection extends StatelessWidget {
   });
 
   // Use content from widget or fallback to AppContent
-  ResourcesContent get _content =>
-      content.documentation.isEmpty ? AppContent.resources : content;
+  ResourcesContent get _content => content.documentation.isEmpty ? AppContent.resources : content;
 
   @override
   Widget build(BuildContext context) {
@@ -95,15 +94,17 @@ class ResourcesSection extends StatelessWidget {
             tabletColumns: 2,
             desktopColumns: 4,
             children: _content.documentation
-                .map((doc) => _DocCategoryCard(
-                      category: doc,
-                      onTap: () {
-                        AnalyticsService.trackFeatureInteraction(
-                          'docs_${doc.title}',
-                        );
-                        context.go(doc.url);
-                      },
-                    ))
+                .map(
+                  (doc) => _DocCategoryCard(
+                    category: doc,
+                    onTap: () {
+                      AnalyticsService.trackFeatureInteraction(
+                        'docs_${doc.title}',
+                      );
+                      context.go(doc.url);
+                    },
+                  ),
+                )
                 .toList(),
           ),
         ),
@@ -126,13 +127,15 @@ class ResourcesSection extends StatelessWidget {
             tabletColumns: 2,
             desktopColumns: 3,
             children: _content.featuredPosts
-                .map((post) => _BlogPostCard(
-                      post: post,
-                      onTap: () {
-                        AnalyticsService.trackBlogPostClick(post.slug);
-                        context.go('/blog');
-                      },
-                    ))
+                .map(
+                  (post) => _BlogPostCard(
+                    post: post,
+                    onTap: () {
+                      AnalyticsService.trackBlogPostClick(post.slug);
+                      context.go('/blog');
+                    },
+                  ),
+                )
                 .toList(),
           ),
         ),

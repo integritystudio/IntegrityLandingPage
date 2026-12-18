@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/routing/cookie_shell.dart';
 import 'package:integrity_studio_ai/widgets/consent/cookie_banner.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -12,8 +13,7 @@ void main() {
     // Reset notifier before each test
     cookieBannerNotifier.value = false;
     FlutterError.onError = (FlutterErrorDetails details) {
-      final isOverflowError =
-          details.exception.toString().contains('overflowed');
+      final isOverflowError = details.exception.toString().contains('overflowed');
       if (!isOverflowError) {
         originalOnError?.call(details);
       }
@@ -60,26 +60,29 @@ void main() {
 
     group('rendering', () {
       testWidgets('renders child content', (tester) async {
-        await tester.pumpWidget(testableWidget(
-          const CookieBannerShell(
-            onConsentGiven: _noopCallback,
-            child: Text('Page Content'),
+        await tester.pumpWidget(
+          testableWidget(
+            const CookieBannerShell(
+              onConsentGiven: _noopCallback,
+              child: Text('Page Content'),
+            ),
           ),
-        ));
+        );
 
         expect(find.text('Page Content'), findsOneWidget);
       });
 
-      testWidgets('does not show banner when notifier is false',
-          (tester) async {
+      testWidgets('does not show banner when notifier is false', (tester) async {
         cookieBannerNotifier.value = false;
 
-        await tester.pumpWidget(testableWidget(
-          const CookieBannerShell(
-            onConsentGiven: _noopCallback,
-            child: Text('Content'),
+        await tester.pumpWidget(
+          testableWidget(
+            const CookieBannerShell(
+              onConsentGiven: _noopCallback,
+              child: Text('Content'),
+            ),
           ),
-        ));
+        );
 
         expect(find.byType(CookieBanner), findsNothing);
       });
@@ -87,23 +90,27 @@ void main() {
       testWidgets('shows banner when notifier is true', (tester) async {
         cookieBannerNotifier.value = true;
 
-        await tester.pumpWidget(testableWidget(
-          CookieBannerShell(
-            child: const Text('Content'),
-            onConsentGiven: () {},
+        await tester.pumpWidget(
+          testableWidget(
+            CookieBannerShell(
+              child: const Text('Content'),
+              onConsentGiven: () {},
+            ),
           ),
-        ));
+        );
 
         expect(find.byType(CookieBanner), findsOneWidget);
       });
 
       testWidgets('uses Stack layout', (tester) async {
-        await tester.pumpWidget(testableWidget(
-          const CookieBannerShell(
-            onConsentGiven: _noopCallback,
-            child: Text('Content'),
+        await tester.pumpWidget(
+          testableWidget(
+            const CookieBannerShell(
+              onConsentGiven: _noopCallback,
+              child: Text('Content'),
+            ),
           ),
-        ));
+        );
 
         // CookieBannerShell uses Stack to overlay banner on content
         expect(find.byType(Stack), findsWidgets);
@@ -119,12 +126,14 @@ void main() {
       testWidgets('child is in Stack with banner overlay', (tester) async {
         cookieBannerNotifier.value = true;
 
-        await tester.pumpWidget(testableWidget(
-          CookieBannerShell(
-            child: const Text('Main Content'),
-            onConsentGiven: () {},
+        await tester.pumpWidget(
+          testableWidget(
+            CookieBannerShell(
+              child: const Text('Main Content'),
+              onConsentGiven: () {},
+            ),
           ),
-        ));
+        );
 
         // Both child and banner should be in the Stack
         expect(find.text('Main Content'), findsOneWidget);
@@ -136,20 +145,20 @@ void main() {
     });
 
     group('banner visibility toggle', () {
-      testWidgets('banner visibility changes with notifier value',
-          (tester) async {
+      testWidgets('banner visibility changes with notifier value', (tester) async {
         cookieBannerNotifier.value = false;
 
-        await tester.pumpWidget(testableWidget(
-          CookieBannerShell(
-            child: ElevatedButton(
-              onPressed: () =>
-                  cookieBannerNotifier.value = !cookieBannerNotifier.value,
-              child: const Text('Toggle'),
+        await tester.pumpWidget(
+          testableWidget(
+            CookieBannerShell(
+              child: ElevatedButton(
+                onPressed: () => cookieBannerNotifier.value = !cookieBannerNotifier.value,
+                child: const Text('Toggle'),
+              ),
+              onConsentGiven: () {},
             ),
-            onConsentGiven: () {},
           ),
-        ));
+        );
 
         expect(find.byType(CookieBanner), findsNothing);
 
@@ -169,14 +178,16 @@ void main() {
         var consentGiven = false;
         cookieBannerNotifier.value = true;
 
-        await tester.pumpWidget(testableWidget(
-          CookieBannerShell(
-            child: const Text('Content'),
-            onConsentGiven: () {
-              consentGiven = true;
-            },
+        await tester.pumpWidget(
+          testableWidget(
+            CookieBannerShell(
+              child: const Text('Content'),
+              onConsentGiven: () {
+                consentGiven = true;
+              },
+            ),
           ),
-        ));
+        );
 
         expect(find.byType(CookieBanner), findsOneWidget);
 
@@ -192,18 +203,20 @@ void main() {
 
     group('child widget types', () {
       testWidgets('works with complex child widgets', (tester) async {
-        await tester.pumpWidget(testableWidget(
-          CookieBannerShell(
-            child: const Column(
-              children: [
-                Text('Header'),
-                Text('Body'),
-                Text('Footer'),
-              ],
+        await tester.pumpWidget(
+          testableWidget(
+            CookieBannerShell(
+              child: const Column(
+                children: [
+                  Text('Header'),
+                  Text('Body'),
+                  Text('Footer'),
+                ],
+              ),
+              onConsentGiven: () {},
             ),
-            onConsentGiven: () {},
           ),
-        ));
+        );
 
         expect(find.text('Header'), findsOneWidget);
         expect(find.text('Body'), findsOneWidget);
@@ -211,17 +224,19 @@ void main() {
       });
 
       testWidgets('works with scrollable child', (tester) async {
-        await tester.pumpWidget(testableWidget(
-          CookieBannerShell(
-            child: ListView(
-              children: List.generate(
-                10,
-                (i) => ListTile(title: Text('Item $i')),
+        await tester.pumpWidget(
+          testableWidget(
+            CookieBannerShell(
+              child: ListView(
+                children: List.generate(
+                  10,
+                  (i) => ListTile(title: Text('Item $i')),
+                ),
               ),
+              onConsentGiven: () {},
             ),
-            onConsentGiven: () {},
           ),
-        ));
+        );
 
         expect(find.byType(ListView), findsOneWidget);
         expect(find.text('Item 0'), findsOneWidget);
@@ -230,12 +245,14 @@ void main() {
 
     group('widget properties', () {
       testWidgets('is a StatelessWidget', (tester) async {
-        await tester.pumpWidget(testableWidget(
-          const CookieBannerShell(
-            onConsentGiven: _noopCallback,
-            child: Text('Content'),
+        await tester.pumpWidget(
+          testableWidget(
+            const CookieBannerShell(
+              onConsentGiven: _noopCallback,
+              child: Text('Content'),
+            ),
           ),
-        ));
+        );
 
         expect(find.byType(CookieBannerShell), findsOneWidget);
         final shell = tester.widget(find.byType(CookieBannerShell));

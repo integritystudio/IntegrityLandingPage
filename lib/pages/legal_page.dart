@@ -30,41 +30,41 @@ class LegalPage extends StatelessWidget {
 
   /// Factory constructor for Privacy Policy page.
   factory LegalPage.privacy({VoidCallback? onBack}) => LegalPage(
-        type: LegalPageType.privacy,
-        onBack: onBack,
-      );
+    type: LegalPageType.privacy,
+    onBack: onBack,
+  );
 
   /// Factory constructor for Terms of Service page.
   factory LegalPage.terms({VoidCallback? onBack}) => LegalPage(
-        type: LegalPageType.terms,
-        onBack: onBack,
-      );
+    type: LegalPageType.terms,
+    onBack: onBack,
+  );
 
   /// Factory constructor for Cookies Policy page.
   factory LegalPage.cookies({VoidCallback? onBack}) => LegalPage(
-        type: LegalPageType.cookies,
-        onBack: onBack,
-      );
+    type: LegalPageType.cookies,
+    onBack: onBack,
+  );
 
   /// Factory constructor for Accessibility Statement page.
   factory LegalPage.accessibility({VoidCallback? onBack}) => LegalPage(
-        type: LegalPageType.accessibility,
-        onBack: onBack,
-      );
+    type: LegalPageType.accessibility,
+    onBack: onBack,
+  );
 
   LegalDocContent get _doc => switch (type) {
-        LegalPageType.privacy => LegalContent.privacy,
-        LegalPageType.terms => LegalContent.terms,
-        LegalPageType.cookies => LegalContent.cookies,
-        LegalPageType.accessibility => LegalContent.accessibility,
-      };
+    LegalPageType.privacy => LegalContent.privacy,
+    LegalPageType.terms => LegalContent.terms,
+    LegalPageType.cookies => LegalContent.cookies,
+    LegalPageType.accessibility => LegalContent.accessibility,
+  };
 
   IconData get _icon => switch (type) {
-        LegalPageType.privacy => LucideIcons.shield,
-        LegalPageType.terms => LucideIcons.fileText,
-        LegalPageType.cookies => LucideIcons.cookie,
-        LegalPageType.accessibility => LucideIcons.accessibility,
-      };
+    LegalPageType.privacy => LucideIcons.shield,
+    LegalPageType.terms => LucideIcons.fileText,
+    LegalPageType.cookies => LucideIcons.cookie,
+    LegalPageType.accessibility => LucideIcons.accessibility,
+  };
 
   @override
   Widget build(BuildContext context) {

@@ -37,8 +37,7 @@ class StatusSection extends StatelessWidget {
   });
 
   /// Effective content (falls back to AppContent if empty).
-  StatusContent get _content =>
-      content.metrics.isEmpty ? AppContent.status : content;
+  StatusContent get _content => content.metrics.isEmpty ? AppContent.status : content;
 
   @override
   Widget build(BuildContext context) {
@@ -160,8 +159,7 @@ class _MetricsGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         const spacing = AppSpacing.lg;
-        final itemWidth =
-            (constraints.maxWidth - (spacing * (columns - 1))) / columns;
+        final itemWidth = (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
         return Wrap(
           spacing: spacing,
@@ -187,8 +185,7 @@ class _MetricCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor =
-        metric.isOperational ? AppColors.success : AppColors.warning;
+    final statusColor = metric.isOperational ? AppColors.success : AppColors.warning;
 
     return GlassCard(
       tier: GlassCardTier.secondary,
@@ -263,8 +260,7 @@ class _ServiceStatusRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final statusColor =
-        service.isOperational ? AppColors.success : AppColors.warning;
+    final statusColor = service.isOperational ? AppColors.success : AppColors.warning;
 
     return Semantics(
       label: '${service.name}: ${service.status}',

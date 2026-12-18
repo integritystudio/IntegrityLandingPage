@@ -27,8 +27,7 @@ class DocsInteroperabilityPage extends StatelessWidget {
         badgeContentColor: AppColors.purple400,
         badgeLabel: 'OpenTelemetry Native',
         headline: 'Interoperability & Integrations',
-        subheadline:
-            'How the observability framework integrates with OpenTelemetry, Langtrace, and SigNoz Cloud through a hook-based architecture with dual export capabilities.',
+        subheadline: 'How the observability framework integrates with OpenTelemetry, Langtrace, and SigNoz Cloud through a hook-based architecture with dual export capabilities.',
         isMobile: isMobile,
       ),
       content: const _DocsContent(),
@@ -61,8 +60,7 @@ class _DocsContent extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Vendor Neutral',
-                message:
-                    'Built on OpenTelemetry standards, allowing you to switch backends or add additional exporters without code changes.',
+                message: 'Built on OpenTelemetry standards, allowing you to switch backends or add additional exporters without code changes.',
               ),
             ],
           ),
@@ -87,18 +85,10 @@ class _DocsContent extends StatelessWidget {
                   [
                     'Traces',
                     'Spans with parent-child relationships',
-                    'Request flow & latency analysis'
+                    'Request flow & latency analysis',
                   ],
-                  [
-                    'Metrics',
-                    'Counters, histograms, gauges',
-                    'Performance & cost tracking'
-                  ],
-                  [
-                    'Logs',
-                    'Structured logging output',
-                    'Debugging & audit trails'
-                  ],
+                  ['Metrics', 'Counters, histograms, gauges', 'Performance & cost tracking'],
+                  ['Logs', 'Structured logging output', 'Debugging & audit trails'],
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -143,16 +133,8 @@ class _DocsContent extends StatelessWidget {
               const DocTable(
                 headers: ['Export Channel', 'Destination', 'Purpose'],
                 rows: [
-                  [
-                    'Local File',
-                    '~/.claude/telemetry/',
-                    'Offline analysis & backup'
-                  ],
-                  [
-                    'Remote OTLP',
-                    'SigNoz Cloud',
-                    'Real-time dashboards & alerts'
-                  ],
+                  ['Local File', '~/.claude/telemetry/', 'Offline analysis & backup'],
+                  ['Remote OTLP', 'SigNoz Cloud', 'Real-time dashboards & alerts'],
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
@@ -165,8 +147,7 @@ Claude Code Hooks → HookMonitor → Dual Export Pattern
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.success(
                 title: 'Resilient by Design',
-                message:
-                    'Circuit breaker protection prevents slowdowns during backend outages. Local JSONL files ensure no data loss.',
+                message: 'Circuit breaker protection prevents slowdowns during backend outages. Local JSONL files ensure no data loss.',
               ),
             ],
           ),
@@ -238,21 +219,14 @@ context.logger.{trace,debug,info,warn,error}  // Structured logging''',
                   ['Pre-built Dashboards', '8 dashboards for visualization'],
                   ['Trace Correlation', 'Real-time search and linking'],
                   ['Gzip Compression', 'Reduced bandwidth for OTLP'],
-                  [
-                    'Circuit Breaker',
-                    'Protection during outages'
-                  ],
-                  [
-                    'Resource Detection',
-                    'Auto-capture host/OS/process metadata'
-                  ],
+                  ['Circuit Breaker', 'Protection during outages'],
+                  ['Resource Detection', 'Auto-capture host/OS/process metadata'],
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Alternative Backends',
-                message:
-                    'Any OpenTelemetry-compatible backend works: Jaeger, Grafana Tempo, Honeycomb, Datadog, or self-hosted collectors.',
+                message: 'Any OpenTelemetry-compatible backend works: Jaeger, Grafana Tempo, Honeycomb, Datadog, or self-hosted collectors.',
               ),
             ],
           ),
@@ -286,8 +260,7 @@ OTEL_RESOURCE_ATTRIBUTES="deployment.environment=production"''',
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.warning(
                 title: 'Security Note',
-                message:
-                    'Store credentials in environment variables or a secrets manager. Never commit API keys to version control.',
+                message: 'Store credentials in environment variables or a secrets manager. Never commit API keys to version control.',
               ),
             ],
           ),
@@ -322,8 +295,7 @@ OTEL_RESOURCE_ATTRIBUTES="deployment.environment=production"''',
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.success(
                 title: 'GDPR & CCPA Ready',
-                message:
-                    'Automatic PII redaction helps maintain compliance with privacy regulations while preserving observability value.',
+                message: 'Automatic PII redaction helps maintain compliance with privacy regulations while preserving observability value.',
               ),
             ],
           ),

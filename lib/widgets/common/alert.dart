@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
@@ -59,14 +60,13 @@ class Alert extends StatelessWidget {
     String? title,
     VoidCallback? onDismiss,
     bool dismissible = false,
-  }) =>
-      Alert(
-        variant: AlertVariant.success,
-        message: message,
-        title: title,
-        onDismiss: onDismiss,
-        dismissible: dismissible,
-      );
+  }) => Alert(
+    variant: AlertVariant.success,
+    message: message,
+    title: title,
+    onDismiss: onDismiss,
+    dismissible: dismissible,
+  );
 
   /// Factory constructor for error alert.
   factory Alert.error({
@@ -74,14 +74,13 @@ class Alert extends StatelessWidget {
     String? title,
     VoidCallback? onDismiss,
     bool dismissible = false,
-  }) =>
-      Alert(
-        variant: AlertVariant.error,
-        message: message,
-        title: title,
-        onDismiss: onDismiss,
-        dismissible: dismissible,
-      );
+  }) => Alert(
+    variant: AlertVariant.error,
+    message: message,
+    title: title,
+    onDismiss: onDismiss,
+    dismissible: dismissible,
+  );
 
   /// Factory constructor for warning alert.
   factory Alert.warning({
@@ -89,14 +88,13 @@ class Alert extends StatelessWidget {
     String? title,
     VoidCallback? onDismiss,
     bool dismissible = false,
-  }) =>
-      Alert(
-        variant: AlertVariant.warning,
-        message: message,
-        title: title,
-        onDismiss: onDismiss,
-        dismissible: dismissible,
-      );
+  }) => Alert(
+    variant: AlertVariant.warning,
+    message: message,
+    title: title,
+    onDismiss: onDismiss,
+    dismissible: dismissible,
+  );
 
   /// Factory constructor for info alert.
   factory Alert.info({
@@ -104,49 +102,48 @@ class Alert extends StatelessWidget {
     String? title,
     VoidCallback? onDismiss,
     bool dismissible = false,
-  }) =>
-      Alert(
-        variant: AlertVariant.info,
-        message: message,
-        title: title,
-        onDismiss: onDismiss,
-        dismissible: dismissible,
-      );
+  }) => Alert(
+    variant: AlertVariant.info,
+    message: message,
+    title: title,
+    onDismiss: onDismiss,
+    dismissible: dismissible,
+  );
 
   Color get _backgroundColor => switch (variant) {
-        AlertVariant.success => AppColors.success.withValues(alpha: 0.1),
-        AlertVariant.error => AppColors.error.withValues(alpha: 0.1),
-        AlertVariant.warning => AppColors.warning.withValues(alpha: 0.1),
-        AlertVariant.info => AppColors.info.withValues(alpha: 0.1),
-      };
+    AlertVariant.success => AppColors.success.withValues(alpha: 0.1),
+    AlertVariant.error => AppColors.error.withValues(alpha: 0.1),
+    AlertVariant.warning => AppColors.warning.withValues(alpha: 0.1),
+    AlertVariant.info => AppColors.info.withValues(alpha: 0.1),
+  };
 
   Color get _borderColor => switch (variant) {
-        AlertVariant.success => AppColors.success.withValues(alpha: 0.3),
-        AlertVariant.error => AppColors.error.withValues(alpha: 0.3),
-        AlertVariant.warning => AppColors.warning.withValues(alpha: 0.3),
-        AlertVariant.info => AppColors.info.withValues(alpha: 0.3),
-      };
+    AlertVariant.success => AppColors.success.withValues(alpha: 0.3),
+    AlertVariant.error => AppColors.error.withValues(alpha: 0.3),
+    AlertVariant.warning => AppColors.warning.withValues(alpha: 0.3),
+    AlertVariant.info => AppColors.info.withValues(alpha: 0.3),
+  };
 
   Color get _iconColor => switch (variant) {
-        AlertVariant.success => AppColors.success,
-        AlertVariant.error => AppColors.error,
-        AlertVariant.warning => AppColors.warning,
-        AlertVariant.info => AppColors.info,
-      };
+    AlertVariant.success => AppColors.success,
+    AlertVariant.error => AppColors.error,
+    AlertVariant.warning => AppColors.warning,
+    AlertVariant.info => AppColors.info,
+  };
 
   Color get _textColor => switch (variant) {
-        AlertVariant.success => AppColors.successLight,
-        AlertVariant.error => AppColors.errorLight,
-        AlertVariant.warning => AppColors.warningLight,
-        AlertVariant.info => AppColors.blue400,
-      };
+    AlertVariant.success => AppColors.successLight,
+    AlertVariant.error => AppColors.errorLight,
+    AlertVariant.warning => AppColors.warningLight,
+    AlertVariant.info => AppColors.blue400,
+  };
 
   IconData get _defaultIcon => switch (variant) {
-        AlertVariant.success => LucideIcons.checkCircle,
-        AlertVariant.error => LucideIcons.alertCircle,
-        AlertVariant.warning => LucideIcons.alertTriangle,
-        AlertVariant.info => LucideIcons.info,
-      };
+    AlertVariant.success => LucideIcons.checkCircle,
+    AlertVariant.error => LucideIcons.alertCircle,
+    AlertVariant.warning => LucideIcons.alertTriangle,
+    AlertVariant.info => LucideIcons.info,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -162,8 +159,7 @@ class Alert extends StatelessWidget {
           border: Border.all(color: _borderColor),
         ),
         child: Row(
-          crossAxisAlignment:
-              title != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
+          crossAxisAlignment: title != null ? CrossAxisAlignment.start : CrossAxisAlignment.center,
           children: [
             Icon(
               icon ?? _defaultIcon,
@@ -236,8 +232,7 @@ class AnimatedAlert extends StatefulWidget {
   State<AnimatedAlert> createState() => _AnimatedAlertState();
 }
 
-class _AnimatedAlertState extends State<AnimatedAlert>
-    with SingleTickerProviderStateMixin {
+class _AnimatedAlertState extends State<AnimatedAlert> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;

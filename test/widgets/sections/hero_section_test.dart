@@ -3,11 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/sections/hero_section.dart';
 import 'package:integrity_studio_ai/config/content.dart';
+
 import '../../helpers/test_helpers.dart';
 import '../../helpers/test_constants.dart';
 
 void main() {
-
   group('HeroSection', () {
     // HeroSection has continuous animations (DecorativeOrbs), so use pump() with duration
     // instead of pumpAndSettleWithTimeout() which would timeout
@@ -150,8 +150,7 @@ void main() {
     });
 
     group('responsive layout', () {
-      testWidgets('stacks CTAs vertically on mobile without overflow',
-          (tester) async {
+      testWidgets('stacks CTAs vertically on mobile without overflow', (tester) async {
         setMobileSize(tester);
 
         await tester.pumpWidget(

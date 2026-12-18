@@ -529,16 +529,20 @@ class _FeatureComparisonSection extends StatelessWidget {
                             ),
                           ),
                         ),
-                        DataCell(_buildFeatureCell(
-                          supported: feature.ourSupport,
-                          value: feature.ourValue,
-                          isOurs: true,
-                        )),
-                        DataCell(_buildFeatureCell(
-                          supported: feature.theirSupport,
-                          value: feature.theirValue,
-                          isOurs: false,
-                        )),
+                        DataCell(
+                          _buildFeatureCell(
+                            supported: feature.ourSupport,
+                            value: feature.ourValue,
+                            isOurs: true,
+                          ),
+                        ),
+                        DataCell(
+                          _buildFeatureCell(
+                            supported: feature.theirSupport,
+                            value: feature.theirValue,
+                            isOurs: false,
+                          ),
+                        ),
                       ],
                     );
                   }).toList(),
@@ -556,9 +560,7 @@ class _FeatureComparisonSection extends StatelessWidget {
     String? value,
     required bool isOurs,
   }) {
-    final color = supported
-        ? (isOurs ? AppColors.success : AppColors.gray400)
-        : AppColors.error;
+    final color = supported ? (isOurs ? AppColors.success : AppColors.gray400) : AppColors.error;
     final icon = supported ? LucideIcons.check : LucideIcons.x;
 
     return Row(
@@ -610,9 +612,7 @@ class _WhoShouldChooseSection extends StatelessWidget {
                       Icon(
                         isHighlighted ? LucideIcons.check : LucideIcons.circle,
                         size: 16,
-                        color: isHighlighted
-                            ? AppColors.success
-                            : AppColors.gray500,
+                        color: isHighlighted ? AppColors.success : AppColors.gray500,
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
@@ -637,9 +637,7 @@ class _WhoShouldChooseSection extends StatelessWidget {
                       Icon(
                         isHighlighted ? LucideIcons.check : LucideIcons.circle,
                         size: 16,
-                        color: isHighlighted
-                            ? AppColors.success
-                            : AppColors.gray500,
+                        color: isHighlighted ? AppColors.success : AppColors.gray500,
                       ),
                       const SizedBox(width: AppSpacing.sm),
                       Expanded(
@@ -670,9 +668,7 @@ class _WhoShouldChooseSection extends StatelessWidget {
                         Icon(
                           isHighlighted ? LucideIcons.check : LucideIcons.circle,
                           size: 16,
-                          color: isHighlighted
-                              ? AppColors.success
-                              : AppColors.gray500,
+                          color: isHighlighted ? AppColors.success : AppColors.gray500,
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
@@ -699,9 +695,7 @@ class _WhoShouldChooseSection extends StatelessWidget {
                         Icon(
                           isHighlighted ? LucideIcons.check : LucideIcons.circle,
                           size: 16,
-                          color: isHighlighted
-                              ? AppColors.success
-                              : AppColors.gray500,
+                          color: isHighlighted ? AppColors.success : AppColors.gray500,
                         ),
                         const SizedBox(width: AppSpacing.sm),
                         Expanded(
@@ -758,10 +752,12 @@ class _MigrationStepsSection extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppSpacing.xl),
-            ...content.migrationSteps.map((step) => _MigrationStepCard(
-                  step: step,
-                  isMobile: isMobile,
-                )),
+            ...content.migrationSteps.map(
+              (step) => _MigrationStepCard(
+                step: step,
+                isMobile: isMobile,
+              ),
+            ),
           ],
         ),
       ),
@@ -917,8 +913,7 @@ class _CodeSnippetState extends State<_CodeSnippet> {
                   ),
                   label: Text(_copied ? 'Copied!' : 'Copy'),
                   style: TextButton.styleFrom(
-                    foregroundColor:
-                        _copied ? AppColors.success : AppColors.gray400,
+                    foregroundColor: _copied ? AppColors.success : AppColors.gray400,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
                     ),
@@ -979,9 +974,7 @@ class _FinalCTASection extends StatelessWidget {
           children: [
             Text(
               'Ready to Make the Switch?',
-              style: isMobile
-                  ? AppTypography.headingMD
-                  : AppTypography.headingLG,
+              style: isMobile ? AppTypography.headingMD : AppTypography.headingLG,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: AppSpacing.md),

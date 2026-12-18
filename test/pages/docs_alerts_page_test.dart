@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/docs_alerts_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -15,8 +16,7 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(DocsAlertsPage(onBack: onBack), mobile: mobile);
+  }) => tester.pumpPage(DocsAlertsPage(onBack: onBack), mobile: mobile);
 
   group('DocsAlertsPage', () {
     // =========================================================================
@@ -529,8 +529,7 @@ void main() {
       });
 
       group('example alerts section', () {
-        testWidgets('renders Example Alert Configurations section title',
-            (tester) async {
+        testWidgets('renders Example Alert Configurations section title', (tester) async {
           await pumpSharedDesktop(tester);
 
           final section = find.byKey(const Key('example-alerts-section'));
@@ -662,8 +661,7 @@ void main() {
           );
         });
 
-        testWidgets('renders dollar sign icon for budget features',
-            (tester) async {
+        testWidgets('renders dollar sign icon for budget features', (tester) async {
           await pumpSharedDesktop(tester);
 
           final overviewSection = find.byKey(const Key('overview-section'));
@@ -769,8 +767,7 @@ void main() {
     });
 
     group('footer', () {
-      testWidgets('renders footer with OpenTelemetry and SigNoz text',
-          (tester) async {
+      testWidgets('renders footer with OpenTelemetry and SigNoz text', (tester) async {
         await pumpDocsAlertsPage(tester);
 
         // Scroll to footer using multiple drags

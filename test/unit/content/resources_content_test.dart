@@ -4,7 +4,6 @@ import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
 
 void main() {
-
   group('ResourcesContent', () {
     group('current content', () {
       test('has required fields', () {
@@ -69,14 +68,12 @@ void main() {
 
       test('blog posts cover content pillars', () {
         final content = AppContent.resources;
-        final categories =
-            content.featuredPosts.map((p) => p.category.toLowerCase()).toSet();
+        final categories = content.featuredPosts.map((p) => p.category.toLowerCase()).toSet();
 
         expect(categories, contains('compliance'));
         expect(categories, contains('cost optimization'));
         expect(categories, contains('best practices'));
       });
-
     });
 
     group('DocCategoryContent', () {

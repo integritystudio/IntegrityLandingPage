@@ -7,6 +7,7 @@ import 'package:url_launcher_platform_interface/link.dart';
 import 'package:url_launcher_platform_interface/url_launcher_platform_interface.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/landing_page.dart';
+
 import 'helpers/integration_test_helpers.dart';
 
 /// Integration tests for the homepage Log In entry point.
@@ -36,18 +37,18 @@ void main() {
   });
 
   GoRouter buildRouter() => GoRouter(
-        initialLocation: Routes.home,
-        routes: [
-          GoRoute(
-            path: Routes.home,
-            builder: (context, state) => LandingPage(onShowCookieSettings: () {}),
-          ),
-          GoRoute(
-            path: Routes.docs,
-            builder: (context, state) => const Scaffold(body: Text('Docs')),
-          ),
-        ],
-      );
+    initialLocation: Routes.home,
+    routes: [
+      GoRoute(
+        path: Routes.home,
+        builder: (context, state) => LandingPage(onShowCookieSettings: () {}),
+      ),
+      GoRoute(
+        path: Routes.docs,
+        builder: (context, state) => const Scaffold(body: Text('Docs')),
+      ),
+    ],
+  );
 
   Future<void> pumpHome(WidgetTester tester) async {
     await tester.pumpWidget(MaterialApp.router(routerConfig: buildRouter()));
@@ -96,8 +97,7 @@ void main() {
 
     // Log In shares _handleNavItemSelected with every other menu entry, so
     // guard that an app path still routes in-app rather than off-site.
-    testWidgets('an app-path nav item routes in-app, not off-site',
-        (tester) async {
+    testWidgets('an app-path nav item routes in-app, not off-site', (tester) async {
       setMobileSize(tester);
       await pumpHome(tester);
 
@@ -115,8 +115,7 @@ void main() {
 /// Fakes the url_launcher platform interface rather than its method channel:
 /// the channel name and wire format are plugin internals that can change in a
 /// bugfix release, the platform interface is the supported seam.
-class _FakeUrlLauncher extends UrlLauncherPlatform
-    with MockPlatformInterfaceMixin {
+class _FakeUrlLauncher extends UrlLauncherPlatform with MockPlatformInterfaceMixin {
   final List<String> launched = [];
 
   @override

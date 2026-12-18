@@ -11,8 +11,7 @@ import 'package:integrity_studio_ai/config/content.dart';
 void main() {
   group('Calendly URL consistency', () {
     test('ExternalUrls.calendlyDemo points to integritystudio/demo', () {
-      expect(ExternalUrls.calendlyDemo,
-          equals('https://calendly.com/integritystudio/demo'));
+      expect(ExternalUrls.calendlyDemo, equals('https://calendly.com/integritystudio/demo'));
     });
 
     test('ContactContent calendlyUrl matches ExternalUrls constant', () {
@@ -46,9 +45,11 @@ void main() {
       for (final method in content.contactMethods) {
         if (method.value.toLowerCase().contains('call') ||
             method.value.toLowerCase().contains('demo')) {
-          expect(method.value, isNot(contains('30')),
-              reason:
-                  'Contact method "${method.label}" should not reference 30 minutes');
+          expect(
+            method.value,
+            isNot(contains('30')),
+            reason: 'Contact method "${method.label}" should not reference 30 minutes',
+          );
         }
       }
     });
@@ -59,16 +60,13 @@ void main() {
 
     setUpAll(() {
       final file = File('content.yaml');
-      expect(file.existsSync(), isTrue,
-          reason: 'content.yaml must exist at project root');
+      expect(file.existsSync(), isTrue, reason: 'content.yaml must exist at project root');
       yamlContent = file.readAsStringSync();
     });
 
     test('content.yaml calendly_demo URL points to integritystudio', () {
-      expect(yamlContent,
-          contains('calendly.com/integritystudio/demo'));
-      expect(yamlContent,
-          isNot(contains('calendly.com/alyshialedlie')));
+      expect(yamlContent, contains('calendly.com/integritystudio/demo'));
+      expect(yamlContent, isNot(contains('calendly.com/alyshialedlie')));
     });
 
     test('content.yaml contact method value says 15-minute', () {
@@ -92,8 +90,11 @@ void main() {
       for (var i = 0; i < lines.length; i++) {
         final line = lines[i];
         if (line.contains('calendly') || line.contains('demo')) {
-          expect(line, isNot(contains('30-minute')),
-              reason: 'jsonld_combined.json line ${i + 1} references 30-minute');
+          expect(
+            line,
+            isNot(contains('30-minute')),
+            reason: 'jsonld_combined.json line ${i + 1} references 30-minute',
+          );
         }
       }
     });
@@ -120,8 +121,11 @@ void main() {
       }
 
       final html = file.readAsStringSync();
-      expect(html, isNot(contains('30-minute')),
-          reason: 'WhyLabs migration guide should say 15-minute not 30');
+      expect(
+        html,
+        isNot(contains('30-minute')),
+        reason: 'WhyLabs migration guide should say 15-minute not 30',
+      );
       expect(html, contains('15-minute'));
     });
   });

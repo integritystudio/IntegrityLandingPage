@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -59,8 +60,7 @@ void main() {
         final hasPillRadius = containers.any((c) {
           final dec = c.decoration;
           return dec is BoxDecoration &&
-              dec.borderRadius ==
-                  BorderRadius.circular(AppSpacing.radiusFull);
+              dec.borderRadius == BorderRadius.circular(AppSpacing.radiusFull);
         });
         expect(hasPillRadius, isTrue);
       });
@@ -80,11 +80,13 @@ void main() {
       });
 
       testWidgets('icon uses custom color when provided', (tester) async {
-        await tester.pumpWidget(buildBadge(
-          label: 'Test',
-          icon: LucideIcons.checkCircle,
-          iconColor: AppColors.success,
-        ));
+        await tester.pumpWidget(
+          buildBadge(
+            label: 'Test',
+            icon: LucideIcons.checkCircle,
+            iconColor: AppColors.success,
+          ),
+        );
         final icon = tester.widget<Icon>(find.byIcon(LucideIcons.checkCircle));
         expect(icon.color, equals(AppColors.success));
       });

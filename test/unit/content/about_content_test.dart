@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 
 void main() {
-
   group('AboutContent', () {
     group('current content', () {
       test('has required fields', () {
@@ -199,8 +198,7 @@ void main() {
 
       test('at least one team member has social links', () {
         final content = AppContent.about;
-        final membersWithLinkedIn =
-            content.team.where((m) => m.linkedInUrl != null).toList();
+        final membersWithLinkedIn = content.team.where((m) => m.linkedInUrl != null).toList();
 
         expect(membersWithLinkedIn, isNotEmpty);
       });

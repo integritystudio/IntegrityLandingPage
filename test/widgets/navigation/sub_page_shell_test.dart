@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/navigation/sub_page_shell.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:integrity_studio_ai/services/analytics.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -94,23 +95,20 @@ void main() {
         AnalyticsService.resetForTesting();
       });
 
-      testWidgets('tracks page view when analyticsPageName is provided',
-          (tester) async {
+      testWidgets('tracks page view when analyticsPageName is provided', (tester) async {
         await pumpShell(tester, analyticsPageName: 'test_page');
 
         expect(AnalyticsService.callLog, isNotNull);
         expect(
           AnalyticsService.callLog!.any(
             (entry) =>
-                entry.event == AnalyticsEvent.pageView &&
-                entry.params['page_title'] == 'test_page',
+                entry.event == AnalyticsEvent.pageView && entry.params['page_title'] == 'test_page',
           ),
           isTrue,
         );
       });
 
-      testWidgets('does not track page view when analyticsPageName is null',
-          (tester) async {
+      testWidgets('does not track page view when analyticsPageName is null', (tester) async {
         await pumpShell(tester);
 
         expect(AnalyticsService.callLog, isEmpty);
@@ -129,8 +127,7 @@ void main() {
         expect(pageViewCount, equals(1));
       });
 
-      testWidgets('tracks new page view when analyticsPageName changes',
-          (tester) async {
+      testWidgets('tracks new page view when analyticsPageName changes', (tester) async {
         setDesktopSize(tester);
         await tester.pumpWidget(
           MaterialApp(

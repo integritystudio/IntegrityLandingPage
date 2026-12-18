@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/pages/request_failure_page.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -16,13 +17,12 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        RequestFailurePage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-        desktopSize: TestScreenSizes.desktopLarge,
-        clearOverflow: true,
-      );
+  }) => tester.pumpPage(
+    RequestFailurePage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+    desktopSize: TestScreenSizes.desktopLarge,
+    clearOverflow: true,
+  );
 
   /// Helper to scroll and clear overflow exceptions
   Future<void> scrollDown(WidgetTester tester, double offset) async {
@@ -142,13 +142,10 @@ void main() {
         expectedTitle: 'Something Went Wrong',
         includeTablet: true,
       );
-
-
     });
 
     group('footer section', () {
-      testWidgets('includes FooterSection widget when scrolled into view',
-          (tester) async {
+      testWidgets('includes FooterSection widget when scrolled into view', (tester) async {
         await pumpRequestFailurePage(tester);
 
         await scrollDown(tester, 800);
@@ -202,8 +199,9 @@ void main() {
     });
 
     group('user already exists error', () {
-      testWidgets('renders Account Already Exists heading for duplicate user error',
-          (tester) async {
+      testWidgets('renders Account Already Exists heading for duplicate user error', (
+        tester,
+      ) async {
         await pumpRequestFailurePage(tester);
         clearOverflowExceptions(tester);
       });
@@ -229,8 +227,7 @@ void main() {
         );
       });
 
-      testWidgets('Go to Sign In button appears for existing account',
-          (tester) async {
+      testWidgets('Go to Sign In button appears for existing account', (tester) async {
         clearOverflowExceptions(tester);
         setScreenSize(tester, TestScreenSizes.desktopLarge);
         await tester.pumpWidget(

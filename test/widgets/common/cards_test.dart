@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 import 'package:integrity_studio_ai/widgets/common/cards.dart';
 import 'package:integrity_studio_ai/config/content.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -12,8 +13,7 @@ void main() {
   // ==========================================================================
 
   group('GlassCard', () {
-    testWidgets('renders content with all tiers, semantics, cursor, and onTap',
-        (tester) async {
+    testWidgets('renders content with all tiers, semantics, cursor, and onTap', (tester) async {
       // Test all tiers render correctly
       for (final tier in GlassCardTier.values) {
         await tester.pumpWidget(
@@ -61,8 +61,7 @@ void main() {
   // ==========================================================================
 
   group('FeatureCard', () {
-    testWidgets('renders icon, title, description, features, and handles onTap',
-        (tester) async {
+    testWidgets('renders icon, title, description, features, and handles onTap', (tester) async {
       // Test basic rendering with features list
       await tester.pumpWidget(
         testableWidget(
@@ -127,8 +126,7 @@ void main() {
   // ==========================================================================
 
   group('PricingCard', () {
-    testWidgets('renders tier, price, period, description, features, and CTA',
-        (tester) async {
+    testWidgets('renders tier, price, period, description, features, and CTA', (tester) async {
       await tester.pumpWidget(
         testableWidget(
           const PricingCard(
@@ -157,9 +155,9 @@ void main() {
       expect(find.text(CTAText.startFreeTrial), findsOneWidget);
     });
 
-    testWidgets(
-        'popular tier shows badge, uses GradientButton, and primary GlassCard',
-        (tester) async {
+    testWidgets('popular tier shows badge, uses GradientButton, and primary GlassCard', (
+      tester,
+    ) async {
       // Test popular tier
       await tester.pumpWidget(
         testableWidget(
@@ -216,8 +214,7 @@ void main() {
       expect(pressed, isTrue);
     });
 
-    testWidgets('handles overflow and renders at various viewports',
-        (tester) async {
+    testWidgets('handles overflow and renders at various viewports', (tester) async {
       // Test long price text without overflow
       await tester.pumpWidget(
         testableWidget(
@@ -250,9 +247,7 @@ void main() {
         ),
       );
       expect(find.text('Short feature'), findsOneWidget);
-      expect(
-          find.textContaining('A much longer feature description'),
-          findsOneWidget);
+      expect(find.textContaining('A much longer feature description'), findsOneWidget);
 
       // Test tablet width with multiple cards
       setTabletSize(tester);

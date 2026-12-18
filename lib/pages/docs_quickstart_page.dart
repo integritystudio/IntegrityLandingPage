@@ -123,16 +123,18 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(bulletColor: AppColors.success, items: [
-                'An Integrity Studio account (free tier available)',
-                'Python 3.8+, Node.js 18+, or Go 1.20+',
-                'An LLM application to instrument',
-              ]),
+              const DocBulletList(
+                bulletColor: AppColors.success,
+                items: [
+                  'An Integrity Studio account (free tier available)',
+                  'Python 3.8+, Node.js 18+, or Go 1.20+',
+                  'An LLM application to instrument',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'No Account Yet?',
-                message:
-                    'Sign up at integritystudio.ai/signup to get your API key. The free tier includes 50K traces/month.',
+                message: 'Sign up at integritystudio.ai/signup to get your API key. The free tier includes 50K traces/month.',
               ),
             ],
           ),
@@ -159,8 +161,7 @@ class _DocsContent extends StatelessWidget {
               _NumberedStep(
                 number: '3',
                 title: 'Create a new key',
-                content:
-                    'Click "Create API Key" and select the scopes you need (traces:write for ingestion).',
+                content: 'Click "Create API Key" and select the scopes you need (traces:write for ingestion).',
               ),
               _NumberedStep(
                 number: '4',
@@ -382,8 +383,7 @@ span.SetAttribute("result.status", "success")''',
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.success(
                 title: "You're All Set!",
-                message:
-                    'Your traces should now be flowing to Integrity Studio. Check your dashboard to see LLM calls, token usage, latency, and costs.',
+                message: 'Your traces should now be flowing to Integrity Studio. Check your dashboard to see LLM calls, token usage, latency, and costs.',
               ),
             ],
           ),
@@ -416,8 +416,7 @@ span.SetAttribute("result.status", "success")''',
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Cost Tracking',
-                message:
-                    'Token counts are automatically converted to cost estimates based on current model pricing.',
+                message: 'Token counts are automatically converted to cost estimates based on current model pricing.',
               ),
             ],
           ),
@@ -569,8 +568,7 @@ curl https://api.integritystudio.ai/health \\
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Cache Configuration',
-                message:
-                    'Default TTL is 60 seconds with max 100 entries. Configure via CACHE_TTL_MS environment variable.',
+                message: 'Default TTL is 60 seconds with max 100 entries. Configure via CACHE_TTL_MS environment variable.',
               ),
             ],
           ),
@@ -630,14 +628,16 @@ curl https://api.integritystudio.ai/health \\
                 rows: [
                   ['Closed', 'Normal operation - requests flow through'],
                   ['Open', 'Failing over - requests blocked after 3 consecutive failures'],
-                  ['Half-Open', 'Testing recovery - limited requests to check if service recovered'],
+                  [
+                    'Half-Open',
+                    'Testing recovery - limited requests to check if service recovered',
+                  ],
                 ],
               ),
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Recovery Time',
-                message:
-                    'After opening, the circuit breaker attempts recovery after 30 seconds. Successful requests close the circuit.',
+                message: 'After opening, the circuit breaker attempts recovery after 30 seconds. Successful requests close the circuit.',
               ),
             ],
           ),
@@ -651,12 +651,15 @@ curl https://api.integritystudio.ai/health \\
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DocBulletList(bulletColor: AppColors.success, items: [
-                'Set up alerts \u2014 /docs/alerts',
-                'Configure integrations \u2014 /docs/integrations',
-                'Explore the API \u2014 /api',
-                'Learn about compliance \u2014 /docs/tracing',
-              ]),
+              DocBulletList(
+                bulletColor: AppColors.success,
+                items: [
+                  'Set up alerts \u2014 /docs/alerts',
+                  'Configure integrations \u2014 /docs/integrations',
+                  'Explore the API \u2014 /api',
+                  'Learn about compliance \u2014 /docs/tracing',
+                ],
+              ),
             ],
           ),
         ),
@@ -802,9 +805,7 @@ class _LanguageTabState extends State<_LanguageTab> {
                   vertical: AppSpacing.sm,
                 ),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? AppColors.success.withValues(alpha: 0.2)
-                      : AppColors.gray700,
+                  color: isSelected ? AppColors.success.withValues(alpha: 0.2) : AppColors.gray700,
                   borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
                   border: Border.all(
                     color: isSelected ? AppColors.success : AppColors.gray600,
@@ -859,28 +860,30 @@ class _TroubleshootItem extends StatelessWidget {
           ],
         ),
         const SizedBox(height: AppSpacing.sm),
-        ...solutions.map((solution) => Padding(
-              padding: const EdgeInsets.only(left: AppSpacing.lg, bottom: 4),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '\u2022 ',
+        ...solutions.map(
+          (solution) => Padding(
+            padding: const EdgeInsets.only(left: AppSpacing.lg, bottom: 4),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '\u2022 ',
+                  style: AppTypography.bodySM.copyWith(
+                    color: AppColors.gray400,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    solution,
                     style: AppTypography.bodySM.copyWith(
-                      color: AppColors.gray400,
+                      color: AppColors.gray300,
                     ),
                   ),
-                  Expanded(
-                    child: Text(
-                      solution,
-                      style: AppTypography.bodySM.copyWith(
-                        color: AppColors.gray300,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            )),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -971,5 +974,3 @@ class _HealthMetricCard extends StatelessWidget {
     );
   }
 }
-
-

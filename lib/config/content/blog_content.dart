@@ -49,7 +49,8 @@ class BlogPost {
       url: map['url'] as String? ?? '',
       isSeries: map['is_series'] as bool? ?? false,
       isInternal: map['is_internal'] as bool? ?? false,
-      seriesArticles: seriesArticlesData
+      seriesArticles:
+          seriesArticlesData
               ?.map((e) => SeriesArticle.fromMap(e as Map<String, dynamic>))
               .toList() ??
           const [],

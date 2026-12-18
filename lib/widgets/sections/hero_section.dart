@@ -136,9 +136,7 @@ class HeroSection extends StatelessWidget {
       header: true,
       child: Text(
         content.headline,
-        style: isMobile
-            ? AppTypography.headingXL.copyWith(fontSize: 36)
-            : AppTypography.headingXL,
+        style: isMobile ? AppTypography.headingXL.copyWith(fontSize: 36) : AppTypography.headingXL,
         textAlign: TextAlign.center,
       ),
     );
@@ -233,10 +231,12 @@ class HeroSection extends StatelessWidget {
     if (isMobile) {
       return Column(
         children: indicators
-            .map((text) => Padding(
-                  padding: const EdgeInsets.only(bottom: AppSpacing.xs),
-                  child: TrustBadge(label: text),
-                ))
+            .map(
+              (text) => Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                child: TrustBadge(label: text),
+              ),
+            )
             .toList(),
       );
     }

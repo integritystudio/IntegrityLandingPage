@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 
 void main() {
-
   group('ContactContent', () {
     group('current content', () {
       test('has required fields', () {
@@ -30,8 +29,7 @@ void main() {
       test('calendly URL points to integritystudio/demo', () {
         final content = AppContent.contact;
 
-        expect(content.calendlyUrl,
-            equals('https://calendly.com/integritystudio/demo'));
+        expect(content.calendlyUrl, equals('https://calendly.com/integritystudio/demo'));
       });
 
       test('schedule demo label says 15-minute not 30-minute', () {
@@ -95,8 +93,7 @@ void main() {
 
       test('select fields have options', () {
         final content = AppContent.contact;
-        final selectFields =
-            content.formFields.where((f) => f.type == 'select');
+        final selectFields = content.formFields.where((f) => f.type == 'select');
 
         for (final field in selectFields) {
           expect(field.options, isNotNull);
@@ -163,8 +160,7 @@ void main() {
 
       test('primary contact methods are marked as primary', () {
         final content = AppContent.contact;
-        final primaryMethods =
-            content.contactMethods.where((m) => m.isPrimary).toList();
+        final primaryMethods = content.contactMethods.where((m) => m.isPrimary).toList();
 
         expect(primaryMethods.length, greaterThanOrEqualTo(2));
       });

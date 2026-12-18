@@ -4,12 +4,12 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/theme/colors.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
+
 import 'test_constants.dart';
 import 'test_content.dart';
 
 // Re-export test content helpers for convenience
-export 'test_content.dart'
-    show initializeTestContent, resetTestContent, loadRealContent;
+export 'test_content.dart' show initializeTestContent, resetTestContent, loadRealContent;
 
 // Default theme for testing
 final ThemeData testTheme = ThemeData(

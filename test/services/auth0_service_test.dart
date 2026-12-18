@@ -25,14 +25,13 @@ Map<String, dynamic> _tokenResponse({
   String accessToken = 'access-1',
   String? refreshToken = 'refresh-1',
   String? email = _email,
-}) =>
-    {
-      'access_token': accessToken,
-      'expires_in': _expiresInSeconds,
-      'token_type': 'Bearer',
-      if (email != null) 'id_token': _idToken({'email': email}),
-      'refresh_token': ?refreshToken,
-    };
+}) => {
+  'access_token': accessToken,
+  'expires_in': _expiresInSeconds,
+  'token_type': 'Bearer',
+  if (email != null) 'id_token': _idToken({'email': email}),
+  'refresh_token': ?refreshToken,
+};
 
 void main() {
   late FakeAuth0Browser browser;
@@ -128,7 +127,9 @@ void main() {
     });
 
     test('signup opens the sign-up screen and keeps the intent for the callback', () {
-      Auth0Service.login(signup: const SignupIntent(tier: 'growth', orgName: 'Acme'));
+      Auth0Service.login(
+        signup: const SignupIntent(tier: 'growth', orgName: 'Acme'),
+      );
 
       expect(browser.lastNavigation!.queryParameters['screen_hint'], 'signup');
       expect(browser.stores[BrowserStore.session]!['auth0_signup_intent'], isNotNull);
@@ -137,7 +138,10 @@ void main() {
     // An existing Auth0 session would otherwise answer silently, signing in whoever the
     // browser is already logged in as instead of showing the sign-up screen.
     test('signup forces the prompt past an existing Auth0 session', () {
-      Auth0Service.login(signup: const SignupIntent(tier: 'starter'), loginHint: 'new@b.co');
+      Auth0Service.login(
+        signup: const SignupIntent(tier: 'starter'),
+        loginHint: 'new@b.co',
+      );
 
       final params = browser.lastNavigation!.queryParameters;
       expect(params['prompt'], 'login');
@@ -154,7 +158,9 @@ void main() {
 
   group('handleCallback', () {
     test('exchanges the code with the stored verifier and stores the session', () async {
-      final state = startLogin(signup: const SignupIntent(tier: 'enterprise', orgName: 'Acme'));
+      final state = startLogin(
+        signup: const SignupIntent(tier: 'enterprise', orgName: 'Acme'),
+      );
       final verifier = browser.stores[BrowserStore.session]!['auth0_code_verifier'];
       http.stubJson('POST', _tokenResponse(), path: _tokenPath);
 
@@ -223,15 +229,20 @@ void main() {
 
       await expectLater(
         Auth0Service.handleCallback(
-            callback({'error': 'access_denied', 'error_description': 'User cancelled'})),
+          callback({'error': 'access_denied', 'error_description': 'User cancelled'}),
+        ),
         throwsA(isA<Auth0Exception>().having((e) => e.message, 'message', 'User cancelled')),
       );
     });
 
     test('a refused code exchange is an error', () async {
       final state = startLogin();
-      http.stubJson('POST', {'error': 'invalid_grant', 'error_description': 'Invalid code'},
-          statusCode: 403, path: _tokenPath);
+      http.stubJson(
+        'POST',
+        {'error': 'invalid_grant', 'error_description': 'Invalid code'},
+        statusCode: 403,
+        path: _tokenPath,
+      );
 
       await expectLater(
         Auth0Service.handleCallback(callback({'code': 'c1', 'state': state})),
@@ -286,8 +297,11 @@ void main() {
     test('refreshes an expiring token and stores the rotated refresh token', () async {
       await signIn();
       now = now.add(const Duration(seconds: _expiresInSeconds));
-      http.stubJson('POST', _tokenResponse(accessToken: 'access-2', refreshToken: 'refresh-2'),
-          path: _tokenPath);
+      http.stubJson(
+        'POST',
+        _tokenResponse(accessToken: 'access-2', refreshToken: 'refresh-2'),
+        path: _tokenPath,
+      );
 
       final session = await Auth0Service.currentSession();
 
@@ -314,14 +328,12 @@ void main() {
     test('keeps the known email when a refresh returns no ID token', () async {
       await signIn();
       now = now.add(const Duration(seconds: _expiresInSeconds));
-      http.stubJson('POST', _tokenResponse(accessToken: 'access-2', email: null),
-          path: _tokenPath);
+      http.stubJson('POST', _tokenResponse(accessToken: 'access-2', email: null), path: _tokenPath);
 
       expect((await Auth0Service.currentSession())?.email, _email);
     });
 
-    test('sends one refresh for concurrent callers: rotation treats a second as reuse',
-        () async {
+    test('sends one refresh for concurrent callers: rotation treats a second as reuse', () async {
       await signIn();
       now = now.add(const Duration(seconds: _expiresInSeconds));
       http.stubJson('POST', _tokenResponse(accessToken: 'access-2'), path: _tokenPath);
@@ -356,8 +368,11 @@ void main() {
         http.stubJson('POST', body, statusCode: status, path: _tokenPath);
 
         expect(await Auth0Service.currentSession(), isNull, reason: '$status ${body['error']}');
-        expect(browser.stores[BrowserStore.local]!['auth0_refresh_token'], isNotNull,
-            reason: '$status ${body['error']}');
+        expect(
+          browser.stores[BrowserStore.local]!['auth0_refresh_token'],
+          isNotNull,
+          reason: '$status ${body['error']}',
+        );
       }
     });
 

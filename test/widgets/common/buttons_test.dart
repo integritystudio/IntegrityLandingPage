@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -11,8 +12,7 @@ void main() {
   // ==========================================================================
 
   group('GradientButton', () {
-    testWidgets('handles callbacks, loading, and icons correctly',
-        (tester) async {
+    testWidgets('handles callbacks, loading, and icons correctly', (tester) async {
       // Test 1: Normal state with callback
       var pressed = false;
       await tester.pumpWidget(
@@ -64,8 +64,7 @@ void main() {
       expect(find.text('Disabled Button'), findsOneWidget);
     });
 
-    testWidgets('has proper structure with GestureDetector and Semantics',
-        (tester) async {
+    testWidgets('has proper structure with GestureDetector and Semantics', (tester) async {
       await tester.pumpWidget(
         testableWidget(
           GradientButton(
@@ -85,8 +84,7 @@ void main() {
   // ==========================================================================
 
   group('OutlineButton', () {
-    testWidgets('handles callbacks, loading, icon, and structure correctly',
-        (tester) async {
+    testWidgets('handles callbacks, loading, icon, and structure correctly', (tester) async {
       // Test 1: Normal state with callback and icon
       var pressed = false;
       await tester.pumpWidget(
@@ -141,8 +139,7 @@ void main() {
   // ==========================================================================
 
   group('AppTextButton', () {
-    testWidgets('handles callbacks and icons with leading option correctly',
-        (tester) async {
+    testWidgets('handles callbacks and icons with leading option correctly', (tester) async {
       // Test 1: Callback and trailing icon
       var pressed = false;
       await tester.pumpWidget(
@@ -185,8 +182,7 @@ void main() {
   // ==========================================================================
 
   group('AppIconButton', () {
-    testWidgets('handles callbacks, tooltip, and custom size correctly',
-        (tester) async {
+    testWidgets('handles callbacks, tooltip, and custom size correctly', (tester) async {
       // Test 1: Callback and rendering
       var pressed = false;
       await tester.pumpWidget(
@@ -228,8 +224,7 @@ void main() {
   // ==========================================================================
 
   group('AnimatedGradientBorderButton', () {
-    testWidgets('handles callbacks and loading state correctly',
-        (tester) async {
+    testWidgets('handles callbacks and loading state correctly', (tester) async {
       // Test 1: Normal state with callback
       var pressed = false;
       await tester.pumpWidget(
@@ -278,8 +273,7 @@ void main() {
       expect(find.text('Disabled Animated'), findsOneWidget);
     });
 
-    testWidgets('has animation with CustomPaint and proper structure',
-        (tester) async {
+    testWidgets('has animation with CustomPaint and proper structure', (tester) async {
       await tester.pumpWidget(
         testableWidget(
           AnimatedGradientBorderButton(

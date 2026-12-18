@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 
 void main() {
-
   group('AppContent', () {
     group('hero', () {
       test('has required fields', () {
@@ -50,7 +49,6 @@ void main() {
           expect(tier.ctaText, isNotEmpty);
         }
       });
-
     });
 
     group('features', () {
@@ -74,8 +72,7 @@ void main() {
 
       test('features have bullets', () {
         final features = AppContent.features;
-        final featuresWithBullets =
-            features.features.where((f) => f.bullets.isNotEmpty).toList();
+        final featuresWithBullets = features.features.where((f) => f.bullets.isNotEmpty).toList();
 
         expect(featuresWithBullets, isNotEmpty);
       });
@@ -340,8 +337,7 @@ void main() {
       test('calendly URL points to integritystudio', () {
         final contact = AppContent.contact;
 
-        expect(contact.calendlyUrl,
-            equals('https://calendly.com/integritystudio/demo'));
+        expect(contact.calendlyUrl, equals('https://calendly.com/integritystudio/demo'));
 
         // "Schedule a Demo" contact method label
         final demoMethod = contact.contactMethods.firstWhere(
@@ -369,8 +365,7 @@ void main() {
       });
 
       test('returns agentFirst variant when requested', () {
-        final variant =
-            AppContent.getHeroVariant(ContentVariants.agentFirst);
+        final variant = AppContent.getHeroVariant(ContentVariants.agentFirst);
         final defaultHero = AppContent.hero;
 
         expect(variant.headline, isNotEmpty);
@@ -379,8 +374,7 @@ void main() {
       });
 
       test('returns costFocused variant when requested', () {
-        final variant =
-            AppContent.getHeroVariant(ContentVariants.costFocused);
+        final variant = AppContent.getHeroVariant(ContentVariants.costFocused);
         final defaultHero = AppContent.hero;
 
         expect(variant.headline, isNotEmpty);
@@ -388,8 +382,7 @@ void main() {
       });
 
       test('returns legacy variant when requested', () {
-        final variant =
-            AppContent.getHeroVariant(ContentVariants.legacy);
+        final variant = AppContent.getHeroVariant(ContentVariants.legacy);
         final defaultHero = AppContent.hero;
 
         expect(variant.headline, isNotEmpty);

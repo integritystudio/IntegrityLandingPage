@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/pages/status_page.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:integrity_studio_ai/widgets/common/chip_badge.dart';
+
 import '../helpers/test_helpers.dart';
 import '../helpers/test_constants.dart';
 
@@ -20,12 +21,11 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        StatusPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-        clearOverflow: true,
-      );
+  }) => tester.pumpPage(
+    StatusPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+    clearOverflow: true,
+  );
 
   Future<void> pumpStatusPageWithRouter(
     WidgetTester tester, {
@@ -47,8 +47,7 @@ void main() {
         ),
         GoRoute(
           path: '/',
-          builder: (_, _) =>
-              const Scaffold(body: Text('home_page')),
+          builder: (_, _) => const Scaffold(body: Text('home_page')),
         ),
       ],
     );
@@ -94,8 +93,7 @@ void main() {
     group('app bar', () {
       testBackButtonCallback(pumpStatusPage);
 
-      testWidgets('back button navigates to / when no onBack provided',
-          (tester) async {
+      testWidgets('back button navigates to / when no onBack provided', (tester) async {
         await pumpStatusPageWithRouter(tester);
         await tester.tap(find.byIcon(LucideIcons.arrowLeft));
         await tester.pump();
@@ -107,8 +105,9 @@ void main() {
         await pumpStatusPageWithRouter(tester);
         // The GestureDetector wrapping the logo title navigates to '/'
         // Find it via its Semantics wrapper
-        final semantics = find.byWidgetPredicate((widget) =>
-            widget is Semantics && widget.properties.label == 'Navigate to home');
+        final semantics = find.byWidgetPredicate(
+          (widget) => widget is Semantics && widget.properties.label == 'Navigate to home',
+        );
         expect(semantics, findsOneWidget);
         await tester.tap(semantics);
         await tester.pump();
@@ -162,8 +161,7 @@ void main() {
         }
       }
 
-      testWidgets('renders Developer Documentation header collapsed',
-          (tester) async {
+      testWidgets('renders Developer Documentation header collapsed', (tester) async {
         await pumpStatusPage(tester);
         await scrollToDevAppendix(tester);
 
@@ -196,8 +194,7 @@ void main() {
         expect(find.text('Architecture Diagram'), findsOneWidget);
 
         // Scroll back to make the header visible again after expansion
-        await tester.drag(
-            find.byType(CustomScrollView), const Offset(0, 200));
+        await tester.drag(find.byType(CustomScrollView), const Offset(0, 200));
         await tester.pump();
         clearOverflowExceptions(tester);
 
@@ -213,8 +210,7 @@ void main() {
       testWidgets('renders FooterSection', (tester) async {
         await pumpStatusPage(tester);
 
-        await tester.drag(
-            find.byType(CustomScrollView), kScrollToPricingOffset);
+        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
         await tester.pump();
         clearOverflowExceptions(tester);
 
@@ -224,8 +220,7 @@ void main() {
       testWidgets('passes onShowCookieSettings to footer', (tester) async {
         await pumpStatusPage(tester, onShowCookieSettings: () {});
 
-        await tester.drag(
-            find.byType(CustomScrollView), kScrollToPricingOffset);
+        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
         await tester.pump();
         clearOverflowExceptions(tester);
 

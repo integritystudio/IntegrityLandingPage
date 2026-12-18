@@ -34,22 +34,24 @@ void main() {
     bool mobile = false,
   }) async {
     mobile ? setMobileSize(tester) : setDesktopSize(tester);
-    await tester.pumpWidget(MaterialApp.router(
-      theme: testTheme,
-      routerConfig: GoRouter(
-        initialLocation: Routes.login,
-        routes: [
-          GoRoute(
-            path: Routes.login,
-            builder: (_, _) => AuthPage(onBack: onBack),
-          ),
-          GoRoute(
-            path: Routes.signup,
-            builder: (_, _) => const Scaffold(body: Text('signup_page')),
-          ),
-        ],
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: testTheme,
+        routerConfig: GoRouter(
+          initialLocation: Routes.login,
+          routes: [
+            GoRoute(
+              path: Routes.login,
+              builder: (_, _) => AuthPage(onBack: onBack),
+            ),
+            GoRoute(
+              path: Routes.signup,
+              builder: (_, _) => const Scaffold(body: Text('signup_page')),
+            ),
+          ],
+        ),
       ),
-    ));
+    );
     await tester.pump();
     clearOverflowExceptions(tester);
   }

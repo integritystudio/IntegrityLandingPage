@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/comparison_page.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
+
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
 
@@ -15,7 +16,6 @@ import 'helpers/integration_test_helpers.dart';
 /// 3. Click conversion CTA
 /// 4. Verify signup navigation
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
   });
@@ -86,8 +86,7 @@ void main() {
         }
       }
 
-      expect(foundContent,
-          isTrue, reason: 'Page should show comparison-related content');
+      expect(foundContent, isTrue, reason: 'Page should show comparison-related content');
     });
   });
 
@@ -151,8 +150,7 @@ void main() {
         }
       }
 
-      expect(foundContent,
-          isTrue, reason: 'Page should show comparison-related content');
+      expect(foundContent, isTrue, reason: 'Page should show comparison-related content');
     });
   });
 
@@ -210,18 +208,15 @@ void main() {
         routes: [
           GoRoute(
             path: '/whylabs-alternative',
-            builder: (context, state) =>
-                ComparisonPage.whylabs(onBack: () => context.go('/')),
+            builder: (context, state) => ComparisonPage.whylabs(onBack: () => context.go('/')),
           ),
           GoRoute(
             path: '/compare/arize-ai-alternative',
-            builder: (context, state) =>
-                ComparisonPage.arize(onBack: () => context.go('/')),
+            builder: (context, state) => ComparisonPage.arize(onBack: () => context.go('/')),
           ),
           GoRoute(
             path: '/',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Home'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Home'))),
           ),
         ],
       );

@@ -46,8 +46,7 @@ class _SenderHealthPageState extends State<SenderHealthPage> {
       defaultValue: 'https://sender-worker.alyshia-b38.workers.dev',
     );
 
-    final isHealthy =
-        await ProvisioningService.checkHealth(senderWorkerUrl);
+    final isHealthy = await ProvisioningService.checkHealth(senderWorkerUrl);
 
     if (!mounted) return;
 

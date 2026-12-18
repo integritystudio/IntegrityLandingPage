@@ -95,9 +95,7 @@ class _ContactSectionState extends State<ContactSection> {
           SizedBox(height: AppSpacing.sectionPadding(context) * 0.5),
 
           // Contact form and methods
-          isMobile
-              ? _buildMobileLayout(context)
-              : _buildDesktopLayout(context),
+          isMobile ? _buildMobileLayout(context) : _buildDesktopLayout(context),
         ],
       ),
     );
@@ -164,8 +162,7 @@ class _ContactSectionState extends State<ContactSection> {
             if (_submitSuccess != null) ...[
               const SizedBox(height: AppSpacing.lg),
               Alert(
-                variant:
-                    _submitSuccess! ? AlertVariant.success : AlertVariant.error,
+                variant: _submitSuccess! ? AlertVariant.success : AlertVariant.error,
                 message: _submitSuccess!
                     ? (_successMessage ?? _content.formSuccessMessage)
                     : (_errorMessage ?? _content.formErrorMessage),
@@ -188,10 +185,12 @@ class _ContactSectionState extends State<ContactSection> {
       final field = formFields[i];
 
       // Check if we can pair this field with the next one
-      final canPair = i + 1 < formFields.length &&
+      final canPair =
+          i + 1 < formFields.length &&
           field.type == 'text' &&
           formFields[i + 1].type == 'text' &&
-          (field.name.contains('Name') || field.name.contains('first') ||
+          (field.name.contains('Name') ||
+              field.name.contains('first') ||
               field.name.contains('last'));
 
       if (canPair) {
@@ -228,11 +227,14 @@ class _ContactSectionState extends State<ContactSection> {
           key: ValueKey(field.name),
           label: field.label,
           value: _formData[field.name],
-          items: field.options
-                  ?.map((option) => DropdownMenuItem(
-                        value: option,
-                        child: Text(option),
-                      ))
+          items:
+              field.options
+                  ?.map(
+                    (option) => DropdownMenuItem(
+                      value: option,
+                      child: Text(option),
+                    ),
+                  )
                   .toList() ??
               [],
           required: field.required,
@@ -306,10 +308,8 @@ class _ContactSectionState extends State<ContactSection> {
   }
 
   Widget _buildContactMethods(BuildContext context) {
-    final primaryMethods =
-        _content.contactMethods.where((m) => m.isPrimary).toList();
-    final secondaryMethods =
-        _content.contactMethods.where((m) => !m.isPrimary).toList();
+    final primaryMethods = _content.contactMethods.where((m) => m.isPrimary).toList();
+    final secondaryMethods = _content.contactMethods.where((m) => !m.isPrimary).toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -325,13 +325,15 @@ class _ContactSectionState extends State<ContactSection> {
                 style: AppTypography.headingSM,
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...primaryMethods.map((method) => Padding(
-                    padding: const EdgeInsets.only(bottom: AppSpacing.lg),
-                    child: _ContactMethodItem(
-                      method: method,
-                      isPrimary: true,
-                    ),
-                  )),
+              ...primaryMethods.map(
+                (method) => Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+                  child: _ContactMethodItem(
+                    method: method,
+                    isPrimary: true,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -416,10 +418,12 @@ class _ContactSectionState extends State<ContactSection> {
                   spacing: AppSpacing.md,
                   runSpacing: AppSpacing.md,
                   children: secondaryMethods
-                      .map((method) => _ContactMethodItem(
-                            method: method,
-                            isPrimary: false,
-                          ))
+                      .map(
+                        (method) => _ContactMethodItem(
+                          method: method,
+                          isPrimary: false,
+                        ),
+                      )
                       .toList(),
                 ),
               ],
@@ -430,8 +434,7 @@ class _ContactSectionState extends State<ContactSection> {
   }
 
   /// Normalize empty/whitespace-only strings to null for optional fields.
-  String? _emptyToNull(String? value) =>
-      value != null && value.trim().isNotEmpty ? value : null;
+  String? _emptyToNull(String? value) => value != null && value.trim().isNotEmpty ? value : null;
 
   /// Build full name from firstName + lastName or single name field.
   String _buildFullName() {
@@ -587,12 +590,12 @@ class _ContactMethodItem extends StatelessWidget {
               : null,
           borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
           child: GradientIconContainer.solid(
-                  icon: method.icon,
-                  color: AppColors.gray700.withValues(alpha: 0.5),
-                  size: 44,
-                  iconSize: 20,
-                  iconColor: AppColors.gray300,
-                ),
+            icon: method.icon,
+            color: AppColors.gray700.withValues(alpha: 0.5),
+            size: 44,
+            iconSize: 20,
+            iconColor: AppColors.gray300,
+          ),
         ),
       );
     }
@@ -639,9 +642,7 @@ class _ContactMethodItem extends StatelessWidget {
                 Text(
                   method.value,
                   style: AppTypography.bodyMD.copyWith(
-                    color: method.url != null
-                        ? AppColors.blue400
-                        : AppColors.textPrimary,
+                    color: method.url != null ? AppColors.blue400 : AppColors.textPrimary,
                     fontWeight: FontWeight.w500,
                   ),
                 ),

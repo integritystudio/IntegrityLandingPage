@@ -26,8 +26,7 @@ class DocsAgentsPage extends StatelessWidget {
         badgeColor: AppColors.purple500,
         badgeLabel: 'Multi-Agent Ready',
         headline: 'Agent Observability',
-        subheadline:
-            'Monitor multi-step AI agents, tool calls, and reasoning chains. Debug complex autonomous workflows with full execution traces and decision visualization.',
+        subheadline: 'Monitor multi-step AI agents, tool calls, and reasoning chains. Debug complex autonomous workflows with full execution traces and decision visualization.',
         isMobile: isMobile,
         children: [
           const SizedBox(height: AppSpacing.lg),
@@ -66,21 +65,30 @@ class DocsAgentsPage extends StatelessWidget {
                 value: 'Tracked',
                 label: 'Tool Calls',
                 accentColor: AppColors.purple500,
-                valueStyle: AppTypography.bodyMD.copyWith(color: AppColors.purple500, fontWeight: FontWeight.w600),
+                valueStyle: AppTypography.bodyMD.copyWith(
+                  color: AppColors.purple500,
+                  fontWeight: FontWeight.w600,
+                ),
                 constraints: const BoxConstraints(),
               ),
               DocStatCard(
                 value: 'Visualized',
                 label: 'Reasoning Chains',
                 accentColor: AppColors.purple500,
-                valueStyle: AppTypography.bodyMD.copyWith(color: AppColors.purple500, fontWeight: FontWeight.w600),
+                valueStyle: AppTypography.bodyMD.copyWith(
+                  color: AppColors.purple500,
+                  fontWeight: FontWeight.w600,
+                ),
                 constraints: const BoxConstraints(),
               ),
               DocStatCard(
                 value: 'Supported',
                 label: 'Multi-Agent',
                 accentColor: AppColors.purple500,
-                valueStyle: AppTypography.bodyMD.copyWith(color: AppColors.purple500, fontWeight: FontWeight.w600),
+                valueStyle: AppTypography.bodyMD.copyWith(
+                  color: AppColors.purple500,
+                  fontWeight: FontWeight.w600,
+                ),
                 constraints: const BoxConstraints(),
               ),
             ],
@@ -113,17 +121,19 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(bulletColor: AppColors.purple500, items: [
-                'Non-deterministic execution: Same input may produce different tool call sequences',
-                'Multi-turn reasoning: Extended context across many LLM calls',
-                'Tool orchestration: External system interactions within agent loops',
-                'Framework diversity: LangGraph, CrewAI, AutoGen, Claude Code have different patterns',
-              ]),
+              const DocBulletList(
+                bulletColor: AppColors.purple500,
+                items: [
+                  'Non-deterministic execution: Same input may produce different tool call sequences',
+                  'Multi-turn reasoning: Extended context across many LLM calls',
+                  'Tool orchestration: External system interactions within agent loops',
+                  'Framework diversity: LangGraph, CrewAI, AutoGen, Claude Code have different patterns',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Industry Insight',
-                message:
-                    '89% of teams have implemented observability for agents, but only 52% have implemented evaluations. This gap represents a critical blind spot.',
+                message: '89% of teams have implemented observability for agents, but only 52% have implemented evaluations. This gap represents a critical blind spot.',
               ),
             ],
           ),
@@ -201,8 +211,7 @@ class _DocsContent extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.warning(
                 title: 'Sensitive Data',
-                message:
-                    'Tool arguments and results may contain sensitive data. Enable capture only when needed and ensure proper data handling.',
+                message: 'Tool arguments and results may contain sensitive data. Enable capture only when needed and ensure proper data handling.',
               ),
             ],
           ),
@@ -235,8 +244,7 @@ class _DocsContent extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               const DocCallout.info(
                 title: 'Single vs Multi-Turn',
-                message:
-                    'Single-turn agents complete in one interaction. Multi-turn agents span multiple user exchanges. Internal agent-to-agent calls do NOT count as turns\u2014only end-user interactions define turn boundaries.',
+                message: 'Single-turn agents complete in one interaction. Multi-turn agents span multiple user exchanges. Internal agent-to-agent calls do NOT count as turns\u2014only end-user interactions define turn boundaries.',
               ),
             ],
           ),
@@ -255,12 +263,15 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(bulletColor: AppColors.purple500, items: [
-                'Multi-step execution with intermediate states',
-                'Tool calls that introduce external system interactions',
-                'Success depends on task completion, not just response quality',
-                'Reasoning chains that may be valid even if final output differs',
-              ]),
+              const DocBulletList(
+                bulletColor: AppColors.purple500,
+                items: [
+                  'Multi-step execution with intermediate states',
+                  'Tool calls that introduce external system interactions',
+                  'Success depends on task completion, not just response quality',
+                  'Reasoning chains that may be valid even if final output differs',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'The judge agent is endowed with similar capabilities:',
@@ -387,12 +398,15 @@ result = agent.invoke({"input": "Help me with..."})''',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DocBulletList(bulletColor: AppColors.purple500, items: [
-                'Set up distributed tracing \u2014 /docs/tracing',
-                'Configure alerting for agent failures \u2014 /docs/alerts',
-                'Explore the API for custom metrics \u2014 /api',
-                'Quick start guide \u2014 /docs/quickstart',
-              ]),
+              DocBulletList(
+                bulletColor: AppColors.purple500,
+                items: [
+                  'Set up distributed tracing \u2014 /docs/tracing',
+                  'Configure alerting for agent failures \u2014 /docs/alerts',
+                  'Explore the API for custom metrics \u2014 /api',
+                  'Quick start guide \u2014 /docs/quickstart',
+                ],
+              ),
             ],
           ),
         ),

@@ -5,11 +5,11 @@ import 'package:integrity_studio_ai/widgets/sections/cta_section.dart';
 import 'package:integrity_studio_ai/widgets/common/containers.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
+
 import '../../helpers/test_helpers.dart';
 import '../../helpers/test_constants.dart';
 
 void main() {
-
   group('CTASection', () {
     // CTASection may have animations, use pump() with duration
 
@@ -120,8 +120,7 @@ void main() {
     });
 
     group('responsive layout', () {
-      testWidgets('uses the large headline from the tablet breakpoint up',
-          (tester) async {
+      testWidgets('uses the large headline from the tablet breakpoint up', (tester) async {
         setTabletSize(tester);
 
         await tester.pumpWidget(

@@ -8,6 +8,7 @@ import 'package:integrity_studio_ai/pages/docs_observability_page.dart';
 import 'package:integrity_studio_ai/pages/docs_interoperability_page.dart';
 import 'package:integrity_studio_ai/pages/docs_alerts_page.dart';
 import 'package:integrity_studio_ai/pages/docs_api_page.dart';
+
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
 
@@ -20,7 +21,6 @@ import 'helpers/integration_test_helpers.dart';
 /// 4. Test breadcrumb navigation
 /// 5. Test back button behavior
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
   });
@@ -209,8 +209,7 @@ void main() {
           ),
           GoRoute(
             path: '/',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Home'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Home'))),
           ),
         ],
       );
@@ -244,8 +243,7 @@ void main() {
           ),
           GoRoute(
             path: '/docs/compliance',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Compliance'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Compliance'))),
           ),
         ],
       );

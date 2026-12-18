@@ -43,31 +43,38 @@ void main() {
 
   group('SendRequestSchema contract', () {
     /// Links to: workers/sender-worker/src/types.ts:82–92
-    test('sends action, name, email and the request id, with no tier or extras, when orgName is null', () async {
-      adapter.stubJson('POST', receiverSuccess.body);
+    test(
+      'sends action, name, email and the request id, with no tier or extras, when orgName is null',
+      () async {
+        adapter.stubJson('POST', receiverSuccess.body);
 
-      const event = ProvisioningEvent(
-        action: 'provision_api_key',
-        name: 'alice',
-        email: 'alice@example.com',
-      );
-      const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
+        const event = ProvisioningEvent(
+          action: 'provision_api_key',
+          name: 'alice',
+          email: 'alice@example.com',
+        );
+        const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
-      // Act
-      final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
+        // Act
+        final result = await ProvisioningService.sendEvent(
+          event,
+          jwt: jwt,
+          requestId: contractRequestId,
+        );
 
-      // Assert: the receiver's success body is read as a success
-      expect(result, isA<ProvisioningSuccess>());
-      // Assert: POST body matches SendRequestSchema (no org_name when null)
-      expect(adapter.jsonBodies('POST').last, {
-        'action': 'provision_api_key',
-        'name': 'alice',
-        'email': 'alice@example.com',
-        // The idempotency key for this click (sign-up review S8).
-        'request_id': contractRequestId,
-        // org_name defaults to email domain in sender-worker schema, but we don't send it
-      });
-    });
+        // Assert: the receiver's success body is read as a success
+        expect(result, isA<ProvisioningSuccess>());
+        // Assert: POST body matches SendRequestSchema (no org_name when null)
+        expect(adapter.jsonBodies('POST').last, {
+          'action': 'provision_api_key',
+          'name': 'alice',
+          'email': 'alice@example.com',
+          // The idempotency key for this click (sign-up review S8).
+          'request_id': contractRequestId,
+          // org_name defaults to email domain in sender-worker schema, but we don't send it
+        });
+      },
+    );
 
     test('sends org_name in snake_case when provided', () async {
       adapter.stubJson('POST', receiverSuccess.body);
@@ -81,7 +88,11 @@ void main() {
       const jwt = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9';
 
       // Act
-      final result = await ProvisioningService.sendEvent(event, jwt: jwt, requestId: contractRequestId);
+      final result = await ProvisioningService.sendEvent(
+        event,
+        jwt: jwt,
+        requestId: contractRequestId,
+      );
 
       // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
@@ -151,8 +162,7 @@ void main() {
       // Assert: the receiver's success body is read as a success
       expect(result, isA<ProvisioningSuccess>());
       // Assert: the request declares a JSON body, and the body decodes as one
-      expect(adapter.requestLog.last.headers[Headers.contentTypeHeader],
-          Headers.jsonContentType);
+      expect(adapter.requestLog.last.headers[Headers.contentTypeHeader], Headers.jsonContentType);
       expect(adapter.jsonBodies('POST').last, isA<Map<String, dynamic>>());
     });
   });
@@ -276,7 +286,8 @@ void main() {
     });
 
     test('non-200 status returns false', () async {
-      adapter.stubJson('GET',
+      adapter.stubJson(
+        'GET',
         {'ok': true, 'service': 'api-provisioning-receiver'},
         statusCode: 500,
       );
@@ -316,8 +327,10 @@ void main() {
         final error = result as ProvisioningError;
         expect(error.code, answer.body['code']);
         expect(error.reason, answer.body['reason']);
-        expect(error.details.retryAfterSeconds,
-            (answer.body['details'] as Map<String, dynamic>?)?['retryAfterSeconds']);
+        expect(
+          error.details.retryAfterSeconds,
+          (answer.body['details'] as Map<String, dynamic>?)?['retryAfterSeconds'],
+        );
         // Outcome-unknown keeps the request id for the next click: after a retried 5xx,
         // or when the receiver says a key may be live.
         expect(

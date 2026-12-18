@@ -140,16 +140,12 @@ class _BlogPostCardState extends State<_BlogPostCard> {
       onExit: (_) => setState(() => _isHovered = false),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        transform: _isHovered
-            ? Matrix4.translationValues(0, -4, 0)
-            : Matrix4.identity(),
+        transform: _isHovered ? Matrix4.translationValues(0, -4, 0) : Matrix4.identity(),
         decoration: BoxDecoration(
           color: AppColors.gray800,
           borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
           border: Border.all(
-            color: _isHovered
-                ? AppColors.blue500.withValues(alpha: 0.5)
-                : AppColors.gray700,
+            color: _isHovered ? AppColors.blue500.withValues(alpha: 0.5) : AppColors.gray700,
           ),
           boxShadow: _isHovered
               ? [
@@ -324,9 +320,7 @@ class _BlogPostCardState extends State<_BlogPostCard> {
                               setState(() => _isExpanded = !_isExpanded);
                             },
                             icon: Icon(
-                              _isExpanded
-                                  ? LucideIcons.chevronUp
-                                  : LucideIcons.chevronDown,
+                              _isExpanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
                               size: 16,
                             ),
                             label: Text(_isExpanded ? 'Hide Articles' : 'View Articles'),
@@ -338,7 +332,8 @@ class _BlogPostCardState extends State<_BlogPostCard> {
                           GradientButton(
                             text: 'Read Article',
                             icon: LucideIcons.arrowRight,
-                            onPressed: () => _navigateToPost(context, widget.post.url, widget.post.isInternal),
+                            onPressed: () =>
+                                _navigateToPost(context, widget.post.url, widget.post.isInternal),
                           ),
                       ],
                     )
@@ -364,9 +359,7 @@ class _BlogPostCardState extends State<_BlogPostCard> {
                               setState(() => _isExpanded = !_isExpanded);
                             },
                             icon: Icon(
-                              _isExpanded
-                                  ? LucideIcons.chevronUp
-                                  : LucideIcons.chevronDown,
+                              _isExpanded ? LucideIcons.chevronUp : LucideIcons.chevronDown,
                               size: 16,
                             ),
                             label: Text(_isExpanded ? 'Hide Articles' : 'View Articles'),
@@ -378,7 +371,8 @@ class _BlogPostCardState extends State<_BlogPostCard> {
                           GradientButton(
                             text: 'Read Article',
                             icon: LucideIcons.arrowRight,
-                            onPressed: () => _navigateToPost(context, widget.post.url, widget.post.isInternal),
+                            onPressed: () =>
+                                _navigateToPost(context, widget.post.url, widget.post.isInternal),
                           ),
                       ],
                     ),
@@ -419,9 +413,7 @@ class _BlogPostCardState extends State<_BlogPostCard> {
                     ],
                   ),
                 ),
-                crossFadeState: _isExpanded
-                    ? CrossFadeState.showSecond
-                    : CrossFadeState.showFirst,
+                crossFadeState: _isExpanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
                 duration: const Duration(milliseconds: 200),
               ),
           ],
@@ -474,61 +466,61 @@ class _SeriesArticleItemState extends State<_SeriesArticleItem> {
               horizontal: AppSpacing.xl,
               vertical: AppSpacing.md,
             ),
-          decoration: BoxDecoration(
-            color: _isHovered ? AppColors.gray800 : Colors.transparent,
-            borderRadius: widget.isLast
-                ? const BorderRadius.only(
-                    bottomLeft: Radius.circular(AppSpacing.radiusLG),
-                    bottomRight: Radius.circular(AppSpacing.radiusLG),
-                  )
-                : null,
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 32,
-                height: 32,
-                decoration: BoxDecoration(
-                  color: _isHovered
-                      ? AppColors.blue500.withValues(alpha: 0.2)
-                      : AppColors.gray800,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+            decoration: BoxDecoration(
+              color: _isHovered ? AppColors.gray800 : Colors.transparent,
+              borderRadius: widget.isLast
+                  ? const BorderRadius.only(
+                      bottomLeft: Radius.circular(AppSpacing.radiusLG),
+                      bottomRight: Radius.circular(AppSpacing.radiusLG),
+                    )
+                  : null,
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: _isHovered
+                        ? AppColors.blue500.withValues(alpha: 0.2)
+                        : AppColors.gray800,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+                  ),
+                  child: Icon(
+                    LucideIcons.fileText,
+                    size: 16,
+                    color: _isHovered ? AppColors.blue400 : AppColors.gray400,
+                  ),
                 ),
-                child: Icon(
-                  LucideIcons.fileText,
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        widget.title,
+                        style: AppTypography.bodySM.copyWith(
+                          color: _isHovered ? Colors.white : AppColors.gray300,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Text(
+                        widget.description,
+                        style: AppTypography.caption.copyWith(
+                          color: AppColors.gray400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  LucideIcons.externalLink,
                   size: 16,
-                  color: _isHovered ? AppColors.blue400 : AppColors.gray400,
+                  color: _isHovered ? AppColors.blue400 : AppColors.gray500,
                 ),
-              ),
-              const SizedBox(width: AppSpacing.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      widget.title,
-                      style: AppTypography.bodySM.copyWith(
-                        color: _isHovered ? Colors.white : AppColors.gray300,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    Text(
-                      widget.description,
-                      style: AppTypography.caption.copyWith(
-                        color: AppColors.gray400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                LucideIcons.externalLink,
-                size: 16,
-                color: _isHovered ? AppColors.blue400 : AppColors.gray500,
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );

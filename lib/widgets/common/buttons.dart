@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
 
@@ -44,8 +45,7 @@ mixin HoverableButtonMixin<T extends StatefulWidget> on State<T> {
   bool get isDisabled;
 
   /// Mouse cursor based on disabled state
-  MouseCursor get cursor =>
-      isDisabled ? SystemMouseCursors.forbidden : SystemMouseCursors.click;
+  MouseCursor get cursor => isDisabled ? SystemMouseCursors.forbidden : SystemMouseCursors.click;
 
   /// Handle hover state change
   void setHovered(bool hovered) {
@@ -162,9 +162,7 @@ const EdgeInsets kButtonPadding = EdgeInsets.symmetric(
 
 /// Hover lift transform for elevated buttons
 Matrix4 hoverLiftTransform(bool isHovered, bool isDisabled) {
-  return isHovered && !isDisabled
-      ? Matrix4.translationValues(0.0, -2.0, 0.0)
-      : Matrix4.identity();
+  return isHovered && !isDisabled ? Matrix4.translationValues(0.0, -2.0, 0.0) : Matrix4.identity();
 }
 
 // =============================================================================
@@ -197,29 +195,27 @@ abstract class BaseActionButton extends StatefulWidget {
 /// the padded content body, the primary gradient fill, and the hoverable
 /// wrapper. Concrete states supply only their distinct decoration (and, for
 /// the animated variant, their own build body).
-abstract class BaseActionButtonState<T extends BaseActionButton>
-    extends State<T> with HoverableButtonMixin<T> {
+abstract class BaseActionButtonState<T extends BaseActionButton> extends State<T>
+    with HoverableButtonMixin<T> {
   @override
   bool get isDisabled => widget.isLoading || widget.onPressed == null;
 
   /// Primary gradient fill shared by [GradientButton] and
   /// [AnimatedGradientBorderButton]: gradient + drop shadow + focus ring.
   BoxDecoration get gradientFillDecoration => BoxDecoration(
-        gradient:
-            isDisabled ? AppColors.disabledGradient : AppColors.primaryGradient,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
-        boxShadow: isDisabled
-            ? []
-            : [
-                BoxShadow(
-                  color: AppColors.shadowBlue,
-                  blurRadius: isHovered ? 24 : 16,
-                  offset: Offset(0, isHovered ? 6 : 4),
-                ),
-              ],
-        border:
-            isFocused ? Border.all(color: AppColors.blue400, width: 2) : null,
-      );
+    gradient: isDisabled ? AppColors.disabledGradient : AppColors.primaryGradient,
+    borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+    boxShadow: isDisabled
+        ? []
+        : [
+            BoxShadow(
+              color: AppColors.shadowBlue,
+              blurRadius: isHovered ? 24 : 16,
+              offset: Offset(0, isHovered ? 6 : 4),
+            ),
+          ],
+    border: isFocused ? Border.all(color: AppColors.blue400, width: 2) : null,
+  );
 
   /// The padded inner body: full-width aware, standard padding, [ButtonContent].
   Widget buildButtonBody({
@@ -253,8 +249,7 @@ abstract class BaseActionButtonState<T extends BaseActionButton>
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         curve: Curves.easeOut,
-        transform:
-            applyHoverLift ? hoverLiftTransform(isHovered, isDisabled) : null,
+        transform: applyHoverLift ? hoverLiftTransform(isHovered, isDisabled) : null,
         decoration: decoration,
         child: buildButtonBody(textColor: textColor),
       ),
@@ -289,12 +284,10 @@ class AnimatedGradientBorderButton extends BaseActionButton {
   });
 
   @override
-  State<AnimatedGradientBorderButton> createState() =>
-      _AnimatedGradientBorderButtonState();
+  State<AnimatedGradientBorderButton> createState() => _AnimatedGradientBorderButtonState();
 }
 
-class _AnimatedGradientBorderButtonState
-    extends BaseActionButtonState<AnimatedGradientBorderButton>
+class _AnimatedGradientBorderButtonState extends BaseActionButtonState<AnimatedGradientBorderButton>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
 
@@ -310,13 +303,12 @@ class _AnimatedGradientBorderButtonState
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (reduceMotion) {
       _controller.stop();
       _controller.reset();
-    // Guard against re-entrant calls on subsequent dependency changes
-    // (e.g., theme or MediaQuery updates after initial mount).
+      // Guard against re-entrant calls on subsequent dependency changes
+      // (e.g., theme or MediaQuery updates after initial mount).
     } else if (!_controller.isAnimating) {
       _controller.repeat();
     }
@@ -330,8 +322,7 @@ class _AnimatedGradientBorderButtonState
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
     return buildHoverableButton(
       onTap: widget.onPressed,
@@ -341,9 +332,7 @@ class _AnimatedGradientBorderButtonState
         curve: Curves.easeOut,
         transform: hoverLiftTransform(isHovered, isDisabled),
         child: AnimatedBuilder(
-          animation: reduceMotion
-              ? const AlwaysStoppedAnimation(0.0)
-              : _controller,
+          animation: reduceMotion ? const AlwaysStoppedAnimation(0.0) : _controller,
           builder: (context, child) {
             return CustomPaint(
               painter: _GradientBorderPainter(
@@ -486,22 +475,20 @@ class OutlineButton extends BaseActionButton {
 }
 
 class _OutlineButtonState extends BaseActionButtonState<OutlineButton> {
-  Color get _textColor =>
-      isDisabled ? AppColors.gray500 : AppColors.textPrimary;
+  Color get _textColor => isDisabled ? AppColors.gray500 : AppColors.textPrimary;
 
   BoxDecoration get _outlineDecoration => BoxDecoration(
-        color:
-            isHovered && !isDisabled ? AppColors.gray800 : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
-        border: Border.all(
-          color: isFocused
-              ? AppColors.blue400
-              : isHovered && !isDisabled
-                  ? AppColors.blue500
-                  : AppColors.gray700,
-          width: isFocused ? 2 : 1,
-        ),
-      );
+    color: isHovered && !isDisabled ? AppColors.gray800 : Colors.transparent,
+    borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+    border: Border.all(
+      color: isFocused
+          ? AppColors.blue400
+          : isHovered && !isDisabled
+          ? AppColors.blue500
+          : AppColors.gray700,
+      width: isFocused ? 2 : 1,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -553,9 +540,7 @@ class _AppTextButtonState extends State<AppTextButton> {
       enabled: !isDisabled,
       label: widget.semanticLabel ?? widget.text,
       child: MouseRegion(
-        cursor: isDisabled
-            ? SystemMouseCursors.basic
-            : SystemMouseCursors.click,
+        cursor: isDisabled ? SystemMouseCursors.basic : SystemMouseCursors.click,
         onEnter: (_) => setState(() => _isHovered = true),
         onExit: (_) => setState(() => _isHovered = false),
         child: GestureDetector(
@@ -575,8 +560,7 @@ class _AppTextButtonState extends State<AppTextButton> {
                 widget.text,
                 style: AppTypography.link.copyWith(
                   color: isDisabled ? AppColors.gray500 : AppColors.textLink,
-                  decoration:
-                      _isHovered ? TextDecoration.underline : TextDecoration.none,
+                  decoration: _isHovered ? TextDecoration.underline : TextDecoration.none,
                 ),
               ),
               if (widget.icon != null && !widget.iconLeading) ...[

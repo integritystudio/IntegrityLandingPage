@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/pages/careers_page.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_constants.dart';
 import '../helpers/test_helpers.dart';
 
@@ -17,13 +18,12 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        CareersPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-        desktopSize: TestScreenSizes.desktopLarge,
-        clearOverflow: true,
-      );
+  }) => tester.pumpPage(
+    CareersPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+    desktopSize: TestScreenSizes.desktopLarge,
+    clearOverflow: true,
+  );
 
   /// Helper to scroll and clear overflow exceptions
   Future<void> scrollDown(WidgetTester tester, double offset) async {
@@ -187,13 +187,10 @@ void main() {
         expectedTitle: 'Careers at ${CompanyInfo.name}',
         includeTablet: true,
       );
-
-
     });
 
     group('footer section', () {
-      testWidgets('includes FooterSection widget when scrolled into view',
-          (tester) async {
+      testWidgets('includes FooterSection widget when scrolled into view', (tester) async {
         await pumpCareersPage(tester);
 
         // Scroll to the bottom to make footer visible
@@ -243,8 +240,7 @@ void main() {
     });
 
     group('icons', () {
-      testWidgets('renders briefcase icon in no openings section',
-          (tester) async {
+      testWidgets('renders briefcase icon in no openings section', (tester) async {
         await pumpCareersPage(tester);
 
         expect(find.byIcon(LucideIcons.briefcase), findsOneWidget);
@@ -300,6 +296,5 @@ void main() {
         expect(find.byType(SelectionArea), findsOneWidget);
       });
     });
-
   });
 }

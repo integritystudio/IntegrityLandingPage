@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/config/content/constants.dart';
 import 'package:integrity_studio_ai/widgets/navigation/shared_app_bar.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../../helpers/test_constants.dart';
 import '../../helpers/test_helpers.dart';
 
@@ -55,28 +56,35 @@ void main() {
 
     testWidgets('shows More button when nav items exceed $kMaxInlineNavItems', (tester) async {
       setDesktopSize(tester);
-      await tester.pumpWidget(
-          _makeApp(SharedAppBar(navItems: _items(kMaxInlineNavItems + 2))));
+      await tester.pumpWidget(_makeApp(SharedAppBar(navItems: _items(kMaxInlineNavItems + 2))));
       await tester.pump();
 
       expect(find.text('More'), findsOneWidget);
     });
 
-    testWidgets('inline shows first $kMaxInlineNavItems items; overflow items hidden until popup opened',
-        (tester) async {
-      setDesktopSize(tester);
-      final navItems = _items(kMaxInlineNavItems + 2);
-      await tester.pumpWidget(_makeApp(SharedAppBar(navItems: navItems)));
-      await tester.pump();
+    testWidgets(
+      'inline shows first $kMaxInlineNavItems items; overflow items hidden until popup opened',
+      (tester) async {
+        setDesktopSize(tester);
+        final navItems = _items(kMaxInlineNavItems + 2);
+        await tester.pumpWidget(_makeApp(SharedAppBar(navItems: navItems)));
+        await tester.pump();
 
-      for (var i = 0; i < kMaxInlineNavItems; i++) {
-        expect(find.text('Item$i'), findsOneWidget, reason: 'Item$i should be inline');
-      }
-      expect(find.text('Item$kMaxInlineNavItems'), findsNothing,
-          reason: 'Item$kMaxInlineNavItems should be in overflow popup');
-      expect(find.text('Item${kMaxInlineNavItems + 1}'), findsNothing,
-          reason: 'Item${kMaxInlineNavItems + 1} should be in overflow popup');
-    });
+        for (var i = 0; i < kMaxInlineNavItems; i++) {
+          expect(find.text('Item$i'), findsOneWidget, reason: 'Item$i should be inline');
+        }
+        expect(
+          find.text('Item$kMaxInlineNavItems'),
+          findsNothing,
+          reason: 'Item$kMaxInlineNavItems should be in overflow popup',
+        );
+        expect(
+          find.text('Item${kMaxInlineNavItems + 1}'),
+          findsNothing,
+          reason: 'Item${kMaxInlineNavItems + 1} should be in overflow popup',
+        );
+      },
+    );
 
     testWidgets('overflow popup reveals extra items when opened', (tester) async {
       setDesktopSize(tester);
@@ -93,8 +101,9 @@ void main() {
   });
 
   group('SharedAppBar mobile nav semantics', () {
-    testWidgets('hamburger menu has Navigation menu semantics label at mobile viewport',
-        (tester) async {
+    testWidgets('hamburger menu has Navigation menu semantics label at mobile viewport', (
+      tester,
+    ) async {
       setMobileSize(tester);
       await tester.pumpWidget(_makeApp(SharedAppBar(navItems: _items(3))));
       await tester.pump();
@@ -105,8 +114,9 @@ void main() {
       );
     });
 
-    testWidgets('popup menu items have Navigate to semantics labels when menu opened',
-        (tester) async {
+    testWidgets('popup menu items have Navigate to semantics labels when menu opened', (
+      tester,
+    ) async {
       setMobileSize(tester);
       final navItems = [
         NavItem(text: 'Features', onTap: () {}),
@@ -146,16 +156,14 @@ void main() {
 
     for (final entry in desktopSizes.entries) {
       group('on ${entry.key}', () {
-        testWidgets('renders shield icon and company name in title',
-            (tester) async {
+        testWidgets('renders shield icon and company name in title', (tester) async {
           await pumpSubPageAppBar(tester, entry.value);
 
           expect(inAppBar(find.byIcon(LucideIcons.shield)), findsOneWidget);
           expect(inAppBar(find.text(CompanyInfo.name)), findsOneWidget);
         });
 
-        testWidgets('renders nav links and Get Started inline, no menu',
-            (tester) async {
+        testWidgets('renders nav links and Get Started inline, no menu', (tester) async {
           await pumpSubPageAppBar(tester, entry.value);
 
           for (final label in subPageNavLabels) {
@@ -175,8 +183,7 @@ void main() {
     }
 
     group('on mobile', () {
-      testWidgets('replaces nav links and Get Started with a popup menu',
-          (tester) async {
+      testWidgets('replaces nav links and Get Started with a popup menu', (tester) async {
         await pumpSubPageAppBar(tester, TestScreenSizes.mobile);
 
         expect(inAppBar(find.byIcon(LucideIcons.menu)), findsOneWidget);

@@ -5,6 +5,7 @@ import 'package:integrity_studio_ai/pages/contact_page.dart';
 import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:integrity_studio_ai/widgets/sections/marketing_hero_section.dart';
+
 import '../helpers/test_constants.dart';
 import '../helpers/test_content.dart';
 import '../helpers/test_helpers.dart';
@@ -21,12 +22,11 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        ContactPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-        clearOverflow: true,
-      );
+  }) => tester.pumpPage(
+    ContactPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+    clearOverflow: true,
+  );
 
   group('ContactPage', () {
     group('constructor', () {
@@ -70,7 +70,9 @@ void main() {
       // its own; counting "Get in Touch" cannot tell which key the hero reads.
       testWidgets('headlines the hero with contact.hero_headline', (tester) async {
         const heroHeadline = 'Talk to Us';
-        withContent(await realContentWith('hero_headline: "Get in Touch"', 'hero_headline: "$heroHeadline"'));
+        withContent(
+          await realContentWith('hero_headline: "Get in Touch"', 'hero_headline: "$heroHeadline"'),
+        );
         await pumpContactPage(tester);
         expect(
           find.descendant(of: find.byType(MarketingHeroSection), matching: find.text(heroHeadline)),

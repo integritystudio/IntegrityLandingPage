@@ -86,14 +86,11 @@ class AppSpacing {
   static EdgeInsets get paddingLG => const EdgeInsets.all(lg);
   static EdgeInsets get paddingXL => const EdgeInsets.all(xl);
 
-  static EdgeInsets get horizontalMD =>
-      const EdgeInsets.symmetric(horizontal: md);
-  static EdgeInsets get horizontalLG =>
-      const EdgeInsets.symmetric(horizontal: lg);
+  static EdgeInsets get horizontalMD => const EdgeInsets.symmetric(horizontal: md);
+  static EdgeInsets get horizontalLG => const EdgeInsets.symmetric(horizontal: lg);
   static EdgeInsets get verticalMD => const EdgeInsets.symmetric(vertical: md);
   static EdgeInsets get verticalLG => const EdgeInsets.symmetric(vertical: lg);
-  static EdgeInsets get verticalSection =>
-      const EdgeInsets.symmetric(vertical: section);
+  static EdgeInsets get verticalSection => const EdgeInsets.symmetric(vertical: section);
 }
 
 /// Breakpoints for responsive design
@@ -123,8 +120,7 @@ class ResponsiveUtils {
   static bool isDesktop(BuildContext context) =>
       MediaQuery.of(context).size.width >= Breakpoints.desktop;
 
-  static bool isWide(BuildContext context) =>
-      MediaQuery.of(context).size.width >= Breakpoints.wide;
+  static bool isWide(BuildContext context) => MediaQuery.of(context).size.width >= Breakpoints.wide;
 
   static T responsive<T>(
     BuildContext context, {

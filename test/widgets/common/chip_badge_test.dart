@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/common/chip_badge.dart';
 import 'package:integrity_studio_ai/theme/colors.dart';
 import 'package:integrity_studio_ai/theme/spacing.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -52,29 +53,35 @@ void main() {
       });
 
       testWidgets('renders description text when provided', (tester) async {
-        await tester.pumpWidget(buildChipBadge(
-          label: 'Title',
-          description: 'Some description',
-        ));
+        await tester.pumpWidget(
+          buildChipBadge(
+            label: 'Title',
+            description: 'Some description',
+          ),
+        );
         expect(find.text('Title'), findsOneWidget);
         expect(find.text('Some description'), findsOneWidget);
       });
 
       testWidgets('does not render description text when null', (tester) async {
-        await tester.pumpWidget(buildChipBadge(
-          label: 'Label Only',
-          description: null,
-        ));
+        await tester.pumpWidget(
+          buildChipBadge(
+            label: 'Label Only',
+            description: null,
+          ),
+        );
         expect(find.text('Label Only'), findsOneWidget);
         // Only one Text widget should be present (label)
         expect(find.byType(Text), findsOneWidget);
       });
 
       testWidgets('renders Column when description is provided', (tester) async {
-        await tester.pumpWidget(buildChipBadge(
-          label: 'Title',
-          description: 'Detail',
-        ));
+        await tester.pumpWidget(
+          buildChipBadge(
+            label: 'Title',
+            description: 'Detail',
+          ),
+        );
         // Column containing both label and description
         final columns = tester
             .widgetList<Column>(find.byType(Column))
@@ -91,10 +98,12 @@ void main() {
     group('accentColor', () {
       testWidgets('icon uses accentColor', (tester) async {
         const accent = AppColors.purple500;
-        await tester.pumpWidget(buildChipBadge(
-          icon: LucideIcons.star,
-          accentColor: accent,
-        ));
+        await tester.pumpWidget(
+          buildChipBadge(
+            icon: LucideIcons.star,
+            accentColor: accent,
+          ),
+        );
         final icon = tester.widget<Icon>(find.byIcon(LucideIcons.star));
         expect(icon.color, equals(accent));
       });
@@ -110,8 +119,7 @@ void main() {
         await tester.pumpWidget(buildChipBadge(accentColor: accent));
 
         final expectedBg = accent.withValues(alpha: 0.15);
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasExpectedBg = containers.any((c) {
           final dec = c.decoration;
           return dec is BoxDecoration && dec.color == expectedBg;
@@ -130,8 +138,7 @@ void main() {
         await tester.pumpWidget(buildChipBadge(accentColor: accent));
 
         final expectedBorder = accent.withValues(alpha: 0.5);
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasExpectedBorder = containers.any((c) {
           final dec = c.decoration;
           if (dec is! BoxDecoration) return false;
@@ -151,13 +158,11 @@ void main() {
       testWidgets('defaults to pill shape (radiusFull)', (tester) async {
         await tester.pumpWidget(buildChipBadge());
 
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasPill = containers.any((c) {
           final dec = c.decoration;
           return dec is BoxDecoration &&
-              dec.borderRadius ==
-                  BorderRadius.circular(AppSpacing.radiusFull);
+              dec.borderRadius == BorderRadius.circular(AppSpacing.radiusFull);
         });
         expect(hasPill, isTrue);
       });
@@ -168,12 +173,10 @@ void main() {
           buildChipBadge(borderRadius: customRadius),
         );
 
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasCustomRadius = containers.any((c) {
           final dec = c.decoration;
-          return dec is BoxDecoration &&
-              dec.borderRadius == BorderRadius.circular(customRadius);
+          return dec is BoxDecoration && dec.borderRadius == BorderRadius.circular(customRadius);
         });
         expect(hasCustomRadius, isTrue);
       });
@@ -188,8 +191,7 @@ void main() {
         const customPadding = EdgeInsets.all(AppSpacing.xl);
         await tester.pumpWidget(buildChipBadge(padding: customPadding));
 
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasCustomPadding = containers.any((c) => c.padding == customPadding);
         expect(hasCustomPadding, isTrue);
       });
@@ -218,8 +220,7 @@ void main() {
         const customBg = AppColors.gray800;
         await tester.pumpWidget(buildChipBadge(backgroundColor: customBg));
 
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasCustomBg = containers.any((c) {
           final dec = c.decoration;
           return dec is BoxDecoration && dec.color == customBg;
@@ -231,8 +232,7 @@ void main() {
         const customBorder = AppColors.cyan400;
         await tester.pumpWidget(buildChipBadge(borderColor: customBorder));
 
-        final containers =
-            tester.widgetList<Container>(find.byType(Container));
+        final containers = tester.widgetList<Container>(find.byType(Container));
         final hasCustomBorder = containers.any((c) {
           final dec = c.decoration;
           if (dec is! BoxDecoration) return false;

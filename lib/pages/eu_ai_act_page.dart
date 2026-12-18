@@ -63,8 +63,7 @@ class EuAiActPage extends StatelessWidget {
               badgeIcon: LucideIcons.scale,
               badgeText: 'EU Regulation 2024/1689',
               headline: 'EU AI Act Observability Requirements',
-              subheadline:
-                  'Comprehensive guide to logging, documentation, and observability requirements for LLM and GenAI systems under the EU AI Act.',
+              subheadline: 'Comprehensive guide to logging, documentation, and observability requirements for LLM and GenAI systems under the EU AI Act.',
               extraContent: Wrap(
                 spacing: AppSpacing.md,
                 runSpacing: AppSpacing.md,
@@ -271,7 +270,10 @@ class _DocsContent extends StatelessWidget {
                 headers: ['Element', 'Description'],
                 rows: [
                   ['Technical Means', 'Infrastructure, tools, usage instructions for integration'],
-                  ['Design Specifications', 'Training methodologies, key design choices, rationale'],
+                  [
+                    'Design Specifications',
+                    'Training methodologies, key design choices, rationale',
+                  ],
                   ['Optimization', 'What the model optimizes for, parameter relevance'],
                 ],
               ),
@@ -445,7 +447,8 @@ class _DocsContent extends StatelessWidget {
             children: [
               DocCallout.danger(
                 title: 'Significant Financial Penalties',
-                message: 'Non-compliance can result in substantial fines based on violation severity.',
+                message:
+                    'Non-compliance can result in substantial fines based on violation severity.',
               ),
               SizedBox(height: AppSpacing.lg),
               DocTable(

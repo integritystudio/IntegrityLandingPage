@@ -45,7 +45,6 @@ abstract final class SentryConfig {
 
   /// Percentage of transactions to sample for performance monitoring.
   static const tracesSampleRate = 0.2;
-
 }
 
 /// Langtrace configuration for Claude Code subscription-based API key.
@@ -101,12 +100,14 @@ Future<void> main() async {
   try {
     await ContentLoader.load();
   } on ContentLoadException catch (e, stackTrace) {
-    FlutterError.reportError(FlutterErrorDetails(
-      exception: e,
-      stack: stackTrace,
-      library: 'content_loader',
-      context: ErrorDescription('loading content.yaml at app startup'),
-    ));
+    FlutterError.reportError(
+      FlutterErrorDetails(
+        exception: e,
+        stack: stackTrace,
+        library: 'content_loader',
+        context: ErrorDescription('loading content.yaml at app startup'),
+      ),
+    );
     rethrow;
   }
 

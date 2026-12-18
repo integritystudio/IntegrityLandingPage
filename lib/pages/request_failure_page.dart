@@ -44,8 +44,8 @@ class _RequestFailurePageState extends State<RequestFailurePage> {
     if (error == null) return false;
     final lowerError = error.toLowerCase();
     return lowerError.contains('already') ||
-           lowerError.contains('exists') ||
-           lowerError.contains('duplicate');
+        lowerError.contains('exists') ||
+        lowerError.contains('duplicate');
   }
 
   @override
@@ -146,7 +146,7 @@ class _RequestFailurePageContent extends StatelessWidget {
     if (error == null) return false;
     final lowerError = error.toLowerCase();
     return lowerError.contains('already') ||
-           lowerError.contains('exists') ||
-           lowerError.contains('duplicate');
+        lowerError.contains('exists') ||
+        lowerError.contains('duplicate');
   }
 }

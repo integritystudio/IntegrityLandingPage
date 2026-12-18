@@ -83,18 +83,18 @@ class FormTextField extends StatelessWidget {
   });
 
   TextInputType get _keyboardType => switch (type) {
-        FormTextFieldType.text => TextInputType.text,
-        FormTextFieldType.email => TextInputType.emailAddress,
-        FormTextFieldType.phone => TextInputType.phone,
-        FormTextFieldType.url => TextInputType.url,
-      };
+    FormTextFieldType.text => TextInputType.text,
+    FormTextFieldType.email => TextInputType.emailAddress,
+    FormTextFieldType.phone => TextInputType.phone,
+    FormTextFieldType.url => TextInputType.url,
+  };
 
   String? get _defaultAutofillHint => switch (type) {
-        FormTextFieldType.text => null,
-        FormTextFieldType.email => AutofillHints.email,
-        FormTextFieldType.phone => AutofillHints.telephoneNumber,
-        FormTextFieldType.url => AutofillHints.url,
-      };
+    FormTextFieldType.text => null,
+    FormTextFieldType.email => AutofillHints.email,
+    FormTextFieldType.phone => AutofillHints.telephoneNumber,
+    FormTextFieldType.url => AutofillHints.url,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -126,8 +126,8 @@ class FormTextField extends StatelessWidget {
           autofillHints: autofillHint != null
               ? [autofillHint!]
               : _defaultAutofillHint != null
-                  ? [_defaultAutofillHint!]
-                  : null,
+              ? [_defaultAutofillHint!]
+              : null,
           decoration: InputDecoration(
             hintText: placeholder,
             hintStyle: AppTypography.bodyMD.copyWith(
@@ -304,11 +304,7 @@ class FormTextArea extends StatelessWidget {
           maxLength: maxLength,
           buildCounter: showCharacterCount && maxLength != null
               ? null
-              : (context,
-                      {required currentLength,
-                      required isFocused,
-                      required maxLength}) =>
-                  null,
+              : (context, {required currentLength, required isFocused, required maxLength}) => null,
           decoration: InputDecoration(
             hintText: placeholder,
             hintStyle: AppTypography.bodyMD.copyWith(

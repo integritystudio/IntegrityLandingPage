@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/pages/request_success_page.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -16,13 +17,12 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        RequestSuccessPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-        desktopSize: TestScreenSizes.desktopLarge,
-        clearOverflow: true,
-      );
+  }) => tester.pumpPage(
+    RequestSuccessPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+    desktopSize: TestScreenSizes.desktopLarge,
+    clearOverflow: true,
+  );
 
   /// Helper to scroll and clear overflow exceptions
   Future<void> scrollDown(WidgetTester tester, double offset) async {
@@ -162,13 +162,10 @@ void main() {
         expectedTitle: 'Request Received',
         includeTablet: true,
       );
-
-
     });
 
     group('footer section', () {
-      testWidgets('includes FooterSection widget when scrolled into view',
-          (tester) async {
+      testWidgets('includes FooterSection widget when scrolled into view', (tester) async {
         await pumpRequestSuccessPage(tester);
 
         await scrollDown(tester, 800);

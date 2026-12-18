@@ -44,8 +44,7 @@ class ServicesSection extends StatelessWidget {
   });
 
   // Use content from widget or fallback to AppContent
-  ServicesContent get _content =>
-      content.services.isEmpty ? AppContent.services : content;
+  ServicesContent get _content => content.services.isEmpty ? AppContent.services : content;
 
   @override
   Widget build(BuildContext context) {
@@ -80,12 +79,14 @@ class ServicesSection extends StatelessWidget {
             tabletColumns: 2,
             desktopColumns: 3,
             children: _content.services
-                .map((service) => _ServiceCard(
-                      service: service,
-                      onTap: () {
-                        AnalyticsService.trackFeatureInteraction(service.title);
-                      },
-                    ))
+                .map(
+                  (service) => _ServiceCard(
+                    service: service,
+                    onTap: () {
+                      AnalyticsService.trackFeatureInteraction(service.title);
+                    },
+                  ),
+                )
                 .toList(),
           ),
 
@@ -162,30 +163,32 @@ class _ServiceCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
 
           // Capabilities list
-          ...service.capabilities.map((capability) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      margin: const EdgeInsets.only(top: 7),
-                      decoration: const BoxDecoration(
-                        color: AppColors.blue500,
-                        shape: BoxShape.circle,
-                      ),
+          ...service.capabilities.map(
+            (capability) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: 6,
+                    height: 6,
+                    margin: const EdgeInsets.only(top: 7),
+                    decoration: const BoxDecoration(
+                      color: AppColors.blue500,
+                      shape: BoxShape.circle,
                     ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(
-                        capability,
-                        style: AppTypography.bodySM,
-                      ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      capability,
+                      style: AppTypography.bodySM,
                     ),
-                  ],
-                ),
-              )),
+                  ),
+                ],
+              ),
+            ),
+          ),
 
           // Optional CTA link
           if (service.ctaText != null && service.ctaUrl != null) ...[

@@ -25,8 +25,7 @@ void main() {
     expect(find.byKey(const ValueKey('copyable-code-field')), findsOneWidget);
   });
 
-  testWidgets('renders without label when label is null',
-      (WidgetTester tester) async {
+  testWidgets('renders without label when label is null', (WidgetTester tester) async {
     const testCode = 'sk-test-api-key-123';
 
     await tester.pumpWidget(
@@ -117,8 +116,7 @@ void main() {
     expect(find.text('Copy'), findsOneWidget);
   });
 
-  testWidgets('renders custom code style when provided',
-      (WidgetTester tester) async {
+  testWidgets('renders custom code style when provided', (WidgetTester tester) async {
     const testCode = 'const x = 1;';
     final customStyle = const TextStyle(
       fontFamily: 'Custom',
@@ -137,21 +135,22 @@ void main() {
       ),
     );
 
-    final textWidget = find
-        .descendant(
-          of: find.byKey(const ValueKey('copyable-code-field')),
-          matching: find.byType(SelectableText),
-        )
-        .evaluate()
-        .first
-        .widget as SelectableText;
+    final textWidget =
+        find
+                .descendant(
+                  of: find.byKey(const ValueKey('copyable-code-field')),
+                  matching: find.byType(SelectableText),
+                )
+                .evaluate()
+                .first
+                .widget
+            as SelectableText;
 
     expect(textWidget.style?.fontFamily, 'Custom');
     expect(textWidget.style?.fontSize, 14);
   });
 
-  testWidgets('renders on both desktop and mobile viewports',
-      (WidgetTester tester) async {
+  testWidgets('renders on both desktop and mobile viewports', (WidgetTester tester) async {
     const testCode = 'short-key';
 
     // Test desktop size

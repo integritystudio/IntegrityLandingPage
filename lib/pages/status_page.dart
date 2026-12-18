@@ -38,9 +38,15 @@ class _StatusPageState extends State<StatusPage> {
       onShowCookieSettings: widget.onShowCookieSettings,
       analyticsPageName: 'status',
       slivers: [
-        SliverToBoxAdapter(child: _HeroSection(isMobile: isMobile, content: content)),
-        SliverToBoxAdapter(child: _MetricsSection(isMobile: isMobile, content: content)),
-        SliverToBoxAdapter(child: _ServicesSection(isMobile: isMobile, content: content)),
+        SliverToBoxAdapter(
+          child: _HeroSection(isMobile: isMobile, content: content),
+        ),
+        SliverToBoxAdapter(
+          child: _MetricsSection(isMobile: isMobile, content: content),
+        ),
+        SliverToBoxAdapter(
+          child: _ServicesSection(isMobile: isMobile, content: content),
+        ),
         SliverToBoxAdapter(child: _WhatWeMonitorSection(isMobile: isMobile)),
         SliverToBoxAdapter(child: _PerformanceSection(isMobile: isMobile)),
         SliverToBoxAdapter(child: _HealthMonitoringSection(isMobile: isMobile)),
@@ -216,7 +222,8 @@ class _WhatWeMonitorSection extends StatelessWidget {
                   DocFeatureCard(
                     icon: LucideIcons.zap,
                     title: 'Response Speed',
-                    description: 'Every request is measured to ensure fast, consistent performance.',
+                    description:
+                        'Every request is measured to ensure fast, consistent performance.',
                   ),
                   DocFeatureCard(
                     icon: LucideIcons.database,
@@ -675,15 +682,25 @@ const result = await withSpan(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('High Cache Miss Rate', style: AppTypography.bodySM.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+          Text(
+            'High Cache Miss Rate',
+            style: AppTypography.bodySM.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+          ),
           const DocNumberedList(
             items: ['Check query specificity', 'Check TTL settings', 'Check cache size limits'],
             accentColor: AppColors.purple500,
           ),
           const SizedBox(height: AppSpacing.md),
-          Text('Slow Queries', style: AppTypography.bodySM.copyWith(color: Colors.white, fontWeight: FontWeight.w600)),
+          Text(
+            'Slow Queries',
+            style: AppTypography.bodySM.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
+          ),
           const DocNumberedList(
-            items: ['Check telemetry file sizes', 'Narrow date range filters', 'Review regex patterns'],
+            items: [
+              'Check telemetry file sizes',
+              'Narrow date range filters',
+              'Review regex patterns',
+            ],
             accentColor: AppColors.purple500,
           ),
         ],
@@ -881,13 +898,15 @@ class _DiagramBox extends StatelessWidget {
             ),
           ),
           const SizedBox(height: AppSpacing.xs),
-          ...items.map((item) => Text(
-                item,
-                style: AppTypography.bodySM.copyWith(
-                  color: AppColors.gray400,
-                  fontSize: 11,
-                ),
-              )),
+          ...items.map(
+            (item) => Text(
+              item,
+              style: AppTypography.bodySM.copyWith(
+                color: AppColors.gray400,
+                fontSize: 11,
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -895,15 +914,15 @@ class _DiagramBox extends StatelessWidget {
 }
 
 StatusBadge _layerChip(String label) => StatusBadge(
-      label: label,
-      color: AppColors.gray300,
-      backgroundColor: AppColors.gray700,
-      borderColor: Colors.transparent,
-      textStyle: AppTypography.bodySM.copyWith(
-        color: AppColors.gray300,
-        fontSize: 11,
-      ),
-    );
+  label: label,
+  color: AppColors.gray300,
+  backgroundColor: AppColors.gray700,
+  borderColor: Colors.transparent,
+  textStyle: AppTypography.bodySM.copyWith(
+    color: AppColors.gray300,
+    fontSize: 11,
+  ),
+);
 
 class _TechSection extends StatelessWidget {
   final String title;

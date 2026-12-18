@@ -34,7 +34,7 @@ const _liveEmail = String.fromEnvironment('LIVE_EMAIL');
 /// Null (run) when the signed-in user's token and email were given, else why it skips.
 final Object? _skipWithoutUser = _liveAccessToken.isEmpty || _liveEmail.isEmpty
     ? 'needs a dev-tenant signed-in user: pass --dart-define=LIVE_ACCESS_TOKEN=<token> '
-        'and --dart-define=LIVE_EMAIL=<its email>'
+          'and --dart-define=LIVE_EMAIL=<its email>'
     : null;
 
 void main() {
@@ -54,22 +54,19 @@ void main() {
 
     // Mints a real key on the token's account each run; revoke it from the dashboard.
     // sender-worker-dev binds its own SIGNING_KEYS/ACTIVE_KEY_ID: never copy prd keys to dev.
-    test('sendEvent returns an obtk_ key for a signed-in user', skip: _skipWithoutUser,
-        () async {
+    test('sendEvent returns an obtk_ key for a signed-in user', skip: _skipWithoutUser, () async {
       const event = ProvisioningEvent(
         action: 'provision_api_key',
         name: 'Live Test',
         email: _liveEmail,
       );
 
-      final result =
-          await ProvisioningService.sendEvent(event, jwt: _liveAccessToken);
+      final result = await ProvisioningService.sendEvent(event, jwt: _liveAccessToken);
 
       expect((result as ProvisioningSuccess).apiKey, startsWith('obtk_'));
     });
 
-    test('bootstrap returns the signed-in user\'s org', skip: _skipWithoutUser,
-        () async {
+    test('bootstrap returns the signed-in user\'s org', skip: _skipWithoutUser, () async {
       final result = await ProvisioningService.bootstrap(jwt: _liveAccessToken);
 
       expect((result as BootstrapSuccess).activeOrg, isNotNull);

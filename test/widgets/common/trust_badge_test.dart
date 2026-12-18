@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/common/trust_badge.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {

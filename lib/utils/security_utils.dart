@@ -39,8 +39,7 @@ class SecurityUtils {
       final codeUnit = char.codeUnitAt(0);
 
       // Skip NULL bytes and control characters (except newline/tab)
-      if (codeUnit == 0 ||
-          (codeUnit < 32 && codeUnit != 9 && codeUnit != 10 && codeUnit != 13)) {
+      if (codeUnit == 0 || (codeUnit < 32 && codeUnit != 9 && codeUnit != 10 && codeUnit != 13)) {
         continue;
       }
 
@@ -143,12 +142,7 @@ class SecurityUtils {
       final codeUnit = char.codeUnitAt(0);
 
       // Check for HTML special characters
-      if (char == '<' ||
-          char == '>' ||
-          char == '"' ||
-          char == "'" ||
-          char == '/' ||
-          char == '&') {
+      if (char == '<' || char == '>' || char == '"' || char == "'" || char == '/' || char == '&') {
         return false;
       }
 
@@ -158,8 +152,7 @@ class SecurityUtils {
       }
 
       // Check for control characters
-      if (codeUnit == 0 ||
-          (codeUnit < 32 && codeUnit != 9 && codeUnit != 10 && codeUnit != 13)) {
+      if (codeUnit == 0 || (codeUnit < 32 && codeUnit != 9 && codeUnit != 10 && codeUnit != 13)) {
         return false;
       }
     }
@@ -168,8 +161,7 @@ class SecurityUtils {
   }
 
   /// Default message for verbose or unrecognized server errors.
-  static const String genericErrorMessage =
-      'Something went wrong. Please try again.';
+  static const String genericErrorMessage = 'Something went wrong. Please try again.';
 
   /// Maximum length for a user-displayable server error message.
   static const int maxServerErrorLength = 120;
@@ -186,8 +178,9 @@ class SecurityUtils {
   /// Declared `static final` so the [RegExp] is compiled once at class load
   /// time. [RegExp] compilation is expensive; repeating it per call in a hot
   /// path would add measurable overhead.
-  static final _stackTracePattern =
-      RegExp(r' at (?:\d|[/\\(]|\w+\.)|\.(dart|js|ts|cjs|mjs|wasm):\d');
+  static final _stackTracePattern = RegExp(
+    r' at (?:\d|[/\\(]|\w+\.)|\.(dart|js|ts|cjs|mjs|wasm):\d',
+  );
 
   /// Sanitizes a raw server error string for display in the UI.
   ///

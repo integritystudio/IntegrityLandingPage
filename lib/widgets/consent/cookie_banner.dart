@@ -37,8 +37,7 @@ class CookieBanner extends StatefulWidget {
   State<CookieBanner> createState() => _CookieBannerState();
 }
 
-class _CookieBannerState extends State<CookieBanner>
-    with SingleTickerProviderStateMixin {
+class _CookieBannerState extends State<CookieBanner> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<Offset> _slideAnimation;
   late Animation<double> _fadeAnimation;
@@ -56,21 +55,27 @@ class _CookieBannerState extends State<CookieBanner>
       vsync: this,
     );
 
-    _slideAnimation = Tween<Offset>(
-      begin: const Offset(0, 1),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOut,
-    ));
+    _slideAnimation =
+        Tween<Offset>(
+          begin: const Offset(0, 1),
+          end: Offset.zero,
+        ).animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeOut,
+          ),
+        );
 
-    _fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOut,
-    ));
+    _fadeAnimation =
+        Tween<double>(
+          begin: 0,
+          end: 1,
+        ).animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeOut,
+          ),
+        );
 
     // Animate in
     _controller.forward();
@@ -188,10 +193,7 @@ class _CookieBannerState extends State<CookieBanner>
         const SizedBox(height: AppSpacing.lg),
 
         // Buttons
-        if (isMobile)
-          _buildMobileButtons()
-        else
-          _buildDesktopButtons(),
+        if (isMobile) _buildMobileButtons() else _buildDesktopButtons(),
 
         const SizedBox(height: AppSpacing.md),
 
@@ -294,8 +296,7 @@ class _CookieBannerState extends State<CookieBanner>
         // Essential cookies (always on)
         const _CookieCategory(
           title: 'Essential Cookies',
-          description:
-              'Required for the website to function properly. Cannot be disabled.',
+          description: 'Required for the website to function properly. Cannot be disabled.',
           enabled: true,
           onChanged: null, // Cannot be changed
           required: true,
@@ -427,8 +428,7 @@ class _CookieCategory extends StatelessWidget {
                         ),
                         decoration: BoxDecoration(
                           color: AppColors.gray700,
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusSM),
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
                         ),
                         child: Text(
                           'Required',

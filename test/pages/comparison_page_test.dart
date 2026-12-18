@@ -3,10 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/pages/comparison_page.dart';
 import 'package:integrity_studio_ai/config/content.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
-
   group('ComparisonPage', () {
     Future<void> pumpWhyLabsPage(
       WidgetTester tester, {
@@ -147,8 +147,7 @@ void main() {
 
       test('migration steps include code snippets', () {
         final steps = ComparisonPageVariants.whylabs.migrationSteps;
-        final stepsWithCode =
-            steps.where((s) => s.codeSnippet != null).toList();
+        final stepsWithCode = steps.where((s) => s.codeSnippet != null).toList();
         expect(stepsWithCode, isNotEmpty);
       });
     });
@@ -280,7 +279,10 @@ void main() {
           final section = find.byKey(const Key('who-should-choose-section'));
           expect(section, findsOneWidget);
           expect(
-            find.descendant(of: section, matching: find.textContaining('Choose Integrity Studio if')),
+            find.descendant(
+              of: section,
+              matching: find.textContaining('Choose Integrity Studio if'),
+            ),
             findsOneWidget,
           );
           expect(
@@ -328,7 +330,10 @@ void main() {
             findsOneWidget,
           );
           expect(
-            find.descendant(of: section, matching: find.textContaining('from integritystudio import')),
+            find.descendant(
+              of: section,
+              matching: find.textContaining('from integritystudio import'),
+            ),
             findsOneWidget,
           );
         });
@@ -390,8 +395,7 @@ void main() {
         );
       });
 
-      testWidgets('does not render migration steps for active competitor',
-          (tester) async {
+      testWidgets('does not render migration steps for active competitor', (tester) async {
         setDesktopSize(tester);
         await tester.pumpWidget(arizePage);
         await tester.pump();

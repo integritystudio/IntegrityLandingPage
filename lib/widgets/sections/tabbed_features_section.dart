@@ -365,38 +365,36 @@ class _FeatureTabButton extends StatelessWidget {
               horizontal: AppSpacing.lg,
               vertical: AppSpacing.md,
             ),
-          decoration: BoxDecoration(
-            color: isActive
-                ? AppColors.gray800
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
-            border: Border.all(
-              color: isSelected
-                  ? AppColors.blue500
-                  : isHovered
-                      ? AppColors.gray600
-                      : AppColors.gray700,
+            decoration: BoxDecoration(
+              color: isActive ? AppColors.gray800 : Colors.transparent,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+              border: Border.all(
+                color: isSelected
+                    ? AppColors.blue500
+                    : isHovered
+                    ? AppColors.gray600
+                    : AppColors.gray700,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  feature.icon,
+                  size: 20,
+                  color: isActive ? AppColors.blue400 : AppColors.gray400,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Text(
+                  useShortTitle ? feature.shortTitle : feature.title,
+                  style: AppTypography.bodySM.copyWith(
+                    color: isActive ? Colors.white : AppColors.gray300,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+              ],
             ),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                feature.icon,
-                size: 20,
-                color: isActive ? AppColors.blue400 : AppColors.gray400,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              Text(
-                useShortTitle ? feature.shortTitle : feature.title,
-                style: AppTypography.bodySM.copyWith(
-                  color: isActive ? Colors.white : AppColors.gray300,
-                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                ),
-              ),
-            ],
-          ),
-        ),
         ),
       ),
     );

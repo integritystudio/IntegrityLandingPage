@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/routing/cookie_shell.dart';
 import 'package:integrity_studio_ai/pages/landing_page.dart';
+
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
 
@@ -14,7 +15,6 @@ import 'helpers/integration_test_helpers.dart';
 /// 4. Verify consent saved
 /// 5. Verify analytics enabled/disabled appropriately
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
     cookieBannerNotifier.value = false;
@@ -26,8 +26,7 @@ void main() {
   });
 
   group('Cookie Banner Display', () {
-    testWidgets('cookie banner appears when notifier is true',
-        (tester) async {
+    testWidgets('cookie banner appears when notifier is true', (tester) async {
       setDesktopSize(tester);
       cookieBannerNotifier.value = true;
 
@@ -46,12 +45,10 @@ void main() {
       final hasAcceptButton = acceptButton.evaluate().isNotEmpty;
 
       // Banner should show or app content should be visible
-      expect(hasAcceptButton || find.text('App Content').evaluate().isNotEmpty,
-          isTrue);
+      expect(hasAcceptButton || find.text('App Content').evaluate().isNotEmpty, isTrue);
     });
 
-    testWidgets('cookie banner does not appear when notifier is false',
-        (tester) async {
+    testWidgets('cookie banner does not appear when notifier is false', (tester) async {
       setDesktopSize(tester);
       cookieBannerNotifier.value = false;
 
@@ -344,8 +341,7 @@ void main() {
         }
       }
 
-      expect(heroVisible, isTrue,
-          reason: 'Hero should be visible with cookie banner');
+      expect(heroVisible, isTrue, reason: 'Hero should be visible with cookie banner');
     });
 
     testWidgets('banner is properly dismissed after accept', (tester) async {

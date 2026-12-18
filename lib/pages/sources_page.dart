@@ -261,9 +261,7 @@ class _StatisticsSection extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: isMobile
-                          ? AppTypography.headingSM
-                          : AppTypography.headingMD,
+                      style: isMobile ? AppTypography.headingSM : AppTypography.headingMD,
                     ),
                     const SizedBox(height: AppSpacing.xs),
                     Text(
@@ -284,10 +282,12 @@ class _StatisticsSection extends StatelessWidget {
           if (isMobile)
             Column(
               children: statistics
-                  .map((stat) => Padding(
-                        padding: const EdgeInsets.only(bottom: AppSpacing.md),
-                        child: _StatisticCard(statistic: stat),
-                      ))
+                  .map(
+                    (stat) => Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                      child: _StatisticCard(statistic: stat),
+                    ),
+                  )
                   .toList(),
             )
           else
@@ -295,10 +295,12 @@ class _StatisticsSection extends StatelessWidget {
               spacing: AppSpacing.md,
               runSpacing: AppSpacing.md,
               children: statistics
-                  .map((stat) => SizedBox(
-                        width: 380,
-                        child: _StatisticCard(statistic: stat),
-                      ))
+                  .map(
+                    (stat) => SizedBox(
+                      width: 380,
+                      child: _StatisticCard(statistic: stat),
+                    ),
+                  )
                   .toList(),
             ),
         ],

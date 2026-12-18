@@ -5,9 +5,11 @@ library;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
+
 import 'load_content_stub.dart'
     if (dart.library.io) 'load_content_native.dart'
-    if (dart.library.html) 'load_content_web.dart' as platform;
+    if (dart.library.html) 'load_content_web.dart'
+    as platform;
 
 /// Initialize test content before running widget tests.
 ///

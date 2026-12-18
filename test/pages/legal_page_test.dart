@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/legal_page.dart';
 import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -106,8 +107,7 @@ void main() {
         expect(find.text('Cookie Policy'), findsWidgets);
       });
 
-      testWidgets('LegalPage.accessibility creates accessibility page',
-          (tester) async {
+      testWidgets('LegalPage.accessibility creates accessibility page', (tester) async {
         setDesktopSize(tester);
         await tester.pumpWidget(
           MaterialApp(
@@ -221,8 +221,7 @@ void main() {
         expect(find.textContaining('Introduction'), findsOneWidget);
       });
 
-      testWidgets('renders the cookie category table as a DocTable',
-          (tester) async {
+      testWidgets('renders the cookie category table as a DocTable', (tester) async {
         await pumpLegalPage(tester, LegalPageType.cookies);
 
         expect(find.byType(DocTable), findsOneWidget);

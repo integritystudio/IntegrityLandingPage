@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/config/content/features_content.dart';
 import 'package:integrity_studio_ai/pages/features_page.dart';
 import 'package:integrity_studio_ai/widgets/common/gradient_pill_badge.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
+
 import '../helpers/test_constants.dart';
 import '../helpers/test_helpers.dart';
 
@@ -19,12 +20,11 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(
-        FeaturesPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
-        mobile: mobile,
-        clearOverflow: true,
-      );
+  }) => tester.pumpPage(
+    FeaturesPage(onBack: onBack, onShowCookieSettings: onShowCookieSettings),
+    mobile: mobile,
+    clearOverflow: true,
+  );
 
   group('FeaturesPage', () {
     group('constructor', () {

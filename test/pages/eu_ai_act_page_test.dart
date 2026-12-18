@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/pages/eu_ai_act_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+
 import '../helpers/test_helpers.dart';
 import '../helpers/test_constants.dart';
 
@@ -14,8 +15,7 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(EuAiActPage(onBack: onBack), mobile: mobile, clearOverflow: true);
+  }) => tester.pumpPage(EuAiActPage(onBack: onBack), mobile: mobile, clearOverflow: true);
 
   group('EuAiActPage', () {
     group('page structure', () {

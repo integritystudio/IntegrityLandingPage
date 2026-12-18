@@ -101,32 +101,38 @@ abstract final class SecurityContent {
   static const observabilityFeatures = [
     SecurityFeatureItem(
       title: 'Query Escaping & Injection Prevention',
-      desc: 'SQL injection prevention for ClickHouse with 22-pattern blocklist, word boundary detection, '
+      desc:
+          'SQL injection prevention for ClickHouse with 22-pattern blocklist, word boundary detection, '
           'and 10KB input length limits. All user inputs validated then escaped.',
     ),
     SecurityFeatureItem(
       title: 'Memory Limits & DoS Prevention',
-      desc: 'Hard caps on results (10K items, 50MB) with streaming aggregation using reservoir sampling '
+      desc:
+          'Hard caps on results (10K items, 50MB) with streaming aggregation using reservoir sampling '
           'for percentiles. Binary search finds safe truncation points.',
     ),
     SecurityFeatureItem(
       title: 'SSRF Protection',
-      desc: 'URL validation blocks localhost, private IPs (IPv4/IPv6), link-local, and reserved domains. '
+      desc:
+          'URL validation blocks localhost, private IPs (IPv4/IPv6), link-local, and reserved domains. '
           'HTTPS-only with comprehensive IPv6 format checking.',
     ),
     SecurityFeatureItem(
       title: 'Rate Limiting',
-      desc: 'Token bucket rate limiter with configurable burst (60 requests) and refill rate (1/sec). '
+      desc:
+          'Token bucket rate limiter with configurable burst (60 requests) and refill rate (1/sec). '
           'Integrated with circuit breaker for dual protection.',
     ),
     SecurityFeatureItem(
       title: 'ReDoS Prevention',
-      desc: 'Regex patterns escaped before use to prevent catastrophic backtracking. '
+      desc:
+          'Regex patterns escaped before use to prevent catastrophic backtracking. '
           'Maximum pattern length (200 chars) and group count (10) enforced.',
     ),
     SecurityFeatureItem(
       title: 'Symlink & Path Traversal Protection',
-      desc: 'Symlinks resolved and validated against allowed base directories. '
+      desc:
+          'Symlinks resolved and validated against allowed base directories. '
           'Paths outside authorized directories are rejected with security warnings.',
     ),
   ];
@@ -151,17 +157,20 @@ abstract final class SecurityContent {
   static const enterpriseIdentityFeatures = [
     SecurityFeatureItem(
       title: 'SSO & SAML Integration',
-      desc: 'Connect your existing identity provider—Okta, Azure AD, Google Workspace—for '
+      desc:
+          'Connect your existing identity provider—Okta, Azure AD, Google Workspace—for '
           'frictionless authentication across your organization',
     ),
     SecurityFeatureItem(
       title: 'Advanced RBAC',
-      desc: 'Define custom roles with fine-grained permissions that map to your organizational '
+      desc:
+          'Define custom roles with fine-grained permissions that map to your organizational '
           'structure, from individual contributors to security teams',
     ),
     SecurityFeatureItem(
       title: 'Comprehensive Audit Logging',
-      desc: 'Every action is tracked and searchable—who accessed what, when, and from where—giving '
+      desc:
+          'Every action is tracked and searchable—who accessed what, when, and from where—giving '
           'you complete visibility for security reviews and incident investigations',
     ),
   ];
@@ -176,27 +185,32 @@ abstract final class SecurityContent {
   static const complianceFeatures = [
     SecurityFeatureItem(
       title: 'SOC 2 Type II Ready',
-      desc: 'Infrastructure and controls validated against SOC 2 trust principles—Security, '
+      desc:
+          'Infrastructure and controls validated against SOC 2 trust principles—Security, '
           'Availability, Processing Integrity, Confidentiality, and Privacy',
     ),
     SecurityFeatureItem(
       title: 'Verified Data Processing Agreements',
-      desc: 'All third-party processors (Google Analytics, Meta, Calendly, Cloudflare, Resend) '
+      desc:
+          'All third-party processors (Google Analytics, Meta, Calendly, Cloudflare, Resend) '
           'operate under verified DPAs with GDPR Standard Contractual Clauses',
     ),
     SecurityFeatureItem(
       title: 'Intelligent Data Retention',
-      desc: 'Configure retention policies that align with your compliance requirements—automatically '
+      desc:
+          'Configure retention policies that align with your compliance requirements—automatically '
           'archive or purge data based on age, sensitivity, or regulatory mandates',
     ),
     SecurityFeatureItem(
       title: 'PII Detection & Redaction',
-      desc: 'AI-powered scanning automatically identifies and redacts sensitive personal information '
+      desc:
+          'AI-powered scanning automatically identifies and redacts sensitive personal information '
           'in your traces and logs before it ever hits storage',
     ),
     SecurityFeatureItem(
       title: 'Compliance Dashboards',
-      desc: 'Real-time visibility into your compliance posture with exportable reports for auditors '
+      desc:
+          'Real-time visibility into your compliance posture with exportable reports for auditors '
           'and stakeholders',
     ),
   ];
@@ -210,12 +224,14 @@ abstract final class SecurityContent {
   static const enterpriseCapabilities = [
     SecurityFeatureItem(
       title: 'ML-Powered Anomaly Detection',
-      desc: "Our algorithms learn your system's normal behavior and alert you to deviations—catching "
+      desc:
+          "Our algorithms learn your system's normal behavior and alert you to deviations—catching "
           'performance regressions, cost spikes, and quality drift before they become incidents',
     ),
     SecurityFeatureItem(
       title: 'SLA Dashboards & Reporting',
-      desc: 'Track performance against your service level agreements with customizable dashboards, '
+      desc:
+          'Track performance against your service level agreements with customizable dashboards, '
           'automated alerting on SLA breaches, and executive-ready reports',
     ),
     // TODO: Uncomment once VPC/private deployment is implemented
@@ -238,27 +254,32 @@ abstract final class SecurityContent {
     ),
     SecurityFeatureItem(
       title: 'Token Bucket Rate Limiting',
-      desc: 'Configurable burst capacity (60) and refill rate (1/sec) via environment variables. '
+      desc:
+          'Configurable burst capacity (60) and refill rate (1/sec) via environment variables. '
           'Refund mechanism prevents rate limit bypass through circuit breaker state.',
     ),
     SecurityFeatureItem(
       title: 'Input Validation',
-      desc: 'Strict limits enforced: max 1000 results per query, 365-day date range, 200-char regex, '
+      desc:
+          'Strict limits enforced: max 1000 results per query, 365-day date range, 200-char regex, '
           '24-hour max duration. Negative values rejected, excessive values clamped.',
     ),
     SecurityFeatureItem(
       title: 'Error Sanitization',
-      desc: 'File paths, stack traces, and internal details stripped from responses. '
+      desc:
+          'File paths, stack traces, and internal details stripped from responses. '
           'Unix/Windows paths and node internals removed. Validation errors pass through unchanged.',
     ),
     SecurityFeatureItem(
       title: 'Data Type Safety',
-      desc: 'NaN and Infinity values rejected. String literal unions prevent type coercion. '
+      desc:
+          'NaN and Infinity values rejected. String literal unions prevent type coercion. '
           'Empty strings normalized to undefined where appropriate.',
     ),
     SecurityFeatureItem(
       title: 'URL Path Whitelisting',
-      desc: 'Only safe path prefixes (/v1/, /api/, /signoz/, /query/) preserved. '
+      desc:
+          'Only safe path prefixes (/v1/, /api/, /signoz/, /query/) preserved. '
           'Unknown paths stripped, query parameters and fragments always removed.',
     ),
     SecurityFeatureItem(

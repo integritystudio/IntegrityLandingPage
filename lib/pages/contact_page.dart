@@ -141,62 +141,62 @@ class _QuickContactCardState extends State<_QuickContactCard> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             width: 280,
-          padding: const EdgeInsets.all(AppSpacing.xl),
-          decoration: BoxDecoration(
-            color: AppColors.gray800,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
-            border: Border.all(
-              color: _isHovered ? AppColors.blue500 : AppColors.gray700,
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            decoration: BoxDecoration(
+              color: AppColors.gray800,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
+              border: Border.all(
+                color: _isHovered ? AppColors.blue500 : AppColors.gray700,
+              ),
+              boxShadow: _isHovered
+                  ? [
+                      BoxShadow(
+                        color: AppColors.blue500.withValues(alpha: 0.1),
+                        blurRadius: 20,
+                        spreadRadius: 0,
+                      ),
+                    ]
+                  : null,
             ),
-            boxShadow: _isHovered
-                ? [
-                    BoxShadow(
-                      color: AppColors.blue500.withValues(alpha: 0.1),
-                      blurRadius: 20,
-                      spreadRadius: 0,
+            child: Column(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppColors.blue500.withValues(alpha: 0.2),
+                        AppColors.purple500.withValues(alpha: 0.2),
+                      ],
                     ),
-                  ]
-                : null,
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 56,
-                height: 56,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      AppColors.blue500.withValues(alpha: 0.2),
-                      AppColors.purple500.withValues(alpha: 0.2),
-                    ],
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
                   ),
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+                  child: Icon(
+                    widget.icon,
+                    color: AppColors.blue400,
+                    size: 24,
+                  ),
                 ),
-                child: Icon(
-                  widget.icon,
-                  color: AppColors.blue400,
-                  size: 24,
+                const SizedBox(height: AppSpacing.md),
+                Text(
+                  widget.title,
+                  style: AppTypography.bodyLG.copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Text(
-                widget.title,
-                style: AppTypography.bodyLG.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  widget.subtitle,
+                  style: AppTypography.bodySM.copyWith(
+                    color: AppColors.gray400,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-              ),
-              const SizedBox(height: AppSpacing.xs),
-              Text(
-                widget.subtitle,
-                style: AppTypography.bodySM.copyWith(
-                  color: AppColors.gray400,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         ),
       ),
     );
@@ -222,8 +222,9 @@ class _SupportInfoSection extends StatelessWidget {
             children: [
               Text(
                 'Support Information',
-                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG)
-                    .copyWith(color: Colors.white),
+                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG).copyWith(
+                  color: Colors.white,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.xl),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/blog_page.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -204,8 +205,10 @@ void main() {
         await tester.pump();
 
         // First post is "End-to-End Agentic Observability"
-        expect(find.text('End-to-End Agentic Observability: From Chaos to Control'),
-            findsOneWidget);
+        expect(
+          find.text('End-to-End Agentic Observability: From Chaos to Control'),
+          findsOneWidget,
+        );
         expect(find.text('Best Practices'), findsOneWidget);
         expect(find.text('January 10, 2026'), findsOneWidget);
         expect(find.text('12 min read'), findsOneWidget);
@@ -376,8 +379,10 @@ void main() {
 
         expect(find.text('Blog'), findsOneWidget);
         // First post is End-to-End Agentic Observability
-        expect(find.text('End-to-End Agentic Observability: From Chaos to Control'),
-            findsOneWidget);
+        expect(
+          find.text('End-to-End Agentic Observability: From Chaos to Control'),
+          findsOneWidget,
+        );
       });
     });
 

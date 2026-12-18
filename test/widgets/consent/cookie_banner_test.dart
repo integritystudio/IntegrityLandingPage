@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -145,8 +146,9 @@ void main() {
         expect(find.byType(GradientButton), findsOneWidget);
 
         // Positioned at bottom
-        final columnFinder = find.byWidgetPredicate((widget) =>
-            widget is Column && widget.mainAxisAlignment == MainAxisAlignment.end);
+        final columnFinder = find.byWidgetPredicate(
+          (widget) => widget is Column && widget.mainAxisAlignment == MainAxisAlignment.end,
+        );
         expect(columnFinder, findsOneWidget);
       });
 
@@ -459,7 +461,9 @@ void main() {
         expect(prefs.marketing, isFalse);
       });
 
-      testWidgets('Save Preferences with analytics on saves analytics=true marketing=false', (tester) async {
+      testWidgets('Save Preferences with analytics on saves analytics=true marketing=false', (
+        tester,
+      ) async {
         setDesktopSize(tester);
         await pumpBannerAndWait(tester);
         await navigateToPreferences(tester);
@@ -479,7 +483,9 @@ void main() {
         expect(prefs.marketing, isFalse);
       });
 
-      testWidgets('Reject All in preferences saves analytics=false marketing=false', (tester) async {
+      testWidgets('Reject All in preferences saves analytics=false marketing=false', (
+        tester,
+      ) async {
         setDesktopSize(tester);
         await pumpBannerAndWait(tester);
         await navigateToPreferences(tester);

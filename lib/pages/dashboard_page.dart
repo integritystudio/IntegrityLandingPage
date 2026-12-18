@@ -273,8 +273,7 @@ class _DashboardPageState extends State<DashboardPage> {
                 const SizedBox(height: 2),
                 Text(
                   description,
-                  style: AppTypography.bodySM
-                      .copyWith(color: AppColors.textSecondary),
+                  style: AppTypography.bodySM.copyWith(color: AppColors.textSecondary),
                 ),
               ],
             ),
@@ -314,8 +313,7 @@ class _DashboardPageState extends State<DashboardPage> {
         else if (_orgs.isEmpty)
           Text(
             'No organizations found.',
-            style: AppTypography.bodyMD
-                .copyWith(color: AppColors.textSecondary),
+            style: AppTypography.bodyMD.copyWith(color: AppColors.textSecondary),
           )
         else ...[
           if (_joinableTeam case final team?) ...[
@@ -325,8 +323,7 @@ class _DashboardPageState extends State<DashboardPage> {
           if (_orgs.length > 1) ...[
             Text(
               'Organization',
-              style: AppTypography.bodySM
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTypography.bodySM.copyWith(color: AppColors.textSecondary),
             ),
             const SizedBox(height: AppSpacing.xs),
             _buildOrgSwitcher(),
@@ -334,8 +331,7 @@ class _DashboardPageState extends State<DashboardPage> {
           ] else ...[
             Text(
               org?.name ?? '',
-              style: AppTypography.bodyMD
-                  .copyWith(color: AppColors.textSecondary),
+              style: AppTypography.bodyMD.copyWith(color: AppColors.textSecondary),
             ),
             const SizedBox(height: AppSpacing.xl),
           ],

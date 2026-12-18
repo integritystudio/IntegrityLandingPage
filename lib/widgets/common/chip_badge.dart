@@ -48,7 +48,8 @@ class ChipBadge extends StatelessWidget {
     );
 
     return Container(
-      padding: padding ??
+      padding:
+          padding ??
           const EdgeInsets.symmetric(
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.sm,

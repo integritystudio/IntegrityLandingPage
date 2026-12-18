@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/common/hover_text_link.dart';
 import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
+
 import '../../helpers/test_content.dart';
 import '../../helpers/test_helpers.dart';
 
@@ -173,8 +174,9 @@ void main() {
     // HoverTextLink (route-constant usage enforced at source level)
     // =======================================================================
 
-    testWidgets('all footer links are HoverTextLink with expected labels (#62, #53 regression)',
-        (tester) async {
+    testWidgets('all footer links are HoverTextLink with expected labels (#62, #53 regression)', (
+      tester,
+    ) async {
       setDesktopSize(tester);
 
       await tester.pumpWidget(
@@ -205,8 +207,7 @@ void main() {
     // Regression: #55 — _launchUrl error handling
     // =======================================================================
 
-    testWidgets('social icon buttons are tappable without crash (#55 regression)',
-        (tester) async {
+    testWidgets('social icon buttons are tappable without crash (#55 regression)', (tester) async {
       setDesktopSize(tester);
 
       await tester.pumpWidget(
@@ -228,10 +229,12 @@ void main() {
     });
 
     testWidgets('renders link groups from content.yaml', (tester) async {
-      withContent(await realContentWith(
-        'label: "$_helpCenterLabel"',
-        'label: "$_renamedLinkLabel"',
-      ));
+      withContent(
+        await realContentWith(
+          'label: "$_helpCenterLabel"',
+          'label: "$_renamedLinkLabel"',
+        ),
+      );
       setDesktopSize(tester);
       await tester.pumpWidget(testableSection(const FooterSection()));
       await tester.pumpAndSettleWithTimeout();

@@ -219,9 +219,7 @@ class _SignupPageState extends State<SignupPage> {
 
             // Submit button
             GradientButton(
-              text: _isSubmitting
-                  ? 'Redirecting...'
-                  : ContentLoader.signupCta(widget.tier),
+              text: _isSubmitting ? 'Redirecting...' : ContentLoader.signupCta(widget.tier),
               icon: _isSubmitting ? null : LucideIcons.arrowRight,
               onPressed: _isSubmitting ? null : _handleSubmit,
               fullWidth: true,

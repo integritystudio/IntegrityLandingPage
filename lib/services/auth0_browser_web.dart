@@ -9,9 +9,9 @@ class _WebAuth0Browser implements Auth0Browser {
   const _WebAuth0Browser();
 
   web.Storage _storage(BrowserStore store) => switch (store) {
-        BrowserStore.session => web.window.sessionStorage,
-        BrowserStore.local => web.window.localStorage,
-      };
+    BrowserStore.session => web.window.sessionStorage,
+    BrowserStore.local => web.window.localStorage,
+  };
 
   @override
   String get origin => web.window.location.origin;

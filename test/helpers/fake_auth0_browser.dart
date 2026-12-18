@@ -21,8 +21,7 @@ class FakeAuth0Browser implements Auth0Browser {
   String? read(BrowserStore store, String key) => stores[store]![key];
 
   @override
-  void write(BrowserStore store, String key, String value) =>
-      stores[store]![key] = value;
+  void write(BrowserStore store, String key, String value) => stores[store]![key] = value;
 
   @override
   void remove(BrowserStore store, String key) => stores[store]!.remove(key);

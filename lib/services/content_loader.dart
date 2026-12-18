@@ -204,7 +204,8 @@ class ContentLoader {
   static String get metricsUptime => _getString('platform_metrics.uptime');
   static String get metricsUptimeSla => _getString('platform_metrics.uptime_sla');
   static String get metricsTracesProcessed => _getString('platform_metrics.traces_processed');
-  static String get metricsTracesProcessedPeriod => _getString('platform_metrics.traces_processed_period');
+  static String get metricsTracesProcessedPeriod =>
+      _getString('platform_metrics.traces_processed_period');
   static String get metricsAiTeams => _getString('platform_metrics.ai_teams');
   static String get metricsSetupTime => _getString('platform_metrics.setup_time');
   static String get metricsSetupTimeLabel => _getString('platform_metrics.setup_time_label');
@@ -286,9 +287,9 @@ class ContentLoader {
   static String get contactMethodsHeading => _getString('contact.methods_heading');
   static List<Map<String, dynamic>> get contactFormFields => _getMapList('contact.form.fields');
   static List<Map<String, dynamic>> get contactMethods => _getMapList('contact.contact_methods');
-  static String get contactScheduleDemoValue => (contactMethods
-          .where((m) => m['label'] == _scheduleDemoLabel)
-          .firstOrNull?['value'] as String?) ??
+  static String get contactScheduleDemoValue =>
+      (contactMethods.where((m) => m['label'] == _scheduleDemoLabel).firstOrNull?['value']
+          as String?) ??
       _scheduleDemoFallback;
   static String get contactSuccessMessage => _getString('contact.form.success_message');
   static String get contactErrorMessage => _getString('contact.form.error_message');
@@ -337,9 +338,12 @@ class ContentLoader {
   static String get resourcesSubtitle => _getString('resources.subtitle');
   static String get resourcesBlogCtaText => _getString('resources.blog_cta_text');
   static String get resourcesDocsCtaText => _getString('resources.docs_cta_text');
-  static List<Map<String, dynamic>> get resourcesDocumentation => _getMapList('resources.documentation');
-  static List<Map<String, dynamic>> get resourcesFeaturedPosts => _getMapList('resources.featured_posts');
-  static List<Map<String, dynamic>> get resourcesLeadMagnets => _getMapList('resources.lead_magnets');
+  static List<Map<String, dynamic>> get resourcesDocumentation =>
+      _getMapList('resources.documentation');
+  static List<Map<String, dynamic>> get resourcesFeaturedPosts =>
+      _getMapList('resources.featured_posts');
+  static List<Map<String, dynamic>> get resourcesLeadMagnets =>
+      _getMapList('resources.lead_magnets');
 
   // ===========================================================================
   // SOCIAL PROOF
@@ -355,7 +359,8 @@ class ContentLoader {
     });
   }
 
-  static List<Map<String, dynamic>> get socialProofTestimonials => _getMapList('social_proof.testimonials');
+  static List<Map<String, dynamic>> get socialProofTestimonials =>
+      _getMapList('social_proof.testimonials');
 
   // ===========================================================================
   // DISCLAIMERS
@@ -370,48 +375,71 @@ class ContentLoader {
   // STATISTICS - INDUSTRY
   // ===========================================================================
 
-  static String get statisticsMarketSizeValue => _getString('statistics.industry.market_size.value');
-  static String get statisticsMarketSizeLabel => _getString('statistics.industry.market_size.label');
-  static String get statisticsMarketSizeSource => _getString('statistics.industry.market_size.source');
-  static String get statisticsMarketSizeSourceUrl => _getString('statistics.industry.market_size.source_url');
+  static String get statisticsMarketSizeValue =>
+      _getString('statistics.industry.market_size.value');
+  static String get statisticsMarketSizeLabel =>
+      _getString('statistics.industry.market_size.label');
+  static String get statisticsMarketSizeSource =>
+      _getString('statistics.industry.market_size.source');
+  static String get statisticsMarketSizeSourceUrl =>
+      _getString('statistics.industry.market_size.source_url');
 
-  static String get statisticsMarketGrowthValue => _getString('statistics.industry.market_growth.value');
-  static String get statisticsMarketGrowthLabel => _getString('statistics.industry.market_growth.label');
-  static String get statisticsMarketGrowthSource => _getString('statistics.industry.market_growth.source');
-  static String get statisticsMarketGrowthSourceUrl => _getString('statistics.industry.market_growth.source_url');
+  static String get statisticsMarketGrowthValue =>
+      _getString('statistics.industry.market_growth.value');
+  static String get statisticsMarketGrowthLabel =>
+      _getString('statistics.industry.market_growth.label');
+  static String get statisticsMarketGrowthSource =>
+      _getString('statistics.industry.market_growth.source');
+  static String get statisticsMarketGrowthSourceUrl =>
+      _getString('statistics.industry.market_growth.source_url');
 
-  static String get statisticsEnterpriseBudgetsValue => _getString('statistics.industry.enterprise_budgets.value');
-  static String get statisticsEnterpriseBudgetsLabel => _getString('statistics.industry.enterprise_budgets.label');
-  static String get statisticsEnterpriseBudgetsSource => _getString('statistics.industry.enterprise_budgets.source');
-  static String get statisticsEnterpriseBudgetsSourceUrl => _getString('statistics.industry.enterprise_budgets.source_url');
+  static String get statisticsEnterpriseBudgetsValue =>
+      _getString('statistics.industry.enterprise_budgets.value');
+  static String get statisticsEnterpriseBudgetsLabel =>
+      _getString('statistics.industry.enterprise_budgets.label');
+  static String get statisticsEnterpriseBudgetsSource =>
+      _getString('statistics.industry.enterprise_budgets.source');
+  static String get statisticsEnterpriseBudgetsSourceUrl =>
+      _getString('statistics.industry.enterprise_budgets.source_url');
 
   // ===========================================================================
   // STATISTICS - CUSTOMER DATA
   // ===========================================================================
 
-  static String get statisticsDebuggingValue => _getString('statistics.customer_data.debugging_improvement.value');
-  static String get statisticsDebuggingLabel => _getString('statistics.customer_data.debugging_improvement.label');
-  static String get statisticsDebuggingSource => _getString('statistics.customer_data.debugging_improvement.source');
+  static String get statisticsDebuggingValue =>
+      _getString('statistics.customer_data.debugging_improvement.value');
+  static String get statisticsDebuggingLabel =>
+      _getString('statistics.customer_data.debugging_improvement.label');
+  static String get statisticsDebuggingSource =>
+      _getString('statistics.customer_data.debugging_improvement.source');
 
-  static String get statisticsCostReductionValue => _getString('statistics.customer_data.cost_reduction.value');
-  static String get statisticsCostReductionLabel => _getString('statistics.customer_data.cost_reduction.label');
-  static String get statisticsCostReductionSource => _getString('statistics.customer_data.cost_reduction.source');
+  static String get statisticsCostReductionValue =>
+      _getString('statistics.customer_data.cost_reduction.value');
+  static String get statisticsCostReductionLabel =>
+      _getString('statistics.customer_data.cost_reduction.label');
+  static String get statisticsCostReductionSource =>
+      _getString('statistics.customer_data.cost_reduction.source');
 
   // ===========================================================================
   // STATISTICS - PLATFORM
   // ===========================================================================
 
-  static String get statisticsTracesValue => _getString('statistics.platform.traces_processed.value');
-  static String get statisticsTracesLabel => _getString('statistics.platform.traces_processed.label');
-  static String get statisticsTracesSource => _getString('statistics.platform.traces_processed.source');
+  static String get statisticsTracesValue =>
+      _getString('statistics.platform.traces_processed.value');
+  static String get statisticsTracesLabel =>
+      _getString('statistics.platform.traces_processed.label');
+  static String get statisticsTracesSource =>
+      _getString('statistics.platform.traces_processed.source');
 
   static String get statisticsSetupTimeValue => _getString('statistics.platform.setup_time.value');
   static String get statisticsSetupTimeLabel => _getString('statistics.platform.setup_time.label');
-  static String get statisticsSetupTimeSource => _getString('statistics.platform.setup_time.source');
+  static String get statisticsSetupTimeSource =>
+      _getString('statistics.platform.setup_time.source');
 
   static String get statisticsUptimeValue => _getString('statistics.platform.uptime_target.value');
   static String get statisticsUptimeLabel => _getString('statistics.platform.uptime_target.label');
-  static String get statisticsUptimeSource => _getString('statistics.platform.uptime_target.source');
+  static String get statisticsUptimeSource =>
+      _getString('statistics.platform.uptime_target.source');
 
   static String get statisticsSourceDisclaimer => _getString('statistics.source_disclaimer');
 
@@ -425,8 +453,7 @@ class ContentLoader {
   static String signupDescription(String tier) =>
       _getString('signup.tiers.${tier.toLowerCase()}.description');
 
-  static String signupCta(String tier) =>
-      _getString('signup.tiers.${tier.toLowerCase()}.cta');
+  static String signupCta(String tier) => _getString('signup.tiers.${tier.toLowerCase()}.cta');
 
   static List<String> signupFeatures(String tier) =>
       _getStringList('signup.tiers.${tier.toLowerCase()}.features');

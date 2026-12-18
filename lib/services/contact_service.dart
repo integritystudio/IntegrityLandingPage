@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:integrity_studio_ai/models/contact_models.dart';
@@ -102,39 +103,33 @@ class ContactService {
   ContactService._();
 
   // Error message constants (per project rule: no magic strings)
-  static const String _errorSecurityToken =
-      'Security token expired. Please try again.';
+  static const String _errorSecurityToken = 'Security token expired. Please try again.';
   static const String _errorServerError = 'Server error. Please try again.';
   static const String _errorTimeout =
       'Connection timed out. Please check your internet and try again.';
-  static const String _errorNetwork =
-      'Network error: Unable to submit form. Please try again.';
-  static const String _errorUnexpected =
-      'An unexpected error occurred. Please try again.';
-  static const String _errorUnableToSubmit =
-      'Unable to submit form. Please try again.';
-  static const String _errorTooManyRequests =
-      'Too many requests. Please try again later.';
-  static const String _errorFormValidation =
-      'Please fix the errors in the form';
+  static const String _errorNetwork = 'Network error: Unable to submit form. Please try again.';
+  static const String _errorUnexpected = 'An unexpected error occurred. Please try again.';
+  static const String _errorUnableToSubmit = 'Unable to submit form. Please try again.';
+  static const String _errorTooManyRequests = 'Too many requests. Please try again later.';
+  static const String _errorFormValidation = 'Please fix the errors in the form';
 
   static const int _maxServerErrorLength = 200;
 
   /// Sanitise server-supplied error strings before displaying in UI.
   /// Guards against reflected content and malformed responses.
   static String _sanitiseServerError(String? raw, String fallback) {
-    if (raw == null ||
-        raw.trim().isEmpty ||
-        raw.length > _maxServerErrorLength) {
+    if (raw == null || raw.trim().isEmpty || raw.length > _maxServerErrorLength) {
       return fallback;
     }
     return raw;
   }
 
-  static Dio _dio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 10),
-    receiveTimeout: const Duration(seconds: 10),
-  ));
+  static Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 10),
+    ),
+  );
 
   /// Set a custom Dio instance for testing.
   @visibleForTesting
@@ -145,10 +140,12 @@ class ContactService {
   /// Reset Dio to default instance.
   @visibleForTesting
   static void resetDio() {
-    _dio = Dio(BaseOptions(
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 10),
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        receiveTimeout: const Duration(seconds: 10),
+      ),
+    );
   }
 
   /// Retry delay function, injectable for testing.
@@ -173,8 +170,7 @@ class ContactService {
     if (local.isEmpty || local.length > 64) return false;
     if (RegExp(r'^\.|\.{2,}|\.$').hasMatch(local)) return false;
     if (!RegExp(r'^[a-zA-Z0-9._%+\-]+$').hasMatch(local)) return false;
-    if (!RegExp(r'^([a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$')
-        .hasMatch(domain)) {
+    if (!RegExp(r'^([a-zA-Z0-9]([a-zA-Z0-9\-]*[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$').hasMatch(domain)) {
       return false;
     }
     return true;
@@ -211,29 +207,22 @@ class ContactService {
     }
 
     // Validate organization (optional but length-limited)
-    if (formData.organization != null &&
-        formData.organization!.length > maxOrganizationLength) {
-      errors.organization =
-          'Organization must be under $maxOrganizationLength characters';
+    if (formData.organization != null && formData.organization!.length > maxOrganizationLength) {
+      errors.organization = 'Organization must be under $maxOrganizationLength characters';
     }
 
     // Validate companySize (optional but length-limited)
-    if (formData.companySize != null &&
-        formData.companySize!.length > maxCompanySizeLength) {
-      errors.companySize =
-          'Company size must be under $maxCompanySizeLength characters';
+    if (formData.companySize != null && formData.companySize!.length > maxCompanySizeLength) {
+      errors.companySize = 'Company size must be under $maxCompanySizeLength characters';
     }
 
     // Validate useCase (optional but length-limited)
-    if (formData.useCase != null &&
-        formData.useCase!.length > maxUseCaseLength) {
-      errors.useCase =
-          'Use case must be under $maxUseCaseLength characters';
+    if (formData.useCase != null && formData.useCase!.length > maxUseCaseLength) {
+      errors.useCase = 'Use case must be under $maxUseCaseLength characters';
     }
 
     // Validate message (optional but length-limited)
-    if (formData.message != null &&
-        formData.message!.length > maxMessageLength) {
+    if (formData.message != null && formData.message!.length > maxMessageLength) {
       errors.message = 'Message must be under $maxMessageLength characters';
     }
 
@@ -360,21 +349,16 @@ class ContactService {
             continue;
           }
           return ContactFormError(
-            error: _sanitiseServerError(
-                data['error'] as String?, _errorServerError),
+            error: _sanitiseServerError(data['error'] as String?, _errorServerError),
           );
         }
 
         if (response.statusCode == HttpStatus.tooManyRequests.code) {
-          final retryAfterRaw =
-              int.tryParse(response.headers.value('retry-after') ?? '');
-          final retryAfter =
-              retryAfterRaw != null && retryAfterRaw > 0 ? retryAfterRaw : null;
+          final retryAfterRaw = int.tryParse(response.headers.value('retry-after') ?? '');
+          final retryAfter = retryAfterRaw != null && retryAfterRaw > 0 ? retryAfterRaw : null;
           final bodyRetryAfter = data['retryAfter'] as int?;
-          final seconds = retryAfter ??
-              (bodyRetryAfter != null && bodyRetryAfter > 0
-                  ? bodyRetryAfter
-                  : null);
+          final seconds =
+              retryAfter ?? (bodyRetryAfter != null && bodyRetryAfter > 0 ? bodyRetryAfter : null);
           return ContactFormError(
             error: seconds != null
                 ? 'Too many requests. Please try again in $seconds seconds.'
@@ -385,16 +369,17 @@ class ContactService {
 
         if (response.statusCode == HttpStatus.ok.code && data['success'] == true) {
           return ContactFormSuccess(
-            message: _sanitiseServerError(data['message'] as String?,
-                "Thank you for your message! We'll respond within 24 hours."),
-            submissionId: data['submissionId'] as String? ??
-                'local_${DateTime.now().millisecondsSinceEpoch}',
+            message: _sanitiseServerError(
+              data['message'] as String?,
+              "Thank you for your message! We'll respond within 24 hours.",
+            ),
+            submissionId:
+                data['submissionId'] as String? ?? 'local_${DateTime.now().millisecondsSinceEpoch}',
           );
         } else {
           // Non-retryable: client error or unexpected status
           return ContactFormError(
-            error: _sanitiseServerError(
-                data['error'] as String?, _errorUnableToSubmit),
+            error: _sanitiseServerError(data['error'] as String?, _errorUnableToSubmit),
           );
         }
       } on DioException catch (e) {

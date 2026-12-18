@@ -217,8 +217,7 @@ class AnalyticsService {
 
   /// Enable the call log spy for testing. Returns the log list.
   @visibleForTesting
-  static List<({AnalyticsEvent event, Map<String, dynamic> params})>
-      enableCallLog() {
+  static List<({AnalyticsEvent event, Map<String, dynamic> params})> enableCallLog() {
     callLog = [];
     return callLog!;
   }
@@ -425,12 +424,14 @@ class ErrorTrackingService {
     Map<String, dynamic>? data,
   }) {
     Sentry.configureScope((scope) {
-      scope.setUser(SentryUser(
-        id: id,
-        email: email,
-        username: username,
-        data: data,
-      ));
+      scope.setUser(
+        SentryUser(
+          id: id,
+          email: email,
+          username: username,
+          data: data,
+        ),
+      );
     });
   }
 

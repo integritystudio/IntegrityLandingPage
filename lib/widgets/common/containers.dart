@@ -83,16 +83,15 @@ class SectionContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final sectionPadding = padding ??
+    final sectionPadding =
+        padding ??
         EdgeInsets.symmetric(
           vertical: AppSpacing.sectionPadding(context),
         );
 
     Widget content = Padding(
       padding: sectionPadding,
-      child: useResponsiveContainer
-          ? ResponsiveContainer(child: child)
-          : child,
+      child: useResponsiveContainer ? ResponsiveContainer(child: child) : child,
     );
 
     if (backgroundColor != null || backgroundGradient != null) {
@@ -143,10 +142,8 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final effectiveTextAlign = textAlign ??
-        (alignment == CrossAxisAlignment.center
-            ? TextAlign.center
-            : TextAlign.left);
+    final effectiveTextAlign =
+        textAlign ?? (alignment == CrossAxisAlignment.center ? TextAlign.center : TextAlign.left);
 
     return Column(
       crossAxisAlignment: alignment,
@@ -209,8 +206,7 @@ class ResponsiveGrid extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final itemWidth =
-            (constraints.maxWidth - (spacing * (columns - 1))) / columns;
+        final itemWidth = (constraints.maxWidth - (spacing * (columns - 1))) / columns;
 
         return Wrap(
           spacing: spacing,
@@ -386,8 +382,8 @@ class GradientIconContainer extends StatelessWidget {
     this.gradient,
     this.backgroundColor,
     this.borderRadius = AppSpacing.radiusLG,
-  })  : _translucentColor = null,
-        _translucentOpacity = null;
+  }) : _translucentColor = null,
+       _translucentOpacity = null;
 
   /// Creates a translucent icon container with a semi-transparent colored background.
   ///
@@ -408,11 +404,11 @@ class GradientIconContainer extends StatelessWidget {
     Color? iconColor,
     this.borderRadius = AppSpacing.radiusMD,
     double opacity = 0.15,
-  })  : gradient = null,
-        backgroundColor = null,
-        iconColor = iconColor ?? color,
-        _translucentColor = color,
-        _translucentOpacity = opacity;
+  }) : gradient = null,
+       backgroundColor = null,
+       iconColor = iconColor ?? color,
+       _translucentColor = color,
+       _translucentOpacity = opacity;
 
   // Private fields for translucent variant
   final Color? _translucentColor;
@@ -435,10 +431,10 @@ class GradientIconContainer extends StatelessWidget {
     this.iconSize,
     this.iconColor = Colors.white,
     this.borderRadius = AppSpacing.radiusMD,
-  })  : gradient = null,
-        backgroundColor = color,
-        _translucentColor = null,
-        _translucentOpacity = null;
+  }) : gradient = null,
+       backgroundColor = color,
+       _translucentColor = null,
+       _translucentOpacity = null;
 
   @override
   Widget build(BuildContext context) {
@@ -526,8 +522,8 @@ class BulletPoint extends StatelessWidget {
     this.dotColor,
     this.dotSize = 6,
     this.padding = const EdgeInsets.only(bottom: AppSpacing.xs),
-  })  : icon = null,
-        useGradientCheck = false;
+  }) : icon = null,
+       useGradientCheck = false;
 
   /// Creates a bullet point with a gradient checkmark icon.
   ///
@@ -540,10 +536,10 @@ class BulletPoint extends StatelessWidget {
     required this.text,
     this.textStyle,
     this.padding = const EdgeInsets.only(bottom: AppSpacing.sm),
-  })  : dotColor = null,
-        dotSize = 6,
-        icon = null,
-        useGradientCheck = true;
+  }) : dotColor = null,
+       dotSize = 6,
+       icon = null,
+       useGradientCheck = true;
 
   /// Creates a bullet point with a custom icon.
   ///
@@ -561,8 +557,8 @@ class BulletPoint extends StatelessWidget {
     this.textStyle,
     this.dotColor,
     this.padding = const EdgeInsets.only(bottom: AppSpacing.xs),
-  })  : dotSize = 6,
-        useGradientCheck = false;
+  }) : dotSize = 6,
+       useGradientCheck = false;
 
   @override
   Widget build(BuildContext context) {
@@ -653,8 +649,8 @@ class BulletList extends StatelessWidget {
     super.key,
     required this.items,
     this.textStyle,
-  })  : dotColor = null,
-        useChecks = true;
+  }) : dotColor = null,
+       useChecks = true;
 
   @override
   Widget build(BuildContext context) {

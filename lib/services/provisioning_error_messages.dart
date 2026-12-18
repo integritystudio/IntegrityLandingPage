@@ -74,8 +74,7 @@ abstract final class ProvisioningErrorReason {
   static const String organizationSetupFailed = 'organization_setup_failed';
   static const String keyServiceFailed = 'key_service_failed';
   static const String keyCleanupFailed = 'key_cleanup_failed';
-  static const String keyCleanupFailedNoRequestId =
-      'key_cleanup_failed_no_request_id';
+  static const String keyCleanupFailedNoRequestId = 'key_cleanup_failed_no_request_id';
   static const String receiverUnreachable = 'receiver_unreachable';
   static const String sendFailed = 'send_failed';
   static const String receiverMisconfigured = 'receiver_misconfigured';

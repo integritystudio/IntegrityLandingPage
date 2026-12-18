@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/pages/api_toolkit_page.dart';
 import 'package:material_ui/material_ui.dart';
+
 import '../helpers/test_helpers.dart';
 
 void main() {
@@ -13,8 +14,7 @@ void main() {
     VoidCallback? onBack,
     VoidCallback? onShowCookieSettings,
     bool mobile = false,
-  }) =>
-      tester.pumpPage(ApiToolkitPage(onBack: onBack), mobile: mobile, frames: 1);
+  }) => tester.pumpPage(ApiToolkitPage(onBack: onBack), mobile: mobile, frames: 1);
 
   group('ApiToolkitPage', () {
     group('page structure', () {

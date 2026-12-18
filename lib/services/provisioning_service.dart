@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:integrity_studio_ai/models/provisioning_models.dart';
@@ -102,7 +103,6 @@ sealed class BootstrapResponse {
   const BootstrapResponse();
 }
 
-
 /// Successful bootstrap response.
 class BootstrapSuccess extends BootstrapResponse {
   final BootstrapOrg activeOrg;
@@ -125,7 +125,6 @@ class BootstrapError extends BootstrapResponse {
   const BootstrapError({required this.error});
 }
 
-
 /// API client for the Sender Worker.
 ///
 /// Sends provisioning events via POST to the Sender Worker,
@@ -135,30 +134,23 @@ class ProvisioningService {
   ProvisioningService._();
 
   // Error message constants (per project rule: no magic strings)
-  static const String _errorTimeout =
-      'Connection timed out. Please try again.';
-  static const String _errorNetwork =
-      'Network error. Please try again.';
-  static const String _errorServer =
-      'Server error. Please try again.';
-  static const String _errorUnexpected =
-      'An unexpected error occurred.';
+  static const String _errorTimeout = 'Connection timed out. Please try again.';
+  static const String _errorNetwork = 'Network error. Please try again.';
+  static const String _errorServer = 'Server error. Please try again.';
+  static const String _errorUnexpected = 'An unexpected error occurred.';
 
   /// Reports an error answer from the server to Sentry. Replaceable in tests.
   @visibleForTesting
-  static Future<void> Function(String message, Map<String, dynamic> extra)
-      reportServerError = _reportServerError;
+  static Future<void> Function(String message, Map<String, dynamic> extra) reportServerError =
+      _reportServerError;
 
-  static Future<void> _reportServerError(
-          String message, Map<String, dynamic> extra) =>
-      ErrorTrackingService.captureMessage(message,
-          severity: ErrorSeverity.warning, extra: extra);
+  static Future<void> _reportServerError(String message, Map<String, dynamic> extra) =>
+      ErrorTrackingService.captureMessage(message, severity: ErrorSeverity.warning, extra: extra);
 
   /// One Sentry message per kind of error answer, named by its reason, else its
   /// code, else its status. Only those and the rejected field names go with it:
   /// never the request, the token or the server's text.
-  static Future<ProvisioningError> _reported(
-      ProvisioningError error, int? statusCode) async {
+  static Future<ProvisioningError> _reported(ProvisioningError error, int? statusCode) async {
     final kind = error.reason ?? error.code ?? 'http_$statusCode';
     try {
       await reportServerError('provisioning.server_error.$kind', {
@@ -177,10 +169,12 @@ class ProvisioningService {
   /// Max retry attempts (2 retries = 3 total attempts: initial + 2 retries)
   static const int _maxRetries = 2;
 
-  static Dio _dio = Dio(BaseOptions(
-    connectTimeout: AppTimings.httpConnectTimeout,
-    receiveTimeout: AppTimings.httpReceiveTimeout,
-  ));
+  static Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: AppTimings.httpConnectTimeout,
+      receiveTimeout: AppTimings.httpReceiveTimeout,
+    ),
+  );
 
   /// Set a custom Dio instance for testing.
   @visibleForTesting
@@ -191,10 +185,12 @@ class ProvisioningService {
   /// Reset Dio to default instance.
   @visibleForTesting
   static void resetDio() {
-    _dio = Dio(BaseOptions(
-      connectTimeout: AppTimings.httpConnectTimeout,
-      receiveTimeout: AppTimings.httpReceiveTimeout,
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: AppTimings.httpConnectTimeout,
+        receiveTimeout: AppTimings.httpReceiveTimeout,
+      ),
+    );
   }
 
   /// Retry delay function, injectable for testing.
@@ -288,15 +284,17 @@ class ProvisioningService {
           // The last answer still says which stage failed; show that, not a
           // bare "server error".
           return await _reported(
-              ProvisioningError.fromBody(data,
-                  fallback: _errorServer,
-                  outcomeUnknown: true,
-                  showServerMessage: false),
-              response.statusCode);
+            ProvisioningError.fromBody(
+              data,
+              fallback: _errorServer,
+              outcomeUnknown: true,
+              showServerMessage: false,
+            ),
+            response.statusCode,
+          );
         }
 
-        if (response.statusCode == HttpStatus.ok.code &&
-            data['ok'] == true) {
+        if (response.statusCode == HttpStatus.ok.code && data['ok'] == true) {
           // The production receiver (observability-toolkit api-provisioning-receiver,
           // `ProvisionApiKeyResponse`) sends the key as `token`, beside keyId, prefix
           // and tier. `apiKey` was only ever a deleted local stub's field.
@@ -304,18 +302,20 @@ class ProvisioningService {
           // Treat missing or empty apiKey as a data integrity error
           if (apiKey == null || apiKey.isEmpty) {
             // A 200 means a key was minted; without its token it is one nobody saw.
-            return const ProvisioningError(
-                error: _errorUnexpected, outcomeUnknown: true);
+            return const ProvisioningError(error: _errorUnexpected, outcomeUnknown: true);
           }
           return ProvisioningSuccess(apiKey: apiKey);
         }
 
         // Non-retryable: client error or unexpected status
         return await _reported(
-            ProvisioningError.fromBody(data,
-                fallback: _errorUnexpected,
-                outcomeUnknown: _keyMayBeLive(response)),
-            response.statusCode);
+          ProvisioningError.fromBody(
+            data,
+            fallback: _errorUnexpected,
+            outcomeUnknown: _keyMayBeLive(response),
+          ),
+          response.statusCode,
+        );
       } on DioException catch (e) {
         // Not receiveTimeout: see the doc comment (S8).
         final isRetryable =
@@ -342,17 +342,13 @@ class ProvisioningService {
 
         if (e.type == DioExceptionType.connectionTimeout ||
             e.type == DioExceptionType.receiveTimeout) {
-          return const ProvisioningError(
-              error: _errorTimeout, outcomeUnknown: true);
+          return const ProvisioningError(error: _errorTimeout, outcomeUnknown: true);
         }
-        return const ProvisioningError(
-            error: _errorNetwork, outcomeUnknown: true);
+        return const ProvisioningError(error: _errorNetwork, outcomeUnknown: true);
       } catch (e, stackTrace) {
         // Non-retryable unexpected errors
-        await ErrorTrackingService.captureException(e,
-            stackTrace: stackTrace);
-        return const ProvisioningError(
-            error: _errorUnexpected, outcomeUnknown: true);
+        await ErrorTrackingService.captureException(e, stackTrace: stackTrace);
+        return const ProvisioningError(error: _errorUnexpected, outcomeUnknown: true);
       }
     }
 
@@ -415,8 +411,7 @@ class ProvisioningService {
         );
         return false;
       } catch (e, stackTrace) {
-        await ErrorTrackingService.captureException(e,
-            stackTrace: stackTrace);
+        await ErrorTrackingService.captureException(e, stackTrace: stackTrace);
         return false;
       }
     }
@@ -475,8 +470,7 @@ class ProvisioningService {
             activeOrg: activeOrg,
             organizations: orgs,
             entitlements: data['entitlements'] is Map<String, dynamic>
-                ? BootstrapEntitlements.fromJson(
-                    data['entitlements'] as Map<String, dynamic>)
+                ? BootstrapEntitlements.fromJson(data['entitlements'] as Map<String, dynamic>)
                 : const BootstrapEntitlements(
                     usageDashboard: false,
                     alerts: false,
@@ -485,8 +479,7 @@ class ProvisioningService {
                     requestsPerMinute: 0,
                   ),
             usageSnapshot: data['usage_snapshot'] is Map<String, dynamic>
-                ? BootstrapUsageSnapshot.fromJson(
-                    data['usage_snapshot'] as Map<String, dynamic>)
+                ? BootstrapUsageSnapshot.fromJson(data['usage_snapshot'] as Map<String, dynamic>)
                 // No usage_snapshot in the payload at all — treat it as unknown rather than
                 // as zero usage, the same distinction the server draws with `unavailable`.
                 : const BootstrapUsageSnapshot(

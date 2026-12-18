@@ -10,14 +10,12 @@ void main() {
       test('creates decoration with default opacity', () {
         final decoration = AppDecorations.statusBadge(AppColors.success);
 
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusFull)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusFull)));
         expect(decoration.border, isNotNull);
       });
 
       test('creates decoration with custom opacity', () {
-        final decoration =
-            AppDecorations.statusBadge(AppColors.success, opacity: 0.25);
+        final decoration = AppDecorations.statusBadge(AppColors.success, opacity: 0.25);
 
         expect(decoration, isNotNull);
         expect(decoration.color, isNotNull);
@@ -26,8 +24,7 @@ void main() {
       test('uses radiusFull for pill shape', () {
         final decoration = AppDecorations.statusBadge(AppColors.info);
 
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusFull)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusFull)));
       });
     });
 
@@ -36,13 +33,11 @@ void main() {
         final decoration = AppDecorations.chip();
 
         expect(decoration.color, equals(AppColors.gray800));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusSM)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusSM)));
       });
 
       test('accepts custom background color', () {
-        final decoration =
-            AppDecorations.chip(backgroundColor: AppColors.blue500);
+        final decoration = AppDecorations.chip(backgroundColor: AppColors.blue500);
 
         expect(decoration.color, equals(AppColors.blue500));
       });
@@ -69,13 +64,11 @@ void main() {
         final decoration = AppDecorations.gradientPill();
 
         expect(decoration.gradient, equals(AppColors.primaryGradient));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusSM)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusSM)));
       });
 
       test('accepts custom gradient', () {
-        final decoration =
-            AppDecorations.gradientPill(gradient: AppColors.accentGradient);
+        final decoration = AppDecorations.gradientPill(gradient: AppColors.accentGradient);
 
         expect(decoration.gradient, equals(AppColors.accentGradient));
       });
@@ -97,8 +90,7 @@ void main() {
       });
 
       test('creates circular decoration with glow', () {
-        final decoration =
-            AppDecorations.dot(AppColors.success, showGlow: true);
+        final decoration = AppDecorations.dot(AppColors.success, showGlow: true);
 
         expect(decoration.color, equals(AppColors.success));
         expect(decoration.shape, equals(BoxShape.circle));
@@ -137,21 +129,18 @@ void main() {
         final decoration = AppDecorations.card();
 
         expect(decoration.color, equals(AppColors.gray800));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusMD)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusMD)));
         expect(decoration.border, isNotNull);
       });
 
       test('accepts custom background color', () {
-        final decoration =
-            AppDecorations.card(backgroundColor: AppColors.gray700);
+        final decoration = AppDecorations.card(backgroundColor: AppColors.gray700);
 
         expect(decoration.color, equals(AppColors.gray700));
       });
 
       test('accepts custom border color', () {
-        final decoration =
-            AppDecorations.card(borderColor: AppColors.blue500);
+        final decoration = AppDecorations.card(borderColor: AppColors.blue500);
 
         expect(decoration.border, isNotNull);
       });
@@ -168,8 +157,7 @@ void main() {
         final decoration = AppDecorations.elevatedCard();
 
         expect(decoration.color, equals(AppColors.gray800));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusLG)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusLG)));
         expect(decoration.boxShadow, isNotNull);
         expect(decoration.boxShadow!.length, equals(1));
       });
@@ -183,8 +171,7 @@ void main() {
       });
 
       test('accepts custom background color', () {
-        final decoration =
-            AppDecorations.elevatedCard(backgroundColor: AppColors.gray900);
+        final decoration = AppDecorations.elevatedCard(backgroundColor: AppColors.gray900);
 
         expect(decoration.color, equals(AppColors.gray900));
       });
@@ -201,13 +188,11 @@ void main() {
         final decoration = AppDecorations.gradientBorderCard();
 
         expect(decoration.gradient, equals(AppColors.primaryGradient));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusXL)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusXL)));
       });
 
       test('accepts custom gradient', () {
-        final decoration = AppDecorations.gradientBorderCard(
-            gradient: AppColors.accentGradient);
+        final decoration = AppDecorations.gradientBorderCard(gradient: AppColors.accentGradient);
 
         expect(decoration.gradient, equals(AppColors.accentGradient));
       });
@@ -221,13 +206,14 @@ void main() {
 
     group('static background decorations', () {
       test('gradientBackground uses backgroundGradient', () {
-        expect(AppDecorations.gradientBackground.gradient,
-            equals(AppColors.backgroundGradient));
+        expect(AppDecorations.gradientBackground.gradient, equals(AppColors.backgroundGradient));
       });
 
       test('primaryGradientBackground uses primaryGradient', () {
-        expect(AppDecorations.primaryGradientBackground.gradient,
-            equals(AppColors.primaryGradient));
+        expect(
+          AppDecorations.primaryGradientBackground.gradient,
+          equals(AppColors.primaryGradient),
+        );
       });
     });
 
@@ -236,13 +222,11 @@ void main() {
         final decoration = AppDecorations.gradientIconBox();
 
         expect(decoration.gradient, equals(AppColors.primaryGradient));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusLG)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusLG)));
       });
 
       test('accepts custom gradient', () {
-        final decoration =
-            AppDecorations.gradientIconBox(gradient: AppColors.accentGradient);
+        final decoration = AppDecorations.gradientIconBox(gradient: AppColors.accentGradient);
 
         expect(decoration.gradient, equals(AppColors.accentGradient));
       });
@@ -259,13 +243,11 @@ void main() {
         final decoration = AppDecorations.iconBox();
 
         expect(decoration.color, equals(AppColors.gray700));
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusMD)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusMD)));
       });
 
       test('accepts custom background color', () {
-        final decoration =
-            AppDecorations.iconBox(backgroundColor: AppColors.blue500);
+        final decoration = AppDecorations.iconBox(backgroundColor: AppColors.blue500);
 
         expect(decoration.color, equals(AppColors.blue500));
       });
@@ -279,23 +261,19 @@ void main() {
 
     group('translucentIconBox', () {
       test('creates decoration with default opacity', () {
-        final decoration =
-            AppDecorations.translucentIconBox(AppColors.blue500);
+        final decoration = AppDecorations.translucentIconBox(AppColors.blue500);
 
-        expect(decoration.borderRadius,
-            equals(BorderRadius.circular(AppSpacing.radiusMD)));
+        expect(decoration.borderRadius, equals(BorderRadius.circular(AppSpacing.radiusMD)));
       });
 
       test('accepts custom opacity', () {
-        final decoration =
-            AppDecorations.translucentIconBox(AppColors.blue500, opacity: 0.3);
+        final decoration = AppDecorations.translucentIconBox(AppColors.blue500, opacity: 0.3);
 
         expect(decoration.color, isNotNull);
       });
 
       test('accepts custom radius', () {
-        final decoration =
-            AppDecorations.translucentIconBox(AppColors.purple500, radius: 16.0);
+        final decoration = AppDecorations.translucentIconBox(AppColors.purple500, radius: 16.0);
 
         expect(decoration.borderRadius, equals(BorderRadius.circular(16.0)));
       });

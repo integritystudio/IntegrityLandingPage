@@ -173,4 +173,3 @@ class LandingController extends ChangeNotifier {
     super.dispose();
   }
 }
-

@@ -1,4 +1,5 @@
 import 'dart:ui';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -49,22 +50,18 @@ class GlassCard extends StatefulWidget {
 class _GlassCardState extends State<GlassCard> {
   bool _isHovered = false;
 
-  EdgeInsets get _padding =>
-      widget.padding ?? const EdgeInsets.all(AppSpacing.cardPadding);
+  EdgeInsets get _padding => widget.padding ?? const EdgeInsets.all(AppSpacing.cardPadding);
 
   @override
   Widget build(BuildContext context) {
     // Performance: Disable BackdropFilter on web
-    final useBackdropFilter =
-        !kIsWeb && widget.tier == GlassCardTier.primary;
+    final useBackdropFilter = !kIsWeb && widget.tier == GlassCardTier.primary;
 
     final content = Semantics(
       label: widget.semanticLabel,
       container: widget.semanticLabel != null,
       child: MouseRegion(
-        cursor: widget.onTap != null
-            ? SystemMouseCursors.click
-            : SystemMouseCursors.basic,
+        cursor: widget.onTap != null ? SystemMouseCursors.click : SystemMouseCursors.basic,
         onEnter: widget.enableHover ? (_) => setState(() => _isHovered = true) : null,
         onExit: widget.enableHover ? (_) => setState(() => _isHovered = false) : null,
         child: GestureDetector(
@@ -146,9 +143,7 @@ class _GlassCardState extends State<GlassCard> {
           color: AppColors.gray800,
           borderRadius: BorderRadius.circular(AppSpacing.radiusLG),
           border: Border.all(
-            color: _isHovered
-                ? AppColors.gray600
-                : AppColors.gray700,
+            color: _isHovered ? AppColors.gray600 : AppColors.gray700,
             width: 1,
           ),
         );
@@ -353,10 +348,12 @@ class ListCard<T> extends StatelessWidget {
             style: AppTypography.headingSM.copyWith(color: titleCol),
           ),
           const SizedBox(height: AppSpacing.md),
-          ...items.map((item) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: itemBuilder(item, isHighlighted),
-              )),
+          ...items.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: itemBuilder(item, isHighlighted),
+            ),
+          ),
         ],
       ),
     );
@@ -465,23 +462,25 @@ class PricingCard extends StatelessWidget {
           const SizedBox(height: AppSpacing.lg),
 
           // Features list
-          ...features.map((feature) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Icon(
-                      LucideIcons.checkCircle,
-                      size: 20,
-                      color: AppColors.success,
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: Text(feature, style: AppTypography.bodySM),
-                    ),
-                  ],
-                ),
-              )),
+          ...features.map(
+            (feature) => Padding(
+              padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    LucideIcons.checkCircle,
+                    size: 20,
+                    color: AppColors.success,
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(feature, style: AppTypography.bodySM),
+                  ),
+                ],
+              ),
+            ),
+          ),
 
           const SizedBox(height: AppSpacing.md),
 

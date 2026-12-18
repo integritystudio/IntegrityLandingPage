@@ -30,40 +30,37 @@ class ConsentPreferences {
 
   /// Create from "Accept All" action
   factory ConsentPreferences.acceptAll() => ConsentPreferences(
-        analytics: true,
-        marketing: true,
-      );
+    analytics: true,
+    marketing: true,
+  );
 
   /// Create from "Essential Only" action
   factory ConsentPreferences.essentialOnly() => ConsentPreferences(
-        analytics: false,
-        marketing: false,
-      );
+    analytics: false,
+    marketing: false,
+  );
 
   /// Create from "Analytics Only" action
   factory ConsentPreferences.analyticsOnly() => ConsentPreferences(
-        analytics: true,
-        marketing: false,
-      );
+    analytics: true,
+    marketing: false,
+  );
 
   Map<String, dynamic> toJson() => {
-        'essential': essential,
-        'analytics': analytics,
-        'marketing': marketing,
-        'timestamp': timestamp.toIso8601String(),
-        'consentVersion': consentVersion,
-      };
+    'essential': essential,
+    'analytics': analytics,
+    'marketing': marketing,
+    'timestamp': timestamp.toIso8601String(),
+    'consentVersion': consentVersion,
+  };
 
-  factory ConsentPreferences.fromJson(Map<String, dynamic> json) =>
-      ConsentPreferences(
-        essential: json['essential'] as bool? ?? true,
-        analytics: json['analytics'] as bool? ?? false,
-        marketing: json['marketing'] as bool? ?? false,
-        timestamp: json['timestamp'] != null
-            ? DateTime.parse(json['timestamp'] as String)
-            : null,
-        consentVersion: json['consentVersion'] as String? ?? '1.0',
-      );
+  factory ConsentPreferences.fromJson(Map<String, dynamic> json) => ConsentPreferences(
+    essential: json['essential'] as bool? ?? true,
+    analytics: json['analytics'] as bool? ?? false,
+    marketing: json['marketing'] as bool? ?? false,
+    timestamp: json['timestamp'] != null ? DateTime.parse(json['timestamp'] as String) : null,
+    consentVersion: json['consentVersion'] as String? ?? '1.0',
+  );
 
   @override
   String toString() =>

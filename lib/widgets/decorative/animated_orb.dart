@@ -37,8 +37,7 @@ class AnimatedOrb extends StatefulWidget {
   State<AnimatedOrb> createState() => _AnimatedOrbState();
 }
 
-class _AnimatedOrbState extends State<AnimatedOrb>
-    with SingleTickerProviderStateMixin {
+class _AnimatedOrbState extends State<AnimatedOrb> with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
   late Animation<double> _opacityAnimation;
@@ -51,34 +50,38 @@ class _AnimatedOrbState extends State<AnimatedOrb>
       vsync: this,
     );
 
-    _scaleAnimation = Tween<double>(
-      begin: 0.9,
-      end: 1.1,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOut,
-    ));
+    _scaleAnimation =
+        Tween<double>(
+          begin: 0.9,
+          end: 1.1,
+        ).animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeInOut,
+          ),
+        );
 
-    _opacityAnimation = Tween<double>(
-      begin: widget.opacity * 0.7,
-      end: widget.opacity,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeInOut,
-    ));
-
+    _opacityAnimation =
+        Tween<double>(
+          begin: widget.opacity * 0.7,
+          end: widget.opacity,
+        ).animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: Curves.easeInOut,
+          ),
+        );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
     if (reduceMotion) {
       _controller.stop();
       _controller.reset();
-    // Guard against re-entrant calls on subsequent dependency changes
-    // (e.g., theme or MediaQuery updates after initial mount).
+      // Guard against re-entrant calls on subsequent dependency changes
+      // (e.g., theme or MediaQuery updates after initial mount).
     } else if (!_controller.isAnimating) {
       _controller.repeat(reverse: true);
     }
@@ -92,19 +95,15 @@ class _AnimatedOrbState extends State<AnimatedOrb>
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion =
-        MediaQuery.maybeOf(context)?.disableAnimations ?? false;
+    final reduceMotion = MediaQuery.maybeOf(context)?.disableAnimations ?? false;
 
     // CRITICAL: RepaintBoundary isolates animation repaints
     return RepaintBoundary(
       child: AnimatedBuilder(
-        animation: reduceMotion
-            ? const AlwaysStoppedAnimation(0.0)
-            : _controller,
+        animation: reduceMotion ? const AlwaysStoppedAnimation(0.0) : _controller,
         builder: (context, child) {
           final scale = reduceMotion ? 1.0 : _scaleAnimation.value;
-          final opacity =
-              reduceMotion ? widget.opacity : _opacityAnimation.value;
+          final opacity = reduceMotion ? widget.opacity : _opacityAnimation.value;
           return Transform.scale(
             scale: scale,
             child: Container(

@@ -25,8 +25,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.activity,
       title: 'LLM Monitoring',
-      description:
-          'Track every LLM call with detailed performance metrics and cost attribution.',
+      description: 'Track every LLM call with detailed performance metrics and cost attribution.',
       bullets: [
         'Token usage tracking',
         'Latency monitoring',
@@ -36,8 +35,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.gitBranch,
       title: 'Distributed Tracing',
-      description:
-          'End-to-end visibility across your AI application with OpenTelemetry support.',
+      description: 'End-to-end visibility across your AI application with OpenTelemetry support.',
       bullets: [
         'Request correlation',
         'Service dependency mapping',
@@ -47,8 +45,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.clipboardCheck,
       title: 'Compliance Reporting',
-      description:
-          'Automated documentation for EU AI Act Article 12 requirements.',
+      description: 'Automated documentation for EU AI Act Article 12 requirements.',
       bullets: [
         'Audit trail generation',
         'Risk classification support',
@@ -58,8 +55,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.shield,
       title: 'Security & Privacy',
-      description:
-          'Enterprise-grade security with PII detection and data masking.',
+      description: 'Enterprise-grade security with PII detection and data masking.',
       bullets: [
         'Automatic PII redaction',
         'Role-based access control',
@@ -69,8 +65,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.barChart3,
       title: 'Analytics Dashboard',
-      description:
-          'Customizable dashboards with real-time metrics and historical trends.',
+      description: 'Customizable dashboards with real-time metrics and historical trends.',
       bullets: [
         'Custom visualizations',
         'Export capabilities',
@@ -80,8 +75,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.alertTriangle,
       title: 'Anomaly Detection',
-      description:
-          'Automated detection of performance regressions and unusual patterns.',
+      description: 'Automated detection of performance regressions and unusual patterns.',
       bullets: [
         'Baseline comparison',
         'Custom alert thresholds',
@@ -213,8 +207,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.activity,
       title: 'LLM Monitoring',
-      description:
-          'Track every LLM call with detailed performance metrics and cost attribution.',
+      description: 'Track every LLM call with detailed performance metrics and cost attribution.',
       bullets: [
         'Token usage tracking',
         'Latency monitoring',
@@ -224,8 +217,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.gitBranch,
       title: 'Distributed Tracing',
-      description:
-          'End-to-end visibility across your AI application with OpenTelemetry support.',
+      description: 'End-to-end visibility across your AI application with OpenTelemetry support.',
       bullets: [
         'Request correlation',
         'Service dependency mapping',
@@ -235,8 +227,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.alertTriangle,
       title: 'Anomaly Detection',
-      description:
-          'Automated detection of performance regressions and unusual patterns.',
+      description: 'Automated detection of performance regressions and unusual patterns.',
       bullets: [
         'Baseline comparison',
         'Custom alert thresholds',
@@ -246,8 +237,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.shield,
       title: 'Security & Privacy',
-      description:
-          'Enterprise-grade security with PII detection and data masking.',
+      description: 'Enterprise-grade security with PII detection and data masking.',
       bullets: [
         'Automatic PII redaction',
         'Role-based access control',
@@ -257,8 +247,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.barChart3,
       title: 'Analytics Dashboard',
-      description:
-          'Customizable dashboards with real-time metrics and historical trends.',
+      description: 'Customizable dashboards with real-time metrics and historical trends.',
       bullets: [
         'Custom visualizations',
         'Export capabilities',
@@ -268,8 +257,7 @@ abstract final class FeaturesContentVariants {
     FeatureCardContent(
       icon: LucideIcons.zap,
       title: 'Performance Optimization',
-      description:
-          'Identify optimization opportunities with detailed performance insights.',
+      description: 'Identify optimization opportunities with detailed performance insights.',
       bullets: [
         'Slow query detection',
         'Caching recommendations',

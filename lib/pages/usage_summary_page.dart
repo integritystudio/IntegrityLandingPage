@@ -75,8 +75,7 @@ class UsageSummaryPage extends StatefulWidget {
   State<UsageSummaryPage> createState() => _UsageSummaryPageState();
 }
 
-class _UsageSummaryPageState extends State<UsageSummaryPage>
-    with WidgetsBindingObserver {
+class _UsageSummaryPageState extends State<UsageSummaryPage> with WidgetsBindingObserver {
   bool _isLoading = false;
   bool _isFetching = false;
   String? _errorMessage;
@@ -261,8 +260,7 @@ class _UsageSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totals =
-        summary != null ? aggregateBuckets(summary!.buckets) : <String, _MetricTotal>{};
+    final totals = summary != null ? aggregateBuckets(summary!.buckets) : <String, _MetricTotal>{};
     final total = grandTotalQuantity(totals);
     final periodLabel = summary?.periodStart.isNotEmpty == true
         ? 'Since ${summary!.periodStart}'
@@ -367,14 +365,12 @@ class _UsageBar extends StatelessWidget {
   }
 
   Color get _levelColor => switch (_level) {
-        _QuotaLevel.reached || _QuotaLevel.danger => AppColors.error,
-        _QuotaLevel.warning => AppColors.warning,
-        _QuotaLevel.normal => AppColors.blue500,
-      };
+    _QuotaLevel.reached || _QuotaLevel.danger => AppColors.error,
+    _QuotaLevel.warning => AppColors.warning,
+    _QuotaLevel.normal => AppColors.blue500,
+  };
 
-  String _usageLabel() => _limit != null
-      ? '$_used / $_limit units'
-      : '$_used units';
+  String _usageLabel() => _limit != null ? '$_used / $_limit units' : '$_used units';
 
   String? _statusLabel() {
     if (_isUnlimited) return 'Unlimited plan';
@@ -384,20 +380,22 @@ class _UsageBar extends StatelessWidget {
   }
 
   Widget? _alert() => switch (_level) {
-        _QuotaLevel.reached => Alert(
-            variant: AlertVariant.error,
-            title: 'Monthly limit reached',
-            message: 'New requests are refused until the quota resets. '
-                '$resetLabel.',
-          ),
-        _QuotaLevel.danger || _QuotaLevel.warning => Alert(
-            variant: AlertVariant.warning,
-            title: 'Approaching your monthly limit',
-            message: "You have used $_percent% of this month's $_limit units. "
-                '$resetLabel.',
-          ),
-        _QuotaLevel.normal => null,
-      };
+    _QuotaLevel.reached => Alert(
+      variant: AlertVariant.error,
+      title: 'Monthly limit reached',
+      message:
+          'New requests are refused until the quota resets. '
+          '$resetLabel.',
+    ),
+    _QuotaLevel.danger || _QuotaLevel.warning => Alert(
+      variant: AlertVariant.warning,
+      title: 'Approaching your monthly limit',
+      message:
+          "You have used $_percent% of this month's $_limit units. "
+          '$resetLabel.',
+    ),
+    _QuotaLevel.normal => null,
+  };
 
   @override
   Widget build(BuildContext context) {

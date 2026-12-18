@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/pages/sources_page.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
+
 import '../helpers/test_helpers.dart';
 
 /// Matcher that validates a string is a valid URL with http/https scheme.
@@ -17,7 +18,6 @@ final isValidUrl = predicate<String?>(
 );
 
 void main() {
-
   group('SourcesPage', () {
     Future<void> pumpSourcesPage(
       WidgetTester tester, {

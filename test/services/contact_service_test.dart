@@ -156,8 +156,7 @@ void main() {
 
         final errors = ContactService.validateForm(data);
 
-        expect(errors.email, isNotNull,
-            reason: 'Should reject invalid email: $email');
+        expect(errors.email, isNotNull, reason: 'Should reject invalid email: $email');
       }
     });
 
@@ -178,8 +177,7 @@ void main() {
 
         final errors = ContactService.validateForm(data);
 
-        expect(errors.email, isNull,
-            reason: 'Should accept valid email: $email');
+        expect(errors.email, isNull, reason: 'Should accept valid email: $email');
       }
     });
 
@@ -328,7 +326,8 @@ void main() {
 
     test('handles server error response', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'success': false, 'error': 'Server error occurred'},
         statusCode: 200,
       );
@@ -369,10 +368,13 @@ void main() {
 
     test('handles 429 with Retry-After header', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Too many requests', 'retryAfter': 45},
         statusCode: 429,
-        headers: {'retry-after': ['45']},
+        headers: {
+          'retry-after': ['45'],
+        },
       );
 
       final payload = ContactFormPayload(formData: validData);
@@ -386,7 +388,8 @@ void main() {
 
     test('handles 429 without Retry-After header', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Too many requests'},
         statusCode: 429,
       );
@@ -402,10 +405,13 @@ void main() {
 
     test('handles 429 with zero Retry-After header', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Too many requests'},
         statusCode: 429,
-        headers: {'retry-after': ['0']},
+        headers: {
+          'retry-after': ['0'],
+        },
       );
 
       final payload = ContactFormPayload(formData: validData);
@@ -419,10 +425,13 @@ void main() {
 
     test('handles 429 with negative Retry-After header', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Too many requests'},
         statusCode: 429,
-        headers: {'retry-after': ['-5']},
+        headers: {
+          'retry-after': ['-5'],
+        },
       );
 
       final payload = ContactFormPayload(formData: validData);
@@ -452,7 +461,8 @@ void main() {
 
     test('handles 504 gateway timeout from worker', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Email service timeout. Please try again.'},
         statusCode: 504,
       );
@@ -469,7 +479,8 @@ void main() {
 
     test('handles 500 internal server error with retries', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Internal server error'},
         statusCode: 500,
       );
@@ -486,7 +497,8 @@ void main() {
 
     test('handles unexpected status codes gracefully', () async {
       adapter.stubJson('GET', {'csrfToken': 'test_token'});
-      adapter.stubJson('POST', 
+      adapter.stubJson(
+        'POST',
         {'error': 'Validation failed'},
         statusCode: 422,
       );
@@ -670,8 +682,10 @@ void main() {
     });
 
     test('can pattern match on response types', () {
-      const ContactFormResponse success =
-          ContactFormSuccess(message: 'Success', submissionId: 'sub_123');
+      const ContactFormResponse success = ContactFormSuccess(
+        message: 'Success',
+        submissionId: 'sub_123',
+      );
       const ContactFormResponse error = ContactFormError(error: 'Error');
 
       final successResult = switch (success) {

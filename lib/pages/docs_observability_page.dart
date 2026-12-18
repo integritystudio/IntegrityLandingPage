@@ -27,8 +27,7 @@ class DocsObservabilityPage extends StatelessWidget {
         badgeContentColor: AppColors.blue400,
         badgeLabel: 'Production-Ready Framework',
         headline: 'Claude Code Observability & Context Management',
-        subheadline:
-            'Complete guide to token optimization, distributed tracing, and cost efficiency for Claude Code using OpenTelemetry and SigNoz.',
+        subheadline: 'Complete guide to token optimization, distributed tracing, and cost efficiency for Claude Code using OpenTelemetry and SigNoz.',
         isMobile: isMobile,
         children: const [
           SizedBox(height: AppSpacing.xl),
@@ -127,7 +126,10 @@ class _DocsContent extends StatelessWidget {
                 headers: ['Model', 'Use For'],
                 rows: [
                   ['Opus 4.5', 'High-level planning, architectural design, final code review'],
-                  ['Sonnet/Haiku', 'Implementation work, syntax validation, data parsing, quick checks'],
+                  [
+                    'Sonnet/Haiku',
+                    'Implementation work, syntax validation, data parsing, quick checks',
+                  ],
                 ],
               ),
             ],
@@ -211,11 +213,13 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.sm),
-              const DocBulletList(items: [
-                '5-server setup: ~55K tokens before conversation starts',
-                'Jira alone: ~17K tokens',
-                'One reported case: 134K tokens of tool definitions',
-              ]),
+              const DocBulletList(
+                items: [
+                  '5-server setup: ~55K tokens before conversation starts',
+                  'Jira alone: ~17K tokens',
+                  'One reported case: 134K tokens of tool definitions',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'MCP Tool Search reduces token overhead by 85% by loading tools on-demand rather than upfront.',
@@ -318,12 +322,14 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(items: [
-                'Keep sessions short \u2014 Target <10K tokens/session',
-                'Reset frequently \u2014 New session after major task completion',
-                'Compact at 70% \u2014 Don\'t let context hit limits',
-                'Monitor trends \u2014 Watch session.context.utilization in SigNoz',
-              ]),
+              const DocBulletList(
+                items: [
+                  'Keep sessions short \u2014 Target <10K tokens/session',
+                  'Reset frequently \u2014 New session after major task completion',
+                  'Compact at 70% \u2014 Don\'t let context hit limits',
+                  'Monitor trends \u2014 Watch session.context.utilization in SigNoz',
+                ],
+              ),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Daily Workflow',

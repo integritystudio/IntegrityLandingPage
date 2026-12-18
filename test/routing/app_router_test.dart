@@ -38,6 +38,7 @@ import 'package:integrity_studio_ai/pages/help_center_page.dart';
 import 'package:integrity_studio_ai/pages/auth_page.dart';
 import 'package:integrity_studio_ai/pages/compliance_page.dart';
 import 'package:integrity_studio_ai/pages/eu_ai_act_page.dart';
+
 import '../helpers/fake_auth0_browser.dart';
 import '../helpers/mock_http_adapter.dart';
 import '../helpers/test_helpers.dart';
@@ -166,36 +167,28 @@ void main() {
     testWidgets('/support path navigates to help center', (tester) async {
       final router = await pumpRouterApp(tester, initialLocation: '/support');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/support'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/support'));
       expect(find.byType(HelpCenterPage), findsOneWidget);
     });
 
     testWidgets('/docs/agents navigates to agents page', (tester) async {
-      final router =
-          await pumpRouterApp(tester, initialLocation: '/docs/agents');
+      final router = await pumpRouterApp(tester, initialLocation: '/docs/agents');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/docs/agents'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/docs/agents'));
       expect(find.byType(DocsAgentsPage), findsOneWidget);
     });
 
-    testWidgets('/docs/security/audit-trails redirects to /docs/tracing',
-        (tester) async {
-      final router = await pumpRouterApp(tester,
-          initialLocation: '/docs/security/audit-trails');
+    testWidgets('/docs/security/audit-trails redirects to /docs/tracing', (tester) async {
+      final router = await pumpRouterApp(tester, initialLocation: '/docs/security/audit-trails');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/docs/tracing'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/docs/tracing'));
       expect(find.byType(DocsTracingPage), findsOneWidget);
     });
 
     testWidgets('/reports/anything redirects to /docs', (tester) async {
-      final router =
-          await pumpRouterApp(tester, initialLocation: '/reports/soc2-2026');
+      final router = await pumpRouterApp(tester, initialLocation: '/reports/soc2-2026');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/docs'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/docs'));
       expect(find.byType(DocsIndexPage), findsOneWidget);
     });
 
@@ -204,25 +197,20 @@ void main() {
     testWidgets('/app redirects to /login', (tester) async {
       final router = await pumpRouterApp(tester, initialLocation: Routes.app);
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals(Routes.login));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals(Routes.login));
       expect(find.byType(AuthPage), findsOneWidget);
     });
 
     testWidgets('/docs/api redirects to /api', (tester) async {
-      final router =
-          await pumpRouterApp(tester, initialLocation: '/docs/api');
+      final router = await pumpRouterApp(tester, initialLocation: '/docs/api');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/api'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/api'));
     });
 
     testWidgets('/docs/compliance redirects to /compliance', (tester) async {
-      final router =
-          await pumpRouterApp(tester, initialLocation: '/docs/compliance');
+      final router = await pumpRouterApp(tester, initialLocation: '/docs/compliance');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/compliance'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/compliance'));
     });
   });
 
@@ -230,8 +218,7 @@ void main() {
     testWidgets('/ navigates to home', (tester) async {
       final router = await pumpRouterApp(tester, initialLocation: '/');
 
-      expect(
-          router.routerDelegate.currentConfiguration.uri.path, equals('/'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/'));
       expect(find.byType(LandingPage), findsOneWidget);
     });
   });
@@ -345,10 +332,8 @@ void main() {
       expect(find.byType(ComparisonPage), findsOneWidget);
     });
 
-    testWidgets('/compare/arize-ai-alternative renders ComparisonPage',
-        (tester) async {
-      await pumpRouterApp(tester,
-          initialLocation: '/compare/arize-ai-alternative');
+    testWidgets('/compare/arize-ai-alternative renders ComparisonPage', (tester) async {
+      await pumpRouterApp(tester, initialLocation: '/compare/arize-ai-alternative');
 
       expect(find.byType(ComparisonPage), findsOneWidget);
     });
@@ -361,8 +346,7 @@ void main() {
       expect(find.byType(DocsIndexPage), findsOneWidget);
     });
 
-    testWidgets('/docs/llm-observability renders DocsObservabilityPage',
-        (tester) async {
+    testWidgets('/docs/llm-observability renders DocsObservabilityPage', (tester) async {
       await pumpRouterApp(tester, initialLocation: '/docs/llm-observability');
 
       expect(find.byType(DocsObservabilityPage), findsOneWidget);
@@ -374,8 +358,7 @@ void main() {
       expect(find.byType(DocsTracingPage), findsOneWidget);
     });
 
-    testWidgets('/docs/integrations renders DocsInteroperabilityPage',
-        (tester) async {
+    testWidgets('/docs/integrations renders DocsInteroperabilityPage', (tester) async {
       await pumpRouterApp(tester, initialLocation: '/docs/integrations');
 
       expect(find.byType(DocsInteroperabilityPage), findsOneWidget);
@@ -416,17 +399,14 @@ void main() {
 
   group('error handling', () {
     testWidgets('unknown route handled by errorBuilder', (tester) async {
-      final router = await pumpRouterApp(tester,
-          initialLocation: '/this-route-does-not-exist');
+      final router = await pumpRouterApp(tester, initialLocation: '/this-route-does-not-exist');
 
       // errorBuilder renders a page (path stays the same for errors)
       expect(router, isNotNull);
     });
 
-    testWidgets('deeply nested unknown route handled by errorBuilder',
-        (tester) async {
-      final router =
-          await pumpRouterApp(tester, initialLocation: '/foo/bar/baz/qux');
+    testWidgets('deeply nested unknown route handled by errorBuilder', (tester) async {
+      final router = await pumpRouterApp(tester, initialLocation: '/foo/bar/baz/qux');
 
       expect(router, isNotNull);
     });
@@ -488,8 +468,7 @@ void main() {
   });
 
   group('onShowCookieSettings callbacks', () {
-    testWidgets('onShowCookieSettings callback is invoked on LandingPage',
-        (tester) async {
+    testWidgets('onShowCookieSettings callback is invoked on LandingPage', (tester) async {
       bool settingsShown = false;
       final testRouter = createAppRouter(
         onConsentGiven: () {},
@@ -521,8 +500,7 @@ void main() {
   });
 
   group('cookie banner visibility via notifier', () {
-    testWidgets('cookie banner visibility controlled by cookieBannerNotifier',
-        (tester) async {
+    testWidgets('cookie banner visibility controlled by cookieBannerNotifier', (tester) async {
       // Use a larger screen size to avoid overflow
       tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
@@ -571,27 +549,22 @@ void main() {
     testWidgets('path /about does not redirect', (tester) async {
       final router = await pumpRouterApp(tester, initialLocation: '/about');
 
-      expect(
-          router.routerDelegate.currentConfiguration.uri.path, equals('/about'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/about'));
     });
 
     testWidgets('path /pricing does not redirect', (tester) async {
       final router = await pumpRouterApp(tester, initialLocation: '/pricing');
 
-      expect(router.routerDelegate.currentConfiguration.uri.path,
-          equals('/pricing'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/pricing'));
     });
 
     testWidgets('path with /reports prefix redirects to /docs', (tester) async {
-      final router =
-          await pumpRouterApp(tester, initialLocation: '/reports/annual-2024');
+      final router = await pumpRouterApp(tester, initialLocation: '/reports/annual-2024');
 
-      expect(
-          router.routerDelegate.currentConfiguration.uri.path, equals('/docs'));
+      expect(router.routerDelegate.currentConfiguration.uri.path, equals('/docs'));
     });
 
-    testWidgets('path /reports alone does not match startsWith check',
-        (tester) async {
+    testWidgets('path /reports alone does not match startsWith check', (tester) async {
       // Note: /reports/ must have a trailing slash to match the startsWith check
       final router = await pumpRouterApp(tester, initialLocation: '/reports');
 
@@ -622,13 +595,27 @@ void main() {
 
     final subPages = <String, Object>{
       Routes.billingStatus: const BillingStatusArgs(jwt: 'test.jwt', orgId: 'org-2'),
-      Routes.usageSummary: const UsageSummaryArgs(jwt: 'test.jwt', orgId: 'org-2', orgName: 'Org Two'),
-      Routes.entitlements: const EntitlementsArgs(jwt: 'test.jwt', orgId: 'org-2', orgName: 'Org Two'),
-      Routes.quotaStatus: const QuotaStatusArgs(jwt: 'test.jwt', orgId: 'org-2', orgName: 'Org Two'),
+      Routes.usageSummary: const UsageSummaryArgs(
+        jwt: 'test.jwt',
+        orgId: 'org-2',
+        orgName: 'Org Two',
+      ),
+      Routes.entitlements: const EntitlementsArgs(
+        jwt: 'test.jwt',
+        orgId: 'org-2',
+        orgName: 'Org Two',
+      ),
+      Routes.quotaStatus: const QuotaStatusArgs(
+        jwt: 'test.jwt',
+        orgId: 'org-2',
+        orgName: 'Org Two',
+      ),
     };
 
     for (final entry in subPages.entries) {
-      testWidgets('${entry.key} back arrow returns to the dashboard, not the landing page', (tester) async {
+      testWidgets('${entry.key} back arrow returns to the dashboard, not the landing page', (
+        tester,
+      ) async {
         final router = await pumpAt(tester, entry.key, entry.value);
 
         await tapBack(tester);
@@ -640,7 +627,9 @@ void main() {
       });
     }
 
-    testWidgets('/dashboard back arrow leaves the signed-in area for the landing page', (tester) async {
+    testWidgets('/dashboard back arrow leaves the signed-in area for the landing page', (
+      tester,
+    ) async {
       final router = await pumpAt(tester, Routes.dashboard, const DashboardArgs(jwt: 'test.jwt'));
 
       await tapBack(tester);
@@ -702,7 +691,11 @@ void main() {
 
     testWidgets('/provision with ProvisionArgs extra proceeds to /provision', (tester) async {
       final args = ProvisionArgs(
-        session: Auth0Session(accessToken: 'test.jwt', email: 'user@example.com', expiresAt: DateTime.utc(2030)),
+        session: Auth0Session(
+          accessToken: 'test.jwt',
+          email: 'user@example.com',
+          expiresAt: DateTime.utc(2030),
+        ),
       );
       final path = await navigateTo(tester, Routes.provision, extra: args);
       expect(path, Routes.provision);
@@ -723,11 +716,16 @@ void main() {
     });
 
     testWidgets('/dashboard without DashboardArgs restores a stored session', (tester) async {
-      final session = Auth0Session(accessToken: 'stored.jwt', email: 'user@example.com', expiresAt: DateTime.utc(2030));
+      final session = Auth0Session(
+        accessToken: 'stored.jwt',
+        email: 'user@example.com',
+        expiresAt: DateTime.utc(2030),
+      );
       browser.write(BrowserStore.session, 'auth0_session', jsonEncode(session.toJson()));
       // The restored dashboard fetches its orgs; answer at once so no timer outlives the test.
       DashboardService.setDioForTesting(
-          dioWithMockAdapter(MockHttpAdapter()..stubJson('GET', {'organizations': <dynamic>[]})));
+        dioWithMockAdapter(MockHttpAdapter()..stubJson('GET', {'organizations': <dynamic>[]})),
+      );
       addTearDown(DashboardService.resetDio);
 
       final path = await navigateTo(tester, Routes.dashboard);
@@ -745,7 +743,9 @@ void main() {
       expect(path, Routes.dashboard);
     });
 
-    testWidgets('/billing without BillingStatusArgs extra ends on /login when signed out', (tester) async {
+    testWidgets('/billing without BillingStatusArgs extra ends on /login when signed out', (
+      tester,
+    ) async {
       final path = await navigateTo(tester, Routes.billingStatus);
       expect(path, Routes.login);
     });
@@ -756,7 +756,9 @@ void main() {
       expect(path, Routes.billingStatus);
     });
 
-    testWidgets('/usage without UsageSummaryArgs extra ends on /login when signed out', (tester) async {
+    testWidgets('/usage without UsageSummaryArgs extra ends on /login when signed out', (
+      tester,
+    ) async {
       final path = await navigateTo(tester, Routes.usageSummary);
       expect(path, Routes.login);
     });
@@ -767,18 +769,24 @@ void main() {
       expect(path, Routes.usageSummary);
     });
 
-    testWidgets('/entitlements without EntitlementsArgs extra ends on /login when signed out', (tester) async {
+    testWidgets('/entitlements without EntitlementsArgs extra ends on /login when signed out', (
+      tester,
+    ) async {
       final path = await navigateTo(tester, Routes.entitlements);
       expect(path, Routes.login);
     });
 
-    testWidgets('/entitlements with EntitlementsArgs extra proceeds to /entitlements', (tester) async {
+    testWidgets('/entitlements with EntitlementsArgs extra proceeds to /entitlements', (
+      tester,
+    ) async {
       final args = const EntitlementsArgs(jwt: 'test.jwt', orgId: 'org-1', orgName: 'Test Org');
       final path = await navigateTo(tester, Routes.entitlements, extra: args);
       expect(path, Routes.entitlements);
     });
 
-    testWidgets('/quota without QuotaStatusArgs extra ends on /login when signed out', (tester) async {
+    testWidgets('/quota without QuotaStatusArgs extra ends on /login when signed out', (
+      tester,
+    ) async {
       final path = await navigateTo(tester, Routes.quotaStatus);
       expect(path, Routes.login);
     });
@@ -797,8 +805,7 @@ void main() {
   });
 
   group('error handling shows LandingPage', () {
-    testWidgets('errorBuilder renders LandingPage for unknown routes',
-        (tester) async {
+    testWidgets('errorBuilder renders LandingPage for unknown routes', (tester) async {
       await pumpRouterApp(tester, initialLocation: '/nonexistent-page-12345');
 
       // The errorBuilder should render LandingPage

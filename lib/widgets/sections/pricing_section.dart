@@ -47,8 +47,7 @@ class _PricingSectionState extends State<PricingSection> {
   bool _isAnnual = true;
 
   // Use content from widget or fallback to AppContent
-  PricingContent get _content =>
-      widget.content.tiers.isEmpty ? AppContent.pricing : widget.content;
+  PricingContent get _content => widget.content.tiers.isEmpty ? AppContent.pricing : widget.content;
 
   @override
   Widget build(BuildContext context) {
@@ -72,11 +71,7 @@ class _PricingSectionState extends State<PricingSection> {
           SizedBox(height: AppSpacing.sectionPadding(context) * 0.5),
 
           // Pricing cards
-          if (isMobile)
-            _buildMobilePricing()
-          else
-            _buildDesktopPricing(),
-
+          if (isMobile) _buildMobilePricing() else _buildDesktopPricing(),
         ],
       ),
     );
@@ -187,40 +182,40 @@ class _BillingOption extends StatelessWidget {
             horizontal: AppSpacing.lg,
             vertical: AppSpacing.sm,
           ),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.gray700 : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: AppTypography.buttonText.copyWith(
-                color: isSelected ? AppColors.textPrimary : AppColors.gray400,
-              ),
-            ),
-            if (badge != null) ...[
-              const SizedBox(width: AppSpacing.xs),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpacing.sm,
-                  vertical: 2,
+          decoration: BoxDecoration(
+            color: isSelected ? AppColors.gray700 : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: AppTypography.buttonText.copyWith(
+                  color: isSelected ? AppColors.textPrimary : AppColors.gray400,
                 ),
-                decoration: AppDecorations.gradientPill(),
-                child: Text(
-                  badge!,
-                  style: AppTypography.caption.copyWith(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 10,
+              ),
+              if (badge != null) ...[
+                const SizedBox(width: AppSpacing.xs),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.sm,
+                    vertical: 2,
+                  ),
+                  decoration: AppDecorations.gradientPill(),
+                  child: Text(
+                    badge!,
+                    style: AppTypography.caption.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 10,
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
-      ),
       ),
     );
   }

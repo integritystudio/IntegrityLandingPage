@@ -35,7 +35,6 @@ class BillingStatusError extends BillingStatusResponse {
   const BillingStatusError({required this.error});
 }
 
-
 /// Usage summary API response.
 sealed class UsageSummaryResponse {
   const UsageSummaryResponse();
@@ -54,7 +53,6 @@ class UsageSummaryError extends UsageSummaryResponse {
 
   const UsageSummaryError({required this.error});
 }
-
 
 /// Entitlements API response.
 sealed class EntitlementsResponse {
@@ -75,7 +73,6 @@ class EntitlementsError extends EntitlementsResponse {
   const EntitlementsError({required this.error});
 }
 
-
 /// Quota status API response.
 sealed class QuotaStatusResponse {
   const QuotaStatusResponse();
@@ -94,7 +91,6 @@ class QuotaStatusError extends QuotaStatusResponse {
 
   const QuotaStatusError({required this.error});
 }
-
 
 /// Org list API response.
 sealed class OrgListResponse {
@@ -192,22 +188,22 @@ class DashboardService {
   // previous copy, 'Organization not found.', told an owner looking at their own
   // organization that it did not exist. The CTA is now gated on `hasBillingAccount`, so
   // reaching this at all means the state changed underneath an open page.
-  static const String _errorBillingNotFound =
-      'No billing account found for this organization.';
+  static const String _errorBillingNotFound = 'No billing account found for this organization.';
   static const String _errorCheckoutAlreadyBilled =
       'This organization already has a billing account. Refresh to manage it.';
-  static const String _errorJoinTeamUnverified =
-      'Verify your email address, then try again.';
+  static const String _errorJoinTeamUnverified = 'Verify your email address, then try again.';
   static const String _errorJoinTeamNoTeam = 'No team exists for your email domain.';
   static const String _errorJoinTeamInactive =
       'Your membership of this team is not active. Ask a team owner.';
   // Max retry attempts (2 retries = 3 total attempts: initial + 2 retries)
   static const int _maxRetries = 2;
 
-  static Dio _dio = Dio(BaseOptions(
-    connectTimeout: AppTimings.httpConnectTimeout,
-    receiveTimeout: AppTimings.httpReceiveTimeout,
-  ));
+  static Dio _dio = Dio(
+    BaseOptions(
+      connectTimeout: AppTimings.httpConnectTimeout,
+      receiveTimeout: AppTimings.httpReceiveTimeout,
+    ),
+  );
 
   @visibleForTesting
   static void setDioForTesting(Dio dio) {
@@ -216,10 +212,12 @@ class DashboardService {
 
   @visibleForTesting
   static void resetDio() {
-    _dio = Dio(BaseOptions(
-      connectTimeout: AppTimings.httpConnectTimeout,
-      receiveTimeout: AppTimings.httpReceiveTimeout,
-    ));
+    _dio = Dio(
+      BaseOptions(
+        connectTimeout: AppTimings.httpConnectTimeout,
+        receiveTimeout: AppTimings.httpReceiveTimeout,
+      ),
+    );
   }
 
   @visibleForTesting
@@ -754,9 +752,7 @@ class DashboardService {
         if (response.statusCode == HttpStatus.ok.code) {
           final raw = data['organizations'];
           final orgs = raw is List
-              ? raw
-                  .map((o) => OrgSummary.fromJson(o as Map<String, dynamic>))
-                  .toList()
+              ? raw.map((o) => OrgSummary.fromJson(o as Map<String, dynamic>)).toList()
               : <OrgSummary>[];
           return OrgListSuccess(orgs: orgs);
         }

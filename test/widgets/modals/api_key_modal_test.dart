@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/widgets/modals/api_key_modal.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -54,8 +55,7 @@ void main() {
         expect(find.text(testApiKey), findsOneWidget);
       });
 
-      testWidgets('shows warning alert with non-dismissible message',
-          (tester) async {
+      testWidgets('shows warning alert with non-dismissible message', (tester) async {
         setDesktopSize(tester);
         await tester.pumpWidget(
           testableWidget(
@@ -129,8 +129,7 @@ void main() {
     });
 
     group('barrier behavior', () {
-      testWidgets('barrier is not dismissible (non-dismissible modal)',
-          (tester) async {
+      testWidgets('barrier is not dismissible (non-dismissible modal)', (tester) async {
         setDesktopSize(tester);
         await tester.pumpWidget(
           testableWidget(
@@ -204,8 +203,7 @@ void main() {
     });
 
     group('responsive layout', () {
-      testWidgets('renders on mobile viewport without overflow',
-          (tester) async {
+      testWidgets('renders on mobile viewport without overflow', (tester) async {
         setMobileSize(tester);
         await tester.pumpWidget(
           testableWidget(
@@ -272,8 +270,7 @@ void main() {
   });
 
   group('ApiKeyModal direct instantiation', () {
-    testWidgets('can be constructed directly in Dialog',
-        (tester) async {
+    testWidgets('can be constructed directly in Dialog', (tester) async {
       setDesktopSize(tester);
       await tester.pumpWidget(
         testableWidget(

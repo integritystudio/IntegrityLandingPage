@@ -32,8 +32,7 @@ class CareersPage extends StatelessWidget {
             isMobile: ResponsiveUtils.isMobile(context),
             badge: const GradientPillBadge(label: 'Join Our Team'),
             headline: 'Careers at Integrity Studio',
-            subheadline:
-                'Help us build the future of AI observability and empower teams to ship reliable AI applications.',
+            subheadline: 'Help us build the future of AI observability and empower teams to ship reliable AI applications.',
           ),
         ),
         const SliverToBoxAdapter(child: _NoOpeningsSection()),
@@ -87,8 +86,9 @@ class _NoOpeningsSection extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'No Open Positions',
-                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG)
-                    .copyWith(color: Colors.white),
+                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG).copyWith(
+                  color: Colors.white,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -146,8 +146,9 @@ class _KeepInTouchSection extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               Text(
                 'Stay on Our Radar',
-                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG)
-                    .copyWith(color: Colors.white),
+                style: (isMobile ? AppTypography.headingMD : AppTypography.headingLG).copyWith(
+                  color: Colors.white,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),

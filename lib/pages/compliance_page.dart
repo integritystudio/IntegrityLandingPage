@@ -65,8 +65,7 @@ class CompliancePage extends StatelessWidget {
               badgeIcon: LucideIcons.shieldCheck,
               badgeText: 'Enterprise Compliance',
               headline: 'Compliance & Governance',
-              subheadline:
-                  'Meet regulatory requirements with confidence. Integrity Studio is designed for enterprise compliance across SOC 2, GDPR, and the EU AI Act.',
+              subheadline: 'Meet regulatory requirements with confidence. Integrity Studio is designed for enterprise compliance across SOC 2, GDPR, and the EU AI Act.',
             ),
           ),
 
@@ -220,8 +219,16 @@ class _ComplianceContent extends StatelessWidget {
                     headers: ['Milestone', 'Date', 'Requirements'],
                     rows: [
                       ['Act in Force', 'Aug 2024', 'Regulation published and effective'],
-                      ['GPAI Obligations', 'Aug 2025', 'Articles 53, 55 - Documentation & transparency'],
-                      ['High-Risk Requirements', 'Aug 2026', 'Articles 12, 19 - Logging & record-keeping'],
+                      [
+                        'GPAI Obligations',
+                        'Aug 2025',
+                        'Articles 53, 55 - Documentation & transparency',
+                      ],
+                      [
+                        'High-Risk Requirements',
+                        'Aug 2026',
+                        'Articles 12, 19 - Logging & record-keeping',
+                      ],
                     ],
                   ),
                   const SizedBox(height: AppSpacing.lg),
@@ -360,8 +367,7 @@ class _ResourceLink extends StatelessWidget {
         fontWeight: FontWeight.w600,
       ),
       descriptionStyle: AppTypography.bodySM.copyWith(color: AppColors.gray400),
-      trailingWidget:
-          const Icon(LucideIcons.chevronRight, size: 20, color: AppColors.gray500),
+      trailingWidget: const Icon(LucideIcons.chevronRight, size: 20, color: AppColors.gray500),
     );
   }
 }

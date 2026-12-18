@@ -28,43 +28,43 @@ class StatusIcon extends StatelessWidget {
 
   /// Success state with check icon and green/blue gradient
   const StatusIcon.success({super.key})
-      : icon = LucideIcons.checkCircle2,
-        primaryColor = AppColors.success,
-        secondaryColor = AppColors.blue500,
-        outerSize = 80,
-        iconSize = 40,
-        isAnimated = false,
-        semanticLabel = 'Success';
+    : icon = LucideIcons.checkCircle2,
+      primaryColor = AppColors.success,
+      secondaryColor = AppColors.blue500,
+      outerSize = 80,
+      iconSize = 40,
+      isAnimated = false,
+      semanticLabel = 'Success';
 
   /// Error state with X icon and red gradient
   const StatusIcon.error({super.key})
-      : icon = LucideIcons.xCircle,
-        primaryColor = AppColors.error,
-        secondaryColor = null,
-        outerSize = 80,
-        iconSize = 40,
-        isAnimated = false,
-        semanticLabel = 'Error';
+    : icon = LucideIcons.xCircle,
+      primaryColor = AppColors.error,
+      secondaryColor = null,
+      outerSize = 80,
+      iconSize = 40,
+      isAnimated = false,
+      semanticLabel = 'Error';
 
   /// Warning state with alert icon and orange/yellow gradient
   const StatusIcon.warning({super.key})
-      : icon = LucideIcons.alertCircle,
-        primaryColor = AppColors.error,
-        secondaryColor = AppColors.warning,
-        outerSize = 80,
-        iconSize = 40,
-        isAnimated = false,
-        semanticLabel = 'Warning';
+    : icon = LucideIcons.alertCircle,
+      primaryColor = AppColors.error,
+      secondaryColor = AppColors.warning,
+      outerSize = 80,
+      iconSize = 40,
+      isAnimated = false,
+      semanticLabel = 'Warning';
 
   /// Processing/loading state with spinning indicator
   const StatusIcon.processing({super.key})
-      : icon = LucideIcons.loader2,
-        primaryColor = AppColors.blue500,
-        secondaryColor = AppColors.purple500,
-        outerSize = 80,
-        iconSize = 32,
-        isAnimated = true,
-        semanticLabel = 'Processing';
+    : icon = LucideIcons.loader2,
+      primaryColor = AppColors.blue500,
+      secondaryColor = AppColors.purple500,
+      outerSize = 80,
+      iconSize = 32,
+      isAnimated = true,
+      semanticLabel = 'Processing';
 
   @override
   Widget build(BuildContext context) {

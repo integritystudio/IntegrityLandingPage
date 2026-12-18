@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/pages/sender_health_page.dart';
 import 'package:integrity_studio_ai/services/provisioning_service.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+
 import '../helpers/mock_http_adapter.dart';
 import '../helpers/test_helpers.dart';
 
@@ -50,8 +51,7 @@ void main() {
 
   group('SenderHealthPage', () {
     group('structure', () {
-      testWidgets('renders heading, card title, version and refresh button',
-          (tester) async {
+      testWidgets('renders heading, card title, version and refresh button', (tester) async {
         adapter.stubJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
@@ -86,8 +86,7 @@ void main() {
     });
 
     group('initial health check', () {
-      testWidgets('shows a spinner and no status while the check is pending',
-          (tester) async {
+      testWidgets('shows a spinner and no status while the check is pending', (tester) async {
         final gate = adapter.stubDelayedJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
@@ -102,8 +101,7 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      testWidgets('disables refresh while the check is pending',
-          (tester) async {
+      testWidgets('disables refresh while the check is pending', (tester) async {
         final gate = adapter.stubDelayedJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
@@ -115,8 +113,7 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      testWidgets('shows Healthy badge and last-check time when ok:true',
-          (tester) async {
+      testWidgets('shows Healthy badge and last-check time when ok:true', (tester) async {
         adapter.stubJson('GET', {'ok': true});
 
         await pumpSenderHealthPage(tester);
@@ -157,8 +154,7 @@ void main() {
     });
 
     group('refresh', () {
-      testWidgets('re-queries the service and reflects the new answer',
-          (tester) async {
+      testWidgets('re-queries the service and reflects the new answer', (tester) async {
         adapter.stubJson('GET', {'ok': true});
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();
@@ -173,8 +169,7 @@ void main() {
         expect(find.text(healthyLabel), findsNothing);
       });
 
-      testWidgets('keeps the previous badge visible while a refresh is pending',
-          (tester) async {
+      testWidgets('keeps the previous badge visible while a refresh is pending', (tester) async {
         adapter.stubJson('GET', {'ok': true});
         await pumpSenderHealthPage(tester);
         await tester.pumpAndSettle();

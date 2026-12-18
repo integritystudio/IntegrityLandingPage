@@ -3,7 +3,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 
 void main() {
-
   group('ServicesContent', () {
     group('current content', () {
       test('has required fields', () {
@@ -62,8 +61,7 @@ void main() {
 
       test('most services have CTA links', () {
         final content = AppContent.services;
-        final servicesWithCta =
-            content.services.where((s) => s.ctaText != null).toList();
+        final servicesWithCta = content.services.where((s) => s.ctaText != null).toList();
 
         expect(servicesWithCta.length, greaterThanOrEqualTo(4));
       });

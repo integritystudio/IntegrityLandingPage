@@ -8,10 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:integrity_studio_ai/app.dart';
+
 import 'helpers/test_helpers.dart';
 
 void main() {
-
   /// Helper to set proper viewport size for full app tests
   void setLargeViewport(WidgetTester tester) {
     tester.view.physicalSize = const Size(1920, 1080);

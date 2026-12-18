@@ -9,6 +9,7 @@ import 'package:integrity_studio_ai/widgets/sections/tabbed_features_section.dar
 import 'package:integrity_studio_ai/widgets/sections/pricing_section.dart';
 import 'package:integrity_studio_ai/widgets/sections/cta_section.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
+
 import '../helpers/test_helpers.dart';
 import '../helpers/test_constants.dart';
 
@@ -18,8 +19,7 @@ void main() {
 
   group('LandingPage', () {
     // Use pump with duration instead of pumpAndSettle to avoid animation timeouts
-    Future<void> pumpLandingPage(WidgetTester tester,
-        {VoidCallback? onShowCookieSettings}) async {
+    Future<void> pumpLandingPage(WidgetTester tester, {VoidCallback? onShowCookieSettings}) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: testTheme,
@@ -60,8 +60,7 @@ void main() {
           expect(find.byType(LandingPage), findsOneWidget);
         });
 
-        testWidgets('renders CustomScrollView for smooth scrolling',
-            (tester) async {
+        testWidgets('renders CustomScrollView for smooth scrolling', (tester) async {
           await pumpSharedDesktop(tester);
 
           expect(find.byType(CustomScrollView), findsOneWidget);
@@ -73,15 +72,13 @@ void main() {
           expect(find.byType(SelectionArea), findsOneWidget);
         });
 
-        testWidgets('renders HeroSection as first visible section',
-            (tester) async {
+        testWidgets('renders HeroSection as first visible section', (tester) async {
           await pumpSharedDesktop(tester);
 
           expect(find.byType(HeroSection), findsOneWidget);
         });
 
-        testWidgets('contains SliverToBoxAdapter widgets for sections',
-            (tester) async {
+        testWidgets('contains SliverToBoxAdapter widgets for sections', (tester) async {
           await pumpSharedDesktop(tester);
 
           // At least some slivers should be present
@@ -161,8 +158,7 @@ void main() {
       });
 
       group('section building', () {
-        testWidgets('sections without key do not wrap in KeyedSubtree',
-            (tester) async {
+        testWidgets('sections without key do not wrap in KeyedSubtree', (tester) async {
           await pumpSharedDesktop(tester);
 
           // The _buildSection method conditionally wraps with KeyedSubtree
@@ -182,8 +178,7 @@ void main() {
       });
 
       group('section navigation', () {
-        testWidgets('sections have keyed subtrees for scroll navigation',
-            (tester) async {
+        testWidgets('sections have keyed subtrees for scroll navigation', (tester) async {
           await pumpSharedDesktop(tester);
 
           // KeyedSubtree is used for section navigation
@@ -208,8 +203,7 @@ void main() {
         expect(find.byType(TabbedFeaturesSection), findsOneWidget);
       });
 
-      testWidgets('feature explorer section has semantic label',
-          (tester) async {
+      testWidgets('feature explorer section has semantic label', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -218,8 +212,7 @@ void main() {
         await tester.pump();
         await tester.pump();
 
-        expect(
-            find.bySemanticsLabel('Feature explorer section'), findsOneWidget);
+        expect(find.bySemanticsLabel('Feature explorer section'), findsOneWidget);
       });
     });
 
@@ -376,8 +369,7 @@ void main() {
     });
 
     group('callbacks', () {
-      testWidgets('accepts optional onShowCookieSettings callback',
-          (tester) async {
+      testWidgets('accepts optional onShowCookieSettings callback', (tester) async {
         setDesktopSize(tester);
 
         // Should work with callback
@@ -388,8 +380,7 @@ void main() {
         expect(find.byType(LandingPage), findsOneWidget);
       });
 
-      testWidgets('works without onShowCookieSettings callback',
-          (tester) async {
+      testWidgets('works without onShowCookieSettings callback', (tester) async {
         setDesktopSize(tester);
 
         // Should work without callback
@@ -405,8 +396,7 @@ void main() {
         expect(find.byType(LandingPage), findsOneWidget);
       });
 
-      testWidgets('creates with onShowCookieSettings parameter',
-          (tester) async {
+      testWidgets('creates with onShowCookieSettings parameter', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester, onShowCookieSettings: () {});
         expect(find.byType(LandingPage), findsOneWidget);
@@ -472,8 +462,7 @@ void main() {
     // and test/integration/mobile_navigation_test.dart
     // =========================================================================
     group('hero section callbacks', () {
-      testWidgets('hero Get Started button has navigation callback',
-          (tester) async {
+      testWidgets('hero Get Started button has navigation callback', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -553,8 +542,7 @@ void main() {
         await tester.pump();
       }
 
-      testWidgets('pricing section renders with tier selection callback',
-          (tester) async {
+      testWidgets('pricing section renders with tier selection callback', (tester) async {
         setDesktopSize(tester);
         await pumpWithSignupRoute(tester);
 
@@ -603,8 +591,7 @@ void main() {
     });
 
     group('CTA section callbacks', () {
-      testWidgets('CTA section renders with Get Started callback',
-          (tester) async {
+      testWidgets('CTA section renders with Get Started callback', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -625,8 +612,7 @@ void main() {
         expect(find.byType(LandingPage), findsOneWidget);
       });
 
-      testWidgets('CTA section button triggers scroll to pricing',
-          (tester) async {
+      testWidgets('CTA section button triggers scroll to pricing', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -662,8 +648,7 @@ void main() {
     });
 
     group('scroll to section functionality', () {
-      testWidgets('scroll to section with null context does nothing',
-          (tester) async {
+      testWidgets('scroll to section with null context does nothing', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -689,8 +674,7 @@ void main() {
         expect(find.byType(LandingPage), findsOneWidget);
       });
 
-      testWidgets('scrollToSection parameter triggers scroll on load',
-          (tester) async {
+      testWidgets('scrollToSection parameter triggers scroll on load', (tester) async {
         setDesktopSize(tester);
         await tester.pumpWidget(
           MaterialApp(
@@ -751,8 +735,7 @@ void main() {
             ),
             GoRoute(
               path: '/demo',
-              builder: (_, _) =>
-                  const Scaffold(body: Text('Demo page')),
+              builder: (_, _) => const Scaffold(body: Text('Demo page')),
             ),
             GoRoute(
               path: '/signup',
@@ -763,16 +746,17 @@ void main() {
             ),
           ],
         );
-        await tester.pumpWidget(MaterialApp.router(
-          theme: testTheme,
-          routerConfig: router,
-        ));
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: testTheme,
+            routerConfig: router,
+          ),
+        );
         await tester.pump();
         await tester.pump();
       }
 
-      testWidgets('demo modal close button (X) dismisses dialog',
-          (tester) async {
+      testWidgets('demo modal close button (X) dismisses dialog', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -795,8 +779,7 @@ void main() {
         expect(find.byType(Dialog), findsNothing);
       });
 
-      testWidgets('demo modal shows Schedule Live Demo button',
-          (tester) async {
+      testWidgets('demo modal shows Schedule Live Demo button', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -813,9 +796,9 @@ void main() {
         expect(find.text('Schedule Live Demo'), findsOneWidget);
       });
 
-      testWidgets(
-          'tapping Schedule Live Demo dismisses dialog and navigates to /demo',
-          (tester) async {
+      testWidgets('tapping Schedule Live Demo dismisses dialog and navigates to /demo', (
+        tester,
+      ) async {
         await pumpWithDemoRoute(tester);
 
         // Open modal via Watch Demo
@@ -840,8 +823,7 @@ void main() {
         expect(find.text('Demo page'), findsOneWidget);
       });
 
-      testWidgets('disposing page while demo modal is open does not crash',
-          (tester) async {
+      testWidgets('disposing page while demo modal is open does not crash', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -891,16 +873,17 @@ void main() {
             ),
           ],
         );
-        await tester.pumpWidget(MaterialApp.router(
-          theme: testTheme,
-          routerConfig: router,
-        ));
+        await tester.pumpWidget(
+          MaterialApp.router(
+            theme: testTheme,
+            routerConfig: router,
+          ),
+        );
         await tester.pump();
         await tester.pump();
       }
 
-      testWidgets('selecting a pricing tier navigates to signup with tier param',
-          (tester) async {
+      testWidgets('selecting a pricing tier navigates to signup with tier param', (tester) async {
         await pumpWithSignupGoRouter(tester);
 
         // Scroll to pricing section
@@ -925,22 +908,22 @@ void main() {
         }
       });
 
-      testWidgets('hero Start Free Trial navigates to the starter tier',
-          (tester) async {
+      testWidgets('hero Start Free Trial navigates to the starter tier', (tester) async {
         await pumpWithSignupGoRouter(tester);
 
-        await tester.tap(find.descendant(
-          of: find.byType(HeroSection),
-          matching: find.byType(GradientButton),
-        ));
+        await tester.tap(
+          find.descendant(
+            of: find.byType(HeroSection),
+            matching: find.byType(GradientButton),
+          ),
+        );
         await tester.pump();
         await tester.pump(kNavigationSettle);
 
         expect(find.text('Signup: ${SignupTiers.starter}'), findsOneWidget);
       });
 
-      testWidgets('CTA section Start Free Trial navigates to the starter tier',
-          (tester) async {
+      testWidgets('CTA section Start Free Trial navigates to the starter tier', (tester) async {
         await pumpWithSignupGoRouter(tester);
 
         final ctaButton = find.descendant(
@@ -967,9 +950,7 @@ void main() {
         expect(find.text('Signup: ${SignupTiers.starter}'), findsOneWidget);
       });
 
-      testWidgets(
-          'replacing widget after tier selection tap does not crash',
-          (tester) async {
+      testWidgets('replacing widget after tier selection tap does not crash', (tester) async {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
@@ -992,8 +973,7 @@ void main() {
     });
 
     group('mobile navigation menu', () {
-      testWidgets('hamburger menu item triggers section scroll',
-          (tester) async {
+      testWidgets('hamburger menu item triggers section scroll', (tester) async {
         setMobileSize(tester);
         await pumpLandingPage(tester);
         clearOverflowExceptions(tester);
@@ -1014,6 +994,5 @@ void main() {
         expect(find.byType(LandingPage), findsOneWidget);
       });
     });
-
   });
 }

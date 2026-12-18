@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/config/content.dart';
 import 'package:integrity_studio_ai/pages/landing_page.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
+
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
 
@@ -16,7 +17,6 @@ import 'helpers/integration_test_helpers.dart';
 /// 4. Click "Learn More"
 /// 5. Verify scroll to features section
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
   });

@@ -1,5 +1,6 @@
 // ignore_for_file: avoid_web_libraries_in_flutter
 import 'dart:js_interop';
+
 import 'package:web/web.dart' as web;
 
 /// Maximum time (ms) to wait for consent update before firing tags.
@@ -108,8 +109,7 @@ class TrackingWeb {
     // Create GTM script
     final script = web.document.createElement('script') as web.HTMLScriptElement
       ..async = true
-      ..src =
-          'https://www.googletagmanager.com/gtm.js?id=$gtmContainerId';
+      ..src = 'https://www.googletagmanager.com/gtm.js?id=$gtmContainerId';
 
     // Initialize dataLayer with GTM start event
     _dataLayer ??= <JSAny>[].toJS;

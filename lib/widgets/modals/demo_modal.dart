@@ -94,12 +94,9 @@ class DemoModal extends StatelessWidget {
                           width: double.infinity,
                           decoration: BoxDecoration(
                             color: AppColors.gray800,
-                            borderRadius:
-                                BorderRadius.circular(AppSpacing.radiusMD),
+                            borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
                           ),
-                          child: videoId != null
-                              ? _buildVideoPlayer()
-                              : _buildPlaceholder(context),
+                          child: videoId != null ? _buildVideoPlayer() : _buildPlaceholder(context),
                         ),
                       ),
                     ),

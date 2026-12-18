@@ -9,7 +9,6 @@ import 'package:integrity_studio_ai/routing/app_router.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
 
 void main() {
-
   void setDesktopSize(WidgetTester tester) {
     tester.view.physicalSize = const Size(1920, 1080);
     tester.view.devicePixelRatio = 1.0;
@@ -90,8 +89,7 @@ void main() {
     });
 
     group('state management', () {
-      testWidgets('initState runs without errors on non-web platform',
-          (tester) async {
+      testWidgets('initState runs without errors on non-web platform', (tester) async {
         setDesktopSize(tester);
 
         // On non-web platforms, hasConsent() returns true,
@@ -149,21 +147,22 @@ void main() {
         onShowCookieSettings: () {},
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       // CookieBannerShell should be present as the shell route wrapper
       expect(find.byType(CookieBannerShell), findsOneWidget);
     });
 
-    testWidgets('shows cookie banner when cookieBannerNotifier is true',
-        (tester) async {
+    testWidgets('shows cookie banner when cookieBannerNotifier is true', (tester) async {
       setDesktopSize(tester);
       addTearDown(() => cookieBannerNotifier.value = false);
 
@@ -174,21 +173,22 @@ void main() {
         onShowCookieSettings: () {},
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(CookieBannerShell), findsOneWidget);
       expect(cookieBannerNotifier.value, isTrue);
     });
 
-    testWidgets('hides cookie banner when cookieBannerNotifier is false',
-        (tester) async {
+    testWidgets('hides cookie banner when cookieBannerNotifier is false', (tester) async {
       setDesktopSize(tester);
 
       cookieBannerNotifier.value = false;
@@ -198,13 +198,15 @@ void main() {
         onShowCookieSettings: () {},
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(CookieBannerShell), findsOneWidget);
@@ -226,25 +228,25 @@ void main() {
         onShowCookieSettings: () {},
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       // Get the shell and verify callback is wired
-      final shell =
-          tester.widget<CookieBannerShell>(find.byType(CookieBannerShell));
+      final shell = tester.widget<CookieBannerShell>(find.byType(CookieBannerShell));
       shell.onConsentGiven();
 
       expect(consentWasGiven, isTrue);
     });
 
-    testWidgets('onShowCookieSettings callback is passed to pages',
-        (tester) async {
+    testWidgets('onShowCookieSettings callback is passed to pages', (tester) async {
       setDesktopSize(tester);
 
       bool settingsShown = false;
@@ -254,18 +256,19 @@ void main() {
         onShowCookieSettings: () => settingsShown = true,
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       // LandingPage should have the callback
-      final landingPage =
-          tester.widget<LandingPage>(find.byType(LandingPage));
+      final landingPage = tester.widget<LandingPage>(find.byType(LandingPage));
       landingPage.onShowCookieSettings?.call();
 
       expect(settingsShown, isTrue);
@@ -285,13 +288,15 @@ void main() {
         onShowCookieSettings: () {},
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(cookieBannerNotifier.value, isFalse);
@@ -306,9 +311,7 @@ void main() {
 
   group('Stateful callback tests', () {
     // Test the callback behavior through the app's router mechanism
-    testWidgets(
-        'onConsentGiven callback hides banner via notifier',
-        (tester) async {
+    testWidgets('onConsentGiven callback hides banner via notifier', (tester) async {
       setDesktopSize(tester);
       addTearDown(() => cookieBannerNotifier.value = false);
 
@@ -325,21 +328,22 @@ void main() {
         onShowCookieSettings: () {},
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       // Verify initial state - banner shown
       expect(cookieBannerNotifier.value, isTrue);
 
       // Get shell and invoke consent callback
-      final shell =
-          tester.widget<CookieBannerShell>(find.byType(CookieBannerShell));
+      final shell = tester.widget<CookieBannerShell>(find.byType(CookieBannerShell));
       shell.onConsentGiven();
       await tester.pump(const Duration(milliseconds: 100));
 
@@ -348,9 +352,7 @@ void main() {
       expect(cookieBannerNotifier.value, isFalse);
     });
 
-    testWidgets(
-        'onShowCookieSettings callback shows banner via notifier',
-        (tester) async {
+    testWidgets('onShowCookieSettings callback shows banner via notifier', (tester) async {
       setDesktopSize(tester);
       addTearDown(() => cookieBannerNotifier.value = false);
 
@@ -367,21 +369,22 @@ void main() {
         },
       );
 
-      await tester.pumpWidget(MediaQuery(
-        data: const MediaQueryData(disableAnimations: true),
-        child: MaterialApp.router(
-          theme: AppTheme.darkTheme,
-          routerConfig: router,
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp.router(
+            theme: AppTheme.darkTheme,
+            routerConfig: router,
+          ),
         ),
-      ));
+      );
       await tester.pump(const Duration(milliseconds: 100));
 
       // Verify initial state - banner hidden
       expect(cookieBannerNotifier.value, isFalse);
 
       // Get the landing page and invoke onShowCookieSettings
-      final landingPage =
-          tester.widget<LandingPage>(find.byType(LandingPage));
+      final landingPage = tester.widget<LandingPage>(find.byType(LandingPage));
       landingPage.onShowCookieSettings?.call();
       await tester.pump(const Duration(milliseconds: 100));
 

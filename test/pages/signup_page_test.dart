@@ -8,6 +8,7 @@ import 'package:integrity_studio_ai/services/content_loader.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 import 'package:integrity_studio_ai/widgets/common/form_fields.dart';
 import 'package:integrity_studio_ai/widgets/common/gradient_page_shell.dart';
+
 import '../helpers/fake_auth0_browser.dart';
 import '../helpers/test_helpers.dart';
 
@@ -110,8 +111,9 @@ void main() {
 
     group('tier display', () {
       for (final tier in SignupTiers.all) {
-        testWidgets('$tier renders its badge, heading, description, CTA and features',
-            (tester) async {
+        testWidgets('$tier renders its badge, heading, description, CTA and features', (
+          tester,
+        ) async {
           final pricingName = AppContent.pricing.tiers
               .firstWhere((pricingTier) => pricingTier.name.toLowerCase() == tier)
               .name;
@@ -316,8 +318,8 @@ void main() {
         await tester.pump();
       }
 
-      SignupIntent? storedIntent() => SignupIntent.tryDecode(
-          browser.stores[BrowserStore.session]!['auth0_signup_intent']);
+      SignupIntent? storedIntent() =>
+          SignupIntent.tryDecode(browser.stores[BrowserStore.session]!['auth0_signup_intent']);
 
       testWidgets('opens the Auth0 sign-up screen with the email pre-filled', (tester) async {
         await fillAndSubmit(tester, tier: SignupTiers.starter);

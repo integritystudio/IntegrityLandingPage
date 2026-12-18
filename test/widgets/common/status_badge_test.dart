@@ -3,11 +3,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/widgets/common/status_badge.dart';
 import 'package:integrity_studio_ai/theme/colors.dart';
 import 'package:integrity_studio_ai/theme/spacing.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
   Widget build({String label = 'Active', Color color = AppColors.blue400}) {
-    return testableWidget(Center(child: StatusBadge(label: label, color: color)));
+    return testableWidget(
+      Center(
+        child: StatusBadge(label: label, color: color),
+      ),
+    );
   }
 
   group('StatusBadge', () {

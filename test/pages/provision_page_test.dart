@@ -11,6 +11,7 @@ import 'package:integrity_studio_ai/services/provisioning_service.dart';
 import 'package:integrity_studio_ai/widgets/common/alert.dart';
 import 'package:integrity_studio_ai/widgets/common/buttons.dart';
 import 'package:integrity_studio_ai/widgets/common/copyable_code_field.dart';
+
 import '../helpers/mock_http_adapter.dart';
 import '../helpers/test_helpers.dart';
 
@@ -43,10 +44,10 @@ void main() {
   });
 
   Auth0Session sessionFor(String email) => Auth0Session(
-        accessToken: 'test-jwt',
-        email: email,
-        expiresAt: DateTime.utc(2030),
-      );
+    accessToken: 'test-jwt',
+    email: email,
+    expiresAt: DateTime.utc(2030),
+  );
 
   /// The CheckoutArgs the page navigated with, if it went to checkout.
   CheckoutArgs? checkoutArgs;
@@ -65,29 +66,33 @@ void main() {
     checkoutArgs = null;
     dashboardArgs = null;
     final args = ProvisionArgs(session: sessionFor(email), signup: signup);
-    await tester.pumpWidget(MaterialApp.router(
-      theme: testTheme,
-      routerConfig: GoRouter(routes: [
-        GoRoute(
-          path: '/',
-          builder: (_, _) => ProvisionPage(args: args, onBack: onBack),
+    await tester.pumpWidget(
+      MaterialApp.router(
+        theme: testTheme,
+        routerConfig: GoRouter(
+          routes: [
+            GoRoute(
+              path: '/',
+              builder: (_, _) => ProvisionPage(args: args, onBack: onBack),
+            ),
+            GoRoute(
+              path: Routes.checkout,
+              builder: (_, state) {
+                checkoutArgs = state.extra as CheckoutArgs;
+                return const Text('checkout');
+              },
+            ),
+            GoRoute(
+              path: Routes.dashboard,
+              builder: (_, state) {
+                dashboardArgs = state.extra as DashboardArgs;
+                return const Text('dashboard');
+              },
+            ),
+          ],
         ),
-        GoRoute(
-          path: Routes.checkout,
-          builder: (_, state) {
-            checkoutArgs = state.extra as CheckoutArgs;
-            return const Text('checkout');
-          },
-        ),
-        GoRoute(
-          path: Routes.dashboard,
-          builder: (_, state) {
-            dashboardArgs = state.extra as DashboardArgs;
-            return const Text('dashboard');
-          },
-        ),
-      ]),
-    ));
+      ),
+    );
     await tester.pump();
     clearOverflowExceptions(tester);
   }
@@ -131,19 +136,16 @@ void main() {
   }
 
   group('initial state', () {
-    testWidgets('shows the authenticated email and Generate button',
-        (tester) async {
+    testWidgets('shows the authenticated email and Generate button', (tester) async {
       await pumpProvisionPage(tester);
 
       expect(find.text('Provision API Key'), findsOneWidget);
       expect(find.text('user@example.com'), findsOneWidget);
-      expect(find.widgetWithText(GradientButton, 'Generate API Key'),
-          findsOneWidget);
+      expect(find.widgetWithText(GradientButton, 'Generate API Key'), findsOneWidget);
       expect(find.byType(CopyableCodeField), findsNothing);
     });
 
-    testWidgets('shows back button only when onBack is provided',
-        (tester) async {
+    testWidgets('shows back button only when onBack is provided', (tester) async {
       var backCalled = false;
       await pumpProvisionPage(tester, onBack: () => backCalled = true);
 
@@ -159,9 +161,9 @@ void main() {
   });
 
   group('provisioning request', () {
-    testWidgets(
-        'sends the email exactly as Auth0 returned it, with the access token',
-        (tester) async {
+    testWidgets('sends the email exactly as Auth0 returned it, with the access token', (
+      tester,
+    ) async {
       stubProvisionSuccess();
       stubBootstrapSuccess();
       // The receiver compares this byte for byte with /userinfo, so lowercasing
@@ -170,8 +172,7 @@ void main() {
 
       await generateKey(tester);
 
-      final sendRequest =
-          adapter.requestLog.singleWhere((r) => r.path.endsWith('/send'));
+      final sendRequest = adapter.requestLog.singleWhere((r) => r.path.endsWith('/send'));
       final body = jsonDecode(sendRequest.data as String);
       expect(body['action'], equals('provision_api_key'));
       expect(body['email'], equals('User@Example.com'));
@@ -183,8 +184,7 @@ void main() {
       );
     });
 
-    testWidgets('names the org after the company an enterprise signup entered',
-        (tester) async {
+    testWidgets('names the org after the company an enterprise signup entered', (tester) async {
       stubProvisionSuccess();
       stubBootstrapSuccess();
       await pumpProvisionPage(
@@ -194,17 +194,14 @@ void main() {
 
       await generateKey(tester);
 
-      final sendRequest =
-          adapter.requestLog.singleWhere((r) => r.path.endsWith('/send'));
+      final sendRequest = adapter.requestLog.singleWhere((r) => r.path.endsWith('/send'));
       expect(jsonDecode(sendRequest.data as String)['org_name'], 'Acme Corp');
     });
 
-    testWidgets('disables the button while the request is in flight',
-        (tester) async {
+    testWidgets('disables the button while the request is in flight', (tester) async {
       // Gate the response so the request is observably in flight, then release
       // it — stubNever would leave dio's timeout Timer pending at teardown.
-      final gate = adapter.stubDelayedJson(
-          'POST', {'ok': true, 'token': 'isk_gated'});
+      final gate = adapter.stubDelayedJson('POST', {'ok': true, 'token': 'isk_gated'});
       await pumpProvisionPage(tester);
 
       await tester.tap(find.byType(GradientButton));
@@ -223,15 +220,20 @@ void main() {
   group('provisioning success', () {
     // Overflow errors are suppressed in this file, so a clipped page would pass every
     // other test; this one needs the button reachable in a window shorter than the page.
-    testWidgets('scrolls to Go to Dashboard when the page is taller than the window',
-        (tester) async {
+    testWidgets('scrolls to Go to Dashboard when the page is taller than the window', (
+      tester,
+    ) async {
       stubProvisionSuccess();
       stubBootstrapSuccess();
       await pumpProvisionPage(tester, screenSize: const Size(375, 400));
       final page = find.byType(Scrollable).first;
 
       // Generate is already below the fold in a window this short.
-      await tester.scrollUntilVisible(find.widgetWithText(GradientButton, 'Generate API Key'), 100, scrollable: page);
+      await tester.scrollUntilVisible(
+        find.widgetWithText(GradientButton, 'Generate API Key'),
+        100,
+        scrollable: page,
+      );
       await generateKey(tester);
       final dashboard = find.widgetWithText(GradientButton, 'Go to Dashboard');
       await tester.scrollUntilVisible(dashboard, 100, scrollable: page);
@@ -239,8 +241,7 @@ void main() {
       expect(dashboard.hitTestable(), findsOneWidget);
     });
 
-    testWidgets('shows the API key and swaps Generate for Go to Dashboard',
-        (tester) async {
+    testWidgets('shows the API key and swaps Generate for Go to Dashboard', (tester) async {
       stubProvisionSuccess(apiKey: 'isk_live_abc');
       stubBootstrapSuccess();
       await pumpProvisionPage(tester);
@@ -249,14 +250,11 @@ void main() {
 
       expect(find.byType(CopyableCodeField), findsOneWidget);
       expect(find.text('isk_live_abc'), findsOneWidget);
-      expect(find.widgetWithText(GradientButton, 'Go to Dashboard'),
-          findsOneWidget);
-      expect(find.widgetWithText(GradientButton, 'Generate API Key'),
-          findsNothing);
+      expect(find.widgetWithText(GradientButton, 'Go to Dashboard'), findsOneWidget);
+      expect(find.widgetWithText(GradientButton, 'Generate API Key'), findsNothing);
     });
 
-    testWidgets('shows org context with usage against the monthly quota',
-        (tester) async {
+    testWidgets('shows org context with usage against the monthly quota', (tester) async {
       stubProvisionSuccess();
       stubBootstrapSuccess(monthlyUnits: 10000);
       await pumpProvisionPage(tester);
@@ -268,8 +266,7 @@ void main() {
       expect(find.text('4200 / 10000 units this month'), findsOneWidget);
     });
 
-    testWidgets('omits the usage line when the plan has no monthly quota',
-        (tester) async {
+    testWidgets('omits the usage line when the plan has no monthly quota', (tester) async {
       stubProvisionSuccess();
       stubBootstrapSuccess(monthlyUnits: 0);
       await pumpProvisionPage(tester);
@@ -280,27 +277,22 @@ void main() {
       expect(find.textContaining('units this month'), findsNothing);
     });
 
-    testWidgets('still shows the API key when bootstrap fails',
-        (tester) async {
+    testWidgets('still shows the API key when bootstrap fails', (tester) async {
       stubProvisionSuccess(apiKey: 'isk_live_abc');
-      adapter.stubJson('POST', {'error': 'unauthorized'},
-          statusCode: 401, path: '/bootstrap');
+      adapter.stubJson('POST', {'error': 'unauthorized'}, statusCode: 401, path: '/bootstrap');
       await pumpProvisionPage(tester);
 
       await generateKey(tester);
 
       expect(find.text('isk_live_abc'), findsOneWidget);
-      expect(find.widgetWithText(GradientButton, 'Go to Dashboard'),
-          findsOneWidget);
+      expect(find.widgetWithText(GradientButton, 'Go to Dashboard'), findsOneWidget);
       expect(find.text('Acme Corp'), findsNothing);
     });
   });
 
   group('provisioning failure', () {
-    testWidgets('shows the server error and keeps Generate available',
-        (tester) async {
-      adapter.stubJson('POST', {'error': 'No organization found'},
-          statusCode: 400, path: '/send');
+    testWidgets('shows the server error and keeps Generate available', (tester) async {
+      adapter.stubJson('POST', {'error': 'No organization found'}, statusCode: 400, path: '/send');
       await pumpProvisionPage(tester);
 
       await generateKey(tester);
@@ -308,8 +300,7 @@ void main() {
       expect(find.byType(Alert), findsOneWidget);
       expect(find.text('No organization found'), findsOneWidget);
       expect(find.byType(CopyableCodeField), findsNothing);
-      expect(find.widgetWithText(GradientButton, 'Generate API Key'),
-          findsOneWidget);
+      expect(find.widgetWithText(GradientButton, 'Generate API Key'), findsOneWidget);
     });
 
     testWidgets('treats a 200 without an apiKey as an error', (tester) async {
@@ -327,10 +318,8 @@ void main() {
       );
     });
 
-    testWidgets('clears a previous error when retrying succeeds',
-        (tester) async {
-      adapter.stubJson('POST', {'error': 'No organization found'},
-          statusCode: 400, path: '/send');
+    testWidgets('clears a previous error when retrying succeeds', (tester) async {
+      adapter.stubJson('POST', {'error': 'No organization found'}, statusCode: 400, path: '/send');
       await pumpProvisionPage(tester);
       await generateKey(tester);
       expect(find.byType(Alert), findsOneWidget);
@@ -352,8 +341,7 @@ void main() {
         .map((r) => jsonDecode(r.data as String)['request_id'])
         .toList();
 
-    testWidgets('a click after an unseen result repeats the request id',
-        (tester) async {
+    testWidgets('a click after an unseen result repeats the request id', (tester) async {
       // A 200 with no token: a key was minted and its token never arrived.
       adapter.stubJson('POST', {'ok': true}, path: '/send');
       await pumpProvisionPage(tester);
@@ -368,18 +356,21 @@ void main() {
       expect(ids[1], equals(ids[0]));
     });
 
-    testWidgets('a click after a 503 saying a key may be live repeats the request id',
-        (tester) async {
+    testWidgets('a click after a 503 saying a key may be live repeats the request id', (
+      tester,
+    ) async {
       adapter.stubJson(
-          'POST',
-          {
-            'error': 'a key may have been created that could not be removed; '
-                'try again to remove it and get a new one',
-            'code': 'PROVISION_RETRYABLE',
-            'reason': 'key_cleanup_failed',
-          },
-          statusCode: 503,
-          path: '/send');
+        'POST',
+        {
+          'error':
+              'a key may have been created that could not be removed; '
+              'try again to remove it and get a new one',
+          'code': 'PROVISION_RETRYABLE',
+          'reason': 'key_cleanup_failed',
+        },
+        statusCode: 503,
+        path: '/send',
+      );
       await pumpProvisionPage(tester);
       await generateKey(tester);
 
@@ -392,10 +383,8 @@ void main() {
       expect(ids[1], equals(ids[0]));
     });
 
-    testWidgets('a click after a settled refusal sends a new request id',
-        (tester) async {
-      adapter.stubJson('POST', {'error': 'No organization found'},
-          statusCode: 400, path: '/send');
+    testWidgets('a click after a settled refusal sends a new request id', (tester) async {
+      adapter.stubJson('POST', {'error': 'No organization found'}, statusCode: 400, path: '/send');
       await pumpProvisionPage(tester);
       await generateKey(tester);
       await generateKey(tester);
@@ -407,8 +396,7 @@ void main() {
   });
 
   group('paid signup', () {
-    testWidgets('continues to checkout once the key, and so the org, exists',
-        (tester) async {
+    testWidgets('continues to checkout once the key, and so the org, exists', (tester) async {
       stubProvisionSuccess();
       stubBootstrapSuccess();
       await pumpProvisionPage(
@@ -425,8 +413,7 @@ void main() {
       expect(checkoutArgs, const CheckoutArgs(jwt: 'test-jwt', tier: SignupTiers.growth));
     });
 
-    testWidgets('a starter signup goes to the dashboard, not checkout',
-        (tester) async {
+    testWidgets('a starter signup goes to the dashboard, not checkout', (tester) async {
       stubProvisionSuccess();
       stubBootstrapSuccess();
       await pumpProvisionPage(
@@ -448,8 +435,7 @@ void main() {
       await pumpProvisionPage(tester);
       await generateKey(tester);
 
-      await tester
-          .tap(find.widgetWithText(GradientButton, 'Go to Dashboard'));
+      await tester.tap(find.widgetWithText(GradientButton, 'Go to Dashboard'));
       await tester.pumpAndSettle();
 
       expect(find.text('dashboard'), findsOneWidget);

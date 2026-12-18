@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/sections/tabbed_features_section.dart';
+
 import '../../helpers/test_helpers.dart';
 
 // Use larger desktop size to avoid overflow issues with tab row

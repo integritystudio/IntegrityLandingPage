@@ -2,10 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/widgets/common/cards.dart';
 import 'package:integrity_studio_ai/widgets/modals/demo_modal.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
-
   group('DemoModal', () {
     group('rendering', () {
       testWidgets('renders without video ID', (tester) async {
@@ -230,8 +230,7 @@ void main() {
     });
 
     group('responsive layout', () {
-      testWidgets('uses the mobile modal width without overflow',
-          (tester) async {
+      testWidgets('uses the mobile modal width without overflow', (tester) async {
         // DemoModal spans 95% of the screen width on mobile, 70% otherwise.
         const mobileWidthFraction = 0.95;
         setMobileSize(tester);

@@ -123,10 +123,9 @@ class _ResultHeroSection extends StatelessWidget {
               // Heading
               Text(
                 heading,
-                style: (isMobile
-                        ? AppTypography.headingLG
-                        : AppTypography.headingXL)
-                    .copyWith(color: Colors.white),
+                style: (isMobile ? AppTypography.headingLG : AppTypography.headingXL).copyWith(
+                  color: Colors.white,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -157,10 +156,12 @@ class _ResultHeroSection extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: AppSpacing.md),
-                    ...items.asMap().entries.expand((entry) => [
-                      if (entry.key > 0) const SizedBox(height: AppSpacing.sm),
-                      _buildResultItem(entry.value),
-                    ]),
+                    ...items.asMap().entries.expand(
+                      (entry) => [
+                        if (entry.key > 0) const SizedBox(height: AppSpacing.sm),
+                        _buildResultItem(entry.value),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -172,15 +173,17 @@ class _ResultHeroSection extends StatelessWidget {
                 spacing: AppSpacing.md,
                 runSpacing: AppSpacing.md,
                 children: actions
-                    .map((action) => action.isPrimary
-                        ? GradientButton(
-                            text: action.text,
-                            onPressed: action.onPressed,
-                          )
-                        : OutlineButton(
-                            text: action.text,
-                            onPressed: action.onPressed,
-                          ))
+                    .map(
+                      (action) => action.isPrimary
+                          ? GradientButton(
+                              text: action.text,
+                              onPressed: action.onPressed,
+                            )
+                          : OutlineButton(
+                              text: action.text,
+                              onPressed: action.onPressed,
+                            ),
+                    )
                     .toList(),
               ),
             ],

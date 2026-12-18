@@ -82,11 +82,12 @@ class _BillingStatusPageState extends State<BillingStatusPage> {
     }
   }
 
-  Future<void> _openBillingPortal() =>
-      _openStripeUrl(() => DashboardService.fetchBillingPortalUrl(
-            orgId: widget.args.orgId,
-            jwt: widget.args.jwt,
-          ));
+  Future<void> _openBillingPortal() => _openStripeUrl(
+    () => DashboardService.fetchBillingPortalUrl(
+      orgId: widget.args.orgId,
+      jwt: widget.args.jwt,
+    ),
+  );
 
   /// Starts Stripe Checkout for the org's current plan, giving an org with no
   /// Stripe customer one. The plan comes from the loaded billing status rather
@@ -99,11 +100,13 @@ class _BillingStatusPageState extends State<BillingStatusPage> {
   /// line from "no billing account" to "has one".
   Future<void> _startCheckout() {
     final plan = _billingStatus?.planKey ?? '';
-    return _openStripeUrl(() => DashboardService.createCheckoutSession(
-          orgId: widget.args.orgId,
-          jwt: widget.args.jwt,
-          plan: plan,
-        ));
+    return _openStripeUrl(
+      () => DashboardService.createCheckoutSession(
+        orgId: widget.args.orgId,
+        jwt: widget.args.jwt,
+        plan: plan,
+      ),
+    );
   }
 
   /// Both billing CTAs resolve to a Stripe-hosted https URL and open it, sharing
@@ -210,8 +213,7 @@ class _BillingCard extends StatelessWidget {
   /// Enterprise is billed by contract and has no Stripe price, so self-serve
   /// checkout would fail server-side. Such an org legitimately has no Stripe
   /// customer and should be offered neither CTA.
-  bool get _isContractBilled =>
-      billingStatus?.planKey == SignupTiers.enterprise;
+  bool get _isContractBilled => billingStatus?.planKey == SignupTiers.enterprise;
 
   @override
   Widget build(BuildContext context) {
@@ -232,16 +234,12 @@ class _BillingCard extends StatelessWidget {
           _InfoRow(
             icon: LucideIcons.tag,
             label: 'Plan',
-            value: billingStatus!.planKey.isNotEmpty
-                ? billingStatus!.planKey
-                : '—',
+            value: billingStatus!.planKey.isNotEmpty ? billingStatus!.planKey : '—',
           ),
           const SizedBox(height: AppSpacing.sm),
           _InfoRow(
             icon: LucideIcons.calendar,
-            label: billingStatus!.cancelAtPeriodEnd
-                ? 'Cancels on'
-                : 'Renews on',
+            label: billingStatus!.cancelAtPeriodEnd ? 'Cancels on' : 'Renews on',
             value: renewalDateLabel ?? '—',
           ),
         ],
@@ -276,8 +274,8 @@ class _BillingCard extends StatelessWidget {
                       onPressed: (isLoading || isPortalLoading)
                           ? null
                           : (billingStatus?.hasBillingAccount ?? false)
-                              ? onManageBilling
-                              : onStartCheckout,
+                          ? onManageBilling
+                          : onStartCheckout,
                       isLoading: isPortalLoading,
                       text: (billingStatus?.hasBillingAccount ?? false)
                           ? 'Manage Billing'

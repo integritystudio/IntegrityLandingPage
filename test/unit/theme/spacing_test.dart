@@ -77,7 +77,10 @@ void main() {
           MaterialApp(
             home: Builder(
               builder: (context) {
-                expect(AppSpacing.containerPadding(context), equals(AppSpacing.containerPaddingMobile));
+                expect(
+                  AppSpacing.containerPadding(context),
+                  equals(AppSpacing.containerPaddingMobile),
+                );
                 return const SizedBox();
               },
             ),
@@ -94,7 +97,10 @@ void main() {
           MaterialApp(
             home: Builder(
               builder: (context) {
-                expect(AppSpacing.containerPadding(context), equals(AppSpacing.containerPaddingTablet));
+                expect(
+                  AppSpacing.containerPadding(context),
+                  equals(AppSpacing.containerPaddingTablet),
+                );
                 return const SizedBox();
               },
             ),
@@ -111,7 +117,10 @@ void main() {
           MaterialApp(
             home: Builder(
               builder: (context) {
-                expect(AppSpacing.containerPadding(context), equals(AppSpacing.containerPaddingDesktop));
+                expect(
+                  AppSpacing.containerPadding(context),
+                  equals(AppSpacing.containerPaddingDesktop),
+                );
                 return const SizedBox();
               },
             ),
@@ -128,7 +137,10 @@ void main() {
           MaterialApp(
             home: Builder(
               builder: (context) {
-                expect(AppSpacing.sectionPadding(context), equals(AppSpacing.sectionVerticalMobile));
+                expect(
+                  AppSpacing.sectionPadding(context),
+                  equals(AppSpacing.sectionVerticalMobile),
+                );
                 return const SizedBox();
               },
             ),
@@ -162,7 +174,10 @@ void main() {
           MaterialApp(
             home: Builder(
               builder: (context) {
-                expect(AppSpacing.cardPaddingResponsive(context), equals(AppSpacing.cardPaddingMobile));
+                expect(
+                  AppSpacing.cardPaddingResponsive(context),
+                  equals(AppSpacing.cardPaddingMobile),
+                );
                 return const SizedBox();
               },
             ),

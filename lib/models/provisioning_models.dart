@@ -16,11 +16,11 @@ abstract class ProvisioningEvent with _$ProvisioningEvent {
   }) = _ProvisioningEvent;
 
   Map<String, dynamic> toJson() => {
-        'action': action,
-        'name': name,
-        'email': email,
-        if (orgName != null) 'org_name': orgName,
-      };
+    'action': action,
+    'name': name,
+    'email': email,
+    if (orgName != null) 'org_name': orgName,
+  };
 }
 
 /// Organization from bootstrap response.
@@ -34,8 +34,7 @@ abstract class BootstrapOrg with _$BootstrapOrg {
     @JsonKey(name: 'billing_status') @Default('') String billingStatus,
   }) = _BootstrapOrg;
 
-  factory BootstrapOrg.fromJson(Map<String, dynamic> json) =>
-      _$BootstrapOrgFromJson(json);
+  factory BootstrapOrg.fromJson(Map<String, dynamic> json) => _$BootstrapOrgFromJson(json);
 }
 
 /// Feature entitlements from bootstrap response.

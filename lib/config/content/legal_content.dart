@@ -60,7 +60,8 @@ abstract final class LegalContent {
       ),
       LegalSectionItem(
         title: '2. How We Use Your Data',
-        content: '''
+        content:
+            '''
 We use your data to:
 
 - Provide AI consulting, implementation, and observability services
@@ -84,7 +85,8 @@ We do **not** sell your data, share it with third-party advertisers, or use it f
       ),
       LegalSectionItem(
         title: '4. Data Retention',
-        content: '''
+        content:
+            '''
 - **Contact form submissions**: Retained for 2 years unless you request deletion
 - **Client project data**: Retained as specified in consulting agreements, typically 3 years post-engagement
 - **Website analytics**: Anonymized data retained for 26 months
@@ -172,7 +174,8 @@ We may update this Privacy Policy periodically. Significant changes will be comm
       ),
       LegalSectionItem(
         title: 'Contact Us',
-        content: '''
+        content:
+            '''
 For privacy questions, data requests, or concerns:
 
 - **Privacy Inquiries**: ${CompanyInfo.privacyEmail}
@@ -191,13 +194,13 @@ By using ${CompanyInfo.name}'s website and services, you acknowledge that you ha
   static const terms = LegalDocContent(
     title: 'Terms of Service',
     badge: 'Legal Agreement',
-    subtitle:
-        'Please read these terms carefully before using the ${CompanyInfo.name} services.',
+    subtitle: 'Please read these terms carefully before using the ${CompanyInfo.name} services.',
     lastUpdated: 'December 1, 2025',
     sections: [
       LegalSectionItem(
         title: '1. Agreement to Terms',
-        content: '''
+        content:
+            '''
 These Terms of Service ("Terms") constitute a legally binding agreement between you ("Client," "you," or "your") and ${CompanyInfo.name} ("Company," "we," "us," or "our") governing your use of our website and services.
 
 By accessing our website or engaging our services, you acknowledge that you have read, understood, and agree to be bound by these Terms and our Privacy Policy. If you do not agree, you must not use our services.
@@ -207,7 +210,8 @@ By accessing our website or engaging our services, you acknowledge that you have
       ),
       LegalSectionItem(
         title: '2. Services Description',
-        content: '''
+        content:
+            '''
 ${CompanyInfo.name} provides AI consulting services for nonprofits and mission-driven organizations, including:
 
 - **AI Strategy & Implementation**: Strategic planning, tool selection, and deployment of AI solutions
@@ -224,7 +228,8 @@ We reserve the right to modify our service offerings at any time. Changes to act
       ),
       LegalSectionItem(
         title: '3. Consulting Engagements',
-        content: '''
+        content:
+            '''
 **Engagement Process**:
 1. Initial consultation to understand your needs
 2. Proposal and Statement of Work (SOW) development
@@ -249,7 +254,8 @@ You may use our website and services only for lawful purposes consistent with th
       ),
       LegalSectionItem(
         title: '5. Intellectual Property',
-        content: '''
+        content:
+            '''
 **Our Intellectual Property**: ${CompanyInfo.name} retains all rights to our pre-existing intellectual property, including our proprietary methodologies and frameworks, training materials and templates, website content and branding, and software tools we've developed.
 
 **Client Deliverables**: Unless otherwise specified in a consulting agreement, deliverables created specifically for your organization become your property upon full payment. This includes custom implementations and configurations, documentation specific to your systems, custom automations and workflows, and training materials developed for your team.
@@ -307,7 +313,8 @@ WE DO NOT GUARANTEE SPECIFIC RESULTS, OUTCOMES, OR ROI FROM AI IMPLEMENTATIONS. 
       ),
       LegalSectionItem(
         title: '10. Limitation of Liability',
-        content: '''
+        content:
+            '''
 TO THE MAXIMUM EXTENT PERMITTED BY LAW, ${CompanyInfo.name} SHALL NOT BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING LOSS OF PROFITS, DATA, OR GOODWILL.
 
 OUR TOTAL LIABILITY FOR ANY CLAIMS SHALL NOT EXCEED THE FEES PAID BY YOU FOR THE SPECIFIC SERVICES GIVING RISE TO THE CLAIM DURING THE 12 MONTHS PRECEDING THE CLAIM.
@@ -317,7 +324,8 @@ OUR TOTAL LIABILITY FOR ANY CLAIMS SHALL NOT EXCEED THE FEES PAID BY YOU FOR THE
       ),
       LegalSectionItem(
         title: '11. Indemnification',
-        content: '''
+        content:
+            '''
 You agree to indemnify and hold harmless ${CompanyInfo.name} from claims, damages, and expenses arising from:
 
 - Your use of AI solutions we implement in violation of these Terms
@@ -328,7 +336,8 @@ You agree to indemnify and hold harmless ${CompanyInfo.name} from claims, damage
       ),
       LegalSectionItem(
         title: '12. Dispute Resolution',
-        content: '''
+        content:
+            '''
 **Informal Resolution**: We prefer to resolve disputes collaboratively. Please contact us at ${CompanyInfo.email} to discuss any concerns. We will work in good faith to resolve issues within 30 days.
 
 **Mediation**: If informal resolution fails, parties agree to attempt mediation before pursuing other remedies.
@@ -354,7 +363,8 @@ You agree to indemnify and hold harmless ${CompanyInfo.name} from claims, damage
       ),
       LegalSectionItem(
         title: 'Contact Information',
-        content: '''
+        content:
+            '''
 For questions about these Terms:
 
 - **Email**: ${CompanyInfo.email}
@@ -368,13 +378,13 @@ For questions about these Terms:
   static const cookies = LegalDocContent(
     title: 'Cookie Policy',
     badge: 'Cookie Information',
-    subtitle:
-        'This policy explains how we use cookies and similar technologies on our website.',
+    subtitle: 'This policy explains how we use cookies and similar technologies on our website.',
     lastUpdated: 'December 1, 2025',
     sections: [
       LegalSectionItem(
         title: '1. Introduction',
-        content: '''
+        content:
+            '''
 This Cookie Policy explains how ${CompanyInfo.name} ("we," "our," or "us") uses cookies and similar technologies on our website (${ExternalUrls.site}/). This policy should be read alongside our Privacy Policy and Terms of Service.
 
 By using our website, you consent to our use of cookies in accordance with this policy. You can manage your cookie preferences through your browser settings or our cookie consent banner.
@@ -513,7 +523,8 @@ Your continued use of our website after changes constitutes acceptance of the up
       ),
       LegalSectionItem(
         title: 'Contact Us',
-        content: '''
+        content:
+            '''
 If you have questions about our use of cookies:
 
 - **Email**: ${CompanyInfo.privacyEmail}
@@ -528,13 +539,13 @@ If you have questions about our use of cookies:
   static const accessibility = LegalDocContent(
     title: 'Accessibility Statement',
     badge: 'Inclusive Design',
-    subtitle:
-        'We are committed to ensuring digital accessibility for all users, including people with disabilities.',
+    subtitle: 'We are committed to ensuring digital accessibility for all users, including people with disabilities.',
     lastUpdated: 'December 1, 2025',
     sections: [
       LegalSectionItem(
         title: 'Our Commitment to Accessibility',
-        content: '''
+        content:
+            '''
 ${CompanyInfo.name} is committed to ensuring digital accessibility for all users, including people with disabilities. We believe that everyone should have equal access to information and technology, especially the nonprofits and mission-driven organizations we serve.
 
 As an AI consultancy focused on empowering nonprofits, we understand the importance of inclusive design. We are dedicated to:
@@ -551,7 +562,8 @@ As an AI consultancy focused on empowering nonprofits, we understand the importa
       ),
       LegalSectionItem(
         title: 'Accessibility Standards',
-        content: '''
+        content:
+            '''
 ${CompanyInfo.name} strives to conform to the Web Content Accessibility Guidelines (WCAG) 2.1 Level AA. These guidelines explain how to make web content more accessible for people with disabilities and improve usability for all users.
 
 **WCAG 2.1 Level AA Compliance**
@@ -632,7 +644,8 @@ We are committed to addressing these limitations and welcome feedback on any acc
       ),
       LegalSectionItem(
         title: 'Feedback and Support',
-        content: '''
+        content:
+            '''
 We welcome your feedback on the accessibility of our website. If you encounter any accessibility barriers or have suggestions for improvement:
 
 - Please let us know as soon as possible
@@ -649,7 +662,8 @@ We welcome your feedback on the accessibility of our website. If you encounter a
       ),
       LegalSectionItem(
         title: 'Contact Us About Accessibility',
-        content: '''
+        content:
+            '''
 For accessibility questions, feedback, or to request assistance:
 
 - **Email**: ${CompanyInfo.accessibilityEmail}

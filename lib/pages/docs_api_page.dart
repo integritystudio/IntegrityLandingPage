@@ -27,8 +27,7 @@ class DocsApiPage extends StatelessWidget {
         badgeContentColor: AppColors.cyan400,
         badgeLabel: 'REST & OTLP APIs',
         headline: 'API Reference',
-        subheadline:
-            'Complete API documentation for trace ingestion, querying, alerts, and SDK integration. OpenTelemetry-native with REST fallback.',
+        subheadline: 'Complete API documentation for trace ingestion, querying, alerts, and SDK integration. OpenTelemetry-native with REST fallback.',
         isMobile: isMobile,
         children: const [
           SizedBox(height: AppSpacing.xl),
@@ -96,8 +95,7 @@ X-API-Key: <your-api-key>''',
               ),
               const SizedBox(height: AppSpacing.lg),
               const DocInlineWarning(
-                message:
-                    'Never expose API keys in client-side code. Use environment variables or a secrets manager.',
+                message: 'Never expose API keys in client-side code. Use environment variables or a secrets manager.',
               ),
             ],
           ),
@@ -500,12 +498,15 @@ span.SetAttribute("gen_ai.request.model", "claude-3-opus")''',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DocBulletList(bulletColor: AppColors.cyan400, items: [
-                'Getting Started Guide \u2014 /docs/quickstart',
-                'Integrations \u2014 /docs/integrations',
-                'Distributed Tracing \u2014 /docs/tracing',
-                'OpenTelemetry Semantic Conventions \u2014 opentelemetry.io',
-              ]),
+              DocBulletList(
+                bulletColor: AppColors.cyan400,
+                items: [
+                  'Getting Started Guide \u2014 /docs/quickstart',
+                  'Integrations \u2014 /docs/integrations',
+                  'Distributed Tracing \u2014 /docs/tracing',
+                  'OpenTelemetry Semantic Conventions \u2014 opentelemetry.io',
+                ],
+              ),
             ],
           ),
         ),
@@ -591,4 +592,3 @@ class _EndpointCard extends StatelessWidget {
     );
   }
 }
-

@@ -161,8 +161,7 @@ abstract final class ComparisonPageVariants {
     MigrationStep(
       number: 2,
       title: 'Create Integrity Studio Account',
-      description:
-          'Sign up for a free account and start your migration.',
+      description: 'Sign up for a free account and start your migration.',
       docsUrl: '/signup?ref=whylabs',
     ),
     MigrationStep(

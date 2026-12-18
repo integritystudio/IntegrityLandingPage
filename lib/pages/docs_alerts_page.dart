@@ -29,8 +29,7 @@ class DocsAlertsPage extends StatelessWidget {
         badgeColor: AppColors.warning,
         badgeLabel: 'Proactive Monitoring',
         headline: 'Alerts & Incident Management',
-        subheadline:
-            'Get notified before problems become incidents. Configure budget alerts, anomaly detection, and performance thresholds with intelligent routing.',
+        subheadline: 'Get notified before problems become incidents. Configure budget alerts, anomaly detection, and performance thresholds with intelligent routing.',
         isMobile: isMobile,
         children: const [
           SizedBox(height: AppSpacing.xl),
@@ -133,8 +132,7 @@ class _DocsContent extends StatelessWidget {
               _AlertTypeCard(
                 icon: LucideIcons.dollarSign,
                 title: 'Budget Alerts',
-                description:
-                    'Get notified when spending approaches or exceeds your defined limits. Set daily, weekly, or monthly budgets per model, team, or application.',
+                description: 'Get notified when spending approaches or exceeds your defined limits. Set daily, weekly, or monthly budgets per model, team, or application.',
                 examples: [
                   'Daily spend exceeds \$100',
                   'Weekly token usage > 1M tokens',
@@ -145,8 +143,7 @@ class _DocsContent extends StatelessWidget {
               _AlertTypeCard(
                 icon: LucideIcons.activity,
                 title: 'Anomaly Detection',
-                description:
-                    'Automatically detect unusual patterns in your LLM usage using statistical analysis. No manual threshold configuration required.',
+                description: 'Automatically detect unusual patterns in your LLM usage using statistical analysis. No manual threshold configuration required.',
                 examples: [
                   'Sudden spike in token usage',
                   'Unusual response latency patterns',
@@ -157,8 +154,7 @@ class _DocsContent extends StatelessWidget {
               _AlertTypeCard(
                 icon: LucideIcons.gauge,
                 title: 'Performance Alerts',
-                description:
-                    'Monitor latency percentiles and throughput. Catch performance regressions before users notice.',
+                description: 'Monitor latency percentiles and throughput. Catch performance regressions before users notice.',
                 examples: [
                   'P95 latency > 5 seconds',
                   'Throughput drops below 10 req/min',
@@ -199,14 +195,17 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocNumberedList(accentColor: AppColors.warning, items: [
-                'Navigate to Alerts \u2192 Create Alert',
-                'Select the alert type (Budget, Anomaly, Performance, Error)',
-                'Configure the condition and threshold',
-                'Add notification channels (Slack, PagerDuty, Email, Webhook)',
-                'Set the alert severity and schedule',
-                'Save and activate the alert',
-              ]),
+              const DocNumberedList(
+                accentColor: AppColors.warning,
+                items: [
+                  'Navigate to Alerts \u2192 Create Alert',
+                  'Select the alert type (Budget, Anomaly, Performance, Error)',
+                  'Configure the condition and threshold',
+                  'Add notification channels (Slack, PagerDuty, Email, Webhook)',
+                  'Set the alert severity and schedule',
+                  'Save and activate the alert',
+                ],
+              ),
             ],
           ),
         ),
@@ -262,11 +261,14 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(bulletColor: AppColors.warning, items: [
-                '5m, 15m, 30m \u2014 Short-term spikes',
-                '1h, 6h, 12h \u2014 Hourly patterns',
-                '24h, 7d, 30d \u2014 Daily/weekly/monthly budgets',
-              ]),
+              const DocBulletList(
+                bulletColor: AppColors.warning,
+                items: [
+                  '5m, 15m, 30m \u2014 Short-term spikes',
+                  '1h, 6h, 12h \u2014 Hourly patterns',
+                  '24h, 7d, 30d \u2014 Daily/weekly/monthly budgets',
+                ],
+              ),
             ],
           ),
         ),
@@ -287,41 +289,35 @@ class _DocsContent extends StatelessWidget {
               const _ChannelCard(
                 icon: LucideIcons.hash,
                 title: 'Slack',
-                description:
-                    'Send alerts to Slack channels. Supports rich formatting with cost breakdowns, affected services, and quick action buttons.',
+                description: 'Send alerts to Slack channels. Supports rich formatting with cost breakdowns, affected services, and quick action buttons.',
                 code: '''{"type": "slack", "webhook": "https://hooks.slack.com/services/..."}''',
               ),
               const SizedBox(height: AppSpacing.md),
               const _ChannelCard(
                 icon: LucideIcons.alertCircle,
                 title: 'PagerDuty',
-                description:
-                    'Trigger PagerDuty incidents for critical alerts. Includes severity mapping and auto-resolution.',
-                code:
-                    '''{"type": "pagerduty", "routing_key": "your-routing-key", "severity": "critical"}''',
+                description: 'Trigger PagerDuty incidents for critical alerts. Includes severity mapping and auto-resolution.',
+                code: '''{"type": "pagerduty", "routing_key": "your-routing-key", "severity": "critical"}''',
               ),
               const SizedBox(height: AppSpacing.md),
               const _ChannelCard(
                 icon: LucideIcons.mail,
                 title: 'Email',
-                description:
-                    'Send email notifications to individuals or distribution lists. Includes detailed alert context.',
+                description: 'Send email notifications to individuals or distribution lists. Includes detailed alert context.',
                 code: '''{"type": "email", "addresses": ["team@company.com", "oncall@company.com"]}''',
               ),
               const SizedBox(height: AppSpacing.md),
               const _ChannelCard(
                 icon: LucideIcons.webhook,
                 title: 'Webhook',
-                description:
-                    'Send alerts to any HTTP endpoint. Use for custom integrations, automation, or third-party tools.',
+                description: 'Send alerts to any HTTP endpoint. Use for custom integrations, automation, or third-party tools.',
                 code: '''{"type": "webhook", "url": "https://your-api.com/alerts", "method": "POST"}''',
               ),
               const SizedBox(height: AppSpacing.md),
               const _ChannelCard(
                 icon: LucideIcons.messageSquare,
                 title: 'Microsoft Teams',
-                description:
-                    'Post alerts to Microsoft Teams channels using incoming webhooks.',
+                description: 'Post alerts to Microsoft Teams channels using incoming webhooks.',
                 code: '''{"type": "teams", "webhook": "https://outlook.office.com/webhook/..."}''',
               ),
             ],
@@ -405,12 +401,15 @@ class _DocsContent extends StatelessWidget {
                 style: AppTypography.headingSM.copyWith(color: Colors.white),
               ),
               const SizedBox(height: AppSpacing.md),
-              const DocBulletList(bulletColor: AppColors.warning, items: [
-                'Primary \u2192 Backup escalation after 15 minutes',
-                'Weekend routing to on-call team',
-                'Holiday schedules with reduced alerting',
-                'Maintenance windows with alert suppression',
-              ]),
+              const DocBulletList(
+                bulletColor: AppColors.warning,
+                items: [
+                  'Primary \u2192 Backup escalation after 15 minutes',
+                  'Weekend routing to on-call team',
+                  'Holiday schedules with reduced alerting',
+                  'Maintenance windows with alert suppression',
+                ],
+              ),
             ],
           ),
         ),
@@ -425,32 +424,27 @@ class _DocsContent extends StatelessWidget {
             children: [
               _BestPractice(
                 title: 'Start with budget alerts',
-                description:
-                    'Set conservative daily limits first. You can always adjust thresholds as you understand your usage patterns.',
+                description: 'Set conservative daily limits first. You can always adjust thresholds as you understand your usage patterns.',
               ),
               SizedBox(height: AppSpacing.md),
               _BestPractice(
                 title: 'Use anomaly detection for unknowns',
-                description:
-                    'When you don\'t know what "normal" looks like, let the system learn patterns and alert on deviations.',
+                description: 'When you don\'t know what "normal" looks like, let the system learn patterns and alert on deviations.',
               ),
               SizedBox(height: AppSpacing.md),
               _BestPractice(
                 title: 'Avoid alert fatigue',
-                description:
-                    'Too many alerts lead to ignored alerts. Start with critical issues only, then add more as needed.',
+                description: 'Too many alerts lead to ignored alerts. Start with critical issues only, then add more as needed.',
               ),
               SizedBox(height: AppSpacing.md),
               _BestPractice(
                 title: 'Test your alerts',
-                description:
-                    'Use the "Test Alert" feature to verify notifications reach the right channels before going live.',
+                description: 'Use the "Test Alert" feature to verify notifications reach the right channels before going live.',
               ),
               SizedBox(height: AppSpacing.md),
               _BestPractice(
                 title: 'Document runbooks',
-                description:
-                    'Include links to runbooks in alert descriptions so responders know exactly what to do.',
+                description: 'Include links to runbooks in alert descriptions so responders know exactly what to do.',
               ),
             ],
           ),
@@ -545,12 +539,15 @@ class _DocsContent extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DocBulletList(bulletColor: AppColors.warning, items: [
-                'Alerts API Reference \u2014 /api#alerts',
-                'Slack Integration \u2014 /docs/integrations',
-                'Cost Tracking \u2014 /docs/observability',
-                'Dashboard Overview \u2014 /docs/quickstart',
-              ]),
+              DocBulletList(
+                bulletColor: AppColors.warning,
+                items: [
+                  'Alerts API Reference \u2014 /api#alerts',
+                  'Slack Integration \u2014 /docs/integrations',
+                  'Cost Tracking \u2014 /docs/observability',
+                  'Dashboard Overview \u2014 /docs/quickstart',
+                ],
+              ),
             ],
           ),
         ),
@@ -624,23 +621,25 @@ class _AlertTypeCard extends StatelessWidget {
         spacing: AppSpacing.sm,
         runSpacing: AppSpacing.xs,
         children: examples
-            .map((e) => Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppSpacing.sm,
-                    vertical: 2,
+            .map(
+              (e) => Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.sm,
+                  vertical: 2,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.gray800,
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+                ),
+                child: Text(
+                  e,
+                  style: AppTypography.bodySM.copyWith(
+                    color: AppColors.gray400,
+                    fontSize: 12,
                   ),
-                  decoration: BoxDecoration(
-                    color: AppColors.gray800,
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
-                  ),
-                  child: Text(
-                    e,
-                    style: AppTypography.bodySM.copyWith(
-                      color: AppColors.gray400,
-                      fontSize: 12,
-                    ),
-                  ),
-                ))
+                ),
+              ),
+            )
             .toList(),
       ),
     );
@@ -823,4 +822,3 @@ class _BestPractice extends StatelessWidget {
     );
   }
 }
-

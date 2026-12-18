@@ -5,6 +5,7 @@ import 'package:integrity_studio_ai/config/content/constants.dart';
 import 'package:integrity_studio_ai/pages/signup_page.dart';
 import 'package:integrity_studio_ai/services/content_loader.dart';
 import 'package:integrity_studio_ai/pages/pricing_page.dart';
+
 import 'helpers/integration_test_helpers.dart';
 
 /// Integration tests for the signup page and the app's /signup route.
@@ -17,7 +18,6 @@ import 'helpers/integration_test_helpers.dart';
 /// The pricing CTA -> signup -> Auth0 hand-off journey is in
 /// pricing_signup_flow_test.dart.
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
   });
@@ -198,8 +198,7 @@ void main() {
   });
 
   group('Signup Route (app router)', () {
-    SignupPage pageAt(WidgetTester tester) =>
-        tester.widget<SignupPage>(find.byType(SignupPage));
+    SignupPage pageAt(WidgetTester tester) => tester.widget<SignupPage>(find.byType(SignupPage));
 
     testWidgets('?tier=growth opens signup for growth', (tester) async {
       await pumpAppRouterAt(tester, '${Routes.signup}?tier=${SignupTiers.growth}');

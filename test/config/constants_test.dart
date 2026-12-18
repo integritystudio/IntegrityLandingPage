@@ -33,8 +33,7 @@ void main() {
 
   group('ExternalUrls', () {
     test('calendly URL points to integritystudio/demo', () {
-      expect(ExternalUrls.calendlyDemo,
-          equals('https://calendly.com/integritystudio/demo'));
+      expect(ExternalUrls.calendlyDemo, equals('https://calendly.com/integritystudio/demo'));
     });
 
     test('calendly URL is a valid calendly.com link', () {
@@ -88,5 +87,4 @@ void main() {
       expect(CTAText.calculateSavings, isNotEmpty);
     });
   });
-
 }

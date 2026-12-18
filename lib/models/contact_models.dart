@@ -18,12 +18,12 @@ abstract class ContactFormData with _$ContactFormData {
   }) = _ContactFormData;
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'email': email,
-        if (organization != null) 'organization': organization,
-        if (message != null) 'message': message,
-        if (companySize != null) 'companySize': companySize,
-        if (useCase != null) 'useCase': useCase,
-        if (ref != null) 'ref': ref,
-      };
+    'name': name,
+    'email': email,
+    if (organization != null) 'organization': organization,
+    if (message != null) 'message': message,
+    if (companySize != null) 'companySize': companySize,
+    if (useCase != null) 'useCase': useCase,
+    if (ref != null) 'ref': ref,
+  };
 }

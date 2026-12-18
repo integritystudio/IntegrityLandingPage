@@ -14,8 +14,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 /// Build a real [Dio] whose transport is [adapter].
-Dio dioWithMockAdapter(MockHttpAdapter adapter) =>
-    Dio()..httpClientAdapter = adapter;
+Dio dioWithMockAdapter(MockHttpAdapter adapter) => Dio()..httpClientAdapter = adapter;
 
 class MockHttpAdapter implements HttpClientAdapter {
   /// Every request that reached the transport, in order.
@@ -63,8 +62,11 @@ class MockHttpAdapter implements HttpClientAdapter {
     String contentType = 'text/html',
     String? path,
   }) {
-    _stubs[_key(method, path)] =
-        _Stub(text: body, statusCode: statusCode, contentType: contentType);
+    _stubs[_key(method, path)] = _Stub(
+      text: body,
+      statusCode: statusCode,
+      contentType: contentType,
+    );
   }
 
   /// Respond to [method] requests with [data] as a JSON body.
@@ -80,8 +82,7 @@ class MockHttpAdapter implements HttpClientAdapter {
     Map<String, List<String>>? headers,
     String? path,
   }) {
-    _stubs[_key(method, path)] =
-        _Stub(data: data, statusCode: statusCode, headers: headers);
+    _stubs[_key(method, path)] = _Stub(data: data, statusCode: statusCode, headers: headers);
   }
 
   /// Fail [method] requests with a [DioException] of [type].
@@ -102,8 +103,7 @@ class MockHttpAdapter implements HttpClientAdapter {
     String? path,
   }) {
     final gate = Completer<void>();
-    _stubs[_key(method, path)] =
-        _Stub(data: data, statusCode: statusCode, gate: gate);
+    _stubs[_key(method, path)] = _Stub(data: data, statusCode: statusCode, gate: gate);
     return gate;
   }
 
@@ -121,8 +121,7 @@ class MockHttpAdapter implements HttpClientAdapter {
     requestLog.add(options);
     final stub = _takeQueued(options) ?? _standing(options);
     if (stub == null) {
-      throw StateError(
-          'MockHttpAdapter: no stub for ${options.method} ${options.path}');
+      throw StateError('MockHttpAdapter: no stub for ${options.method} ${options.path}');
     }
     if (stub.never) {
       await Completer<void>().future;
@@ -146,9 +145,9 @@ class MockHttpAdapter implements HttpClientAdapter {
   /// The key of the most specific stub for [options]: the longest matching path
   /// suffix (so '/send' and '/resend' do not shadow each other), else the method.
   String? _matchingKey(Iterable<String> keys, RequestOptions options) {
-    final pathKeys = keys.where((k) =>
-        k.startsWith('${options.method} ') &&
-        options.path.endsWith(k.split(' ')[1]));
+    final pathKeys = keys.where(
+      (k) => k.startsWith('${options.method} ') && options.path.endsWith(k.split(' ')[1]),
+    );
     if (pathKeys.isNotEmpty) {
       return pathKeys.reduce((a, b) => a.length >= b.length ? a : b);
     }
@@ -157,8 +156,9 @@ class MockHttpAdapter implements HttpClientAdapter {
 
   _Stub? _takeQueued(RequestOptions options) {
     final key = _matchingKey(
-        _queued.entries.where((e) => e.value.isNotEmpty).map((e) => e.key),
-        options);
+      _queued.entries.where((e) => e.value.isNotEmpty).map((e) => e.key),
+      options,
+    );
     return key == null ? null : _queued[key]!.removeAt(0);
   }
 

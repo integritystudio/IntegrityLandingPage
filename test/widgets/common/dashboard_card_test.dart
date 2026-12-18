@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/widgets/common/dashboard_card.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -34,12 +35,13 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
     });
 
-    testWidgets('trailing widget replaces the spinner even while loading',
-        (tester) async {
-      await tester.pumpWidget(buildCard(
-        isLoading: true,
-        trailing: const SizedBox(key: trailingKey),
-      ));
+    testWidgets('trailing widget replaces the spinner even while loading', (tester) async {
+      await tester.pumpWidget(
+        buildCard(
+          isLoading: true,
+          trailing: const SizedBox(key: trailingKey),
+        ),
+      );
 
       expect(find.byKey(trailingKey), findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);

@@ -272,8 +272,7 @@ void main() {
         }
         expect(log, hasLength(5));
         expect(log.every((e) => e.event == AnalyticsEvent.scrollDepth), isTrue);
-        expect(log.map((e) => e.params['percentage']).toList(),
-            equals([0, 25, 50, 75, 100]));
+        expect(log.map((e) => e.params['percentage']).toList(), equals([0, 25, 50, 75, 100]));
       });
 
       test('trackScrollDepth does not record non-25% increments', () {
@@ -524,7 +523,11 @@ void main() {
           () => ErrorTrackingService.addBreadcrumb(
             message: 'Full breadcrumb',
             category: 'test.category',
-            data: {'key1': 'value1', 'key2': 42, 'nested': {'a': 'b'}},
+            data: {
+              'key1': 'value1',
+              'key2': 42,
+              'nested': {'a': 'b'},
+            },
           ),
           returnsNormally,
         );
@@ -1007,9 +1010,7 @@ void main() {
 
   group('ErrorSeverity mapping verification', () {
     test('all severity levels have unique Sentry mappings', () {
-      final sentryLevels = ErrorSeverity.values
-          .map((s) => s.sentryLevel)
-          .toSet();
+      final sentryLevels = ErrorSeverity.values.map((s) => s.sentryLevel).toSet();
       expect(sentryLevels.length, equals(ErrorSeverity.values.length));
     });
 

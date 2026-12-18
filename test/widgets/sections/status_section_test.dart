@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/config/content/models.dart';
 import 'package:integrity_studio_ai/theme/colors.dart';
 import 'package:integrity_studio_ai/widgets/sections/status_section.dart';
+
 import '../../helpers/test_helpers.dart';
 
 const _testContent = StatusContent(

@@ -194,14 +194,12 @@ class _QuotaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ratio = limit != null && limit! > 0
-        ? (used / limit!).clamp(0.0, 1.0)
-        : 0.0;
+    final ratio = limit != null && limit! > 0 ? (used / limit!).clamp(0.0, 1.0) : 0.0;
     final barColor = ratio >= QuotaThresholds.danger
         ? AppColors.error
         : ratio >= QuotaThresholds.warning
-            ? AppColors.warning
-            : AppColors.blue500;
+        ? AppColors.warning
+        : AppColors.blue500;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,7 +231,5 @@ class _QuotaRow extends StatelessWidget {
   }
 }
 
-String _formatPlanKey(String key) => key
-    .split('_')
-    .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
-    .join(' ');
+String _formatPlanKey(String key) =>
+    key.split('_').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');

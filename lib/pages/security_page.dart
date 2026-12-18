@@ -140,16 +140,18 @@ class _SecurityContent extends StatelessWidget {
                     spacing: spacing,
                     runSpacing: spacing,
                     children: SecurityContent.stats
-                        .map((stat) => SizedBox(
-                              width: cardWidth.clamp(140, double.infinity),
-                              child: DocStatCard(
-                                value: stat.value,
-                                label: stat.label,
-                                backgroundColor: AppColors.gray700,
-                                borderColor: AppColors.gray600,
-                                borderRadius: AppSpacing.radiusSM,
-                              ),
-                            ))
+                        .map(
+                          (stat) => SizedBox(
+                            width: cardWidth.clamp(140, double.infinity),
+                            child: DocStatCard(
+                              value: stat.value,
+                              label: stat.label,
+                              backgroundColor: AppColors.gray700,
+                              borderColor: AppColors.gray600,
+                              borderRadius: AppSpacing.radiusSM,
+                            ),
+                          ),
+                        )
                         .toList(),
                   );
                 },
@@ -170,8 +172,9 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...SecurityContent.authFeatures
-                  .map((f) => _ChecklistItem(title: f.title, desc: f.desc)),
+              ...SecurityContent.authFeatures.map(
+                (f) => _ChecklistItem(title: f.title, desc: f.desc),
+              ),
             ],
           ),
         ),
@@ -218,8 +221,9 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...SecurityContent.observabilityFeatures
-                  .map((f) => _ChecklistItem(title: f.title, desc: f.desc)),
+              ...SecurityContent.observabilityFeatures.map(
+                (f) => _ChecklistItem(title: f.title, desc: f.desc),
+              ),
             ],
           ),
         ),
@@ -256,8 +260,9 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...SecurityContent.enterpriseIdentityFeatures
-                  .map((f) => _ChecklistItem(title: f.title, desc: f.desc)),
+              ...SecurityContent.enterpriseIdentityFeatures.map(
+                (f) => _ChecklistItem(title: f.title, desc: f.desc),
+              ),
             ],
           ),
         ),
@@ -274,8 +279,9 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...SecurityContent.complianceFeatures
-                  .map((f) => _ChecklistItem(title: f.title, desc: f.desc)),
+              ...SecurityContent.complianceFeatures.map(
+                (f) => _ChecklistItem(title: f.title, desc: f.desc),
+              ),
             ],
           ),
         ),
@@ -292,8 +298,9 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...SecurityContent.apiFeatures
-                  .map((f) => _ChecklistItem(title: f.title, desc: f.desc)),
+              ...SecurityContent.apiFeatures.map(
+                (f) => _ChecklistItem(title: f.title, desc: f.desc),
+              ),
             ],
           ),
         ),
@@ -340,8 +347,9 @@ class _SecurityContent extends StatelessWidget {
                 style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
               ),
               const SizedBox(height: AppSpacing.lg),
-              ...SecurityContent.productionChecklist
-                  .map((f) => _ChecklistItem(title: f.title, desc: f.desc)),
+              ...SecurityContent.productionChecklist.map(
+                (f) => _ChecklistItem(title: f.title, desc: f.desc),
+              ),
             ],
           ),
         ),
@@ -447,31 +455,33 @@ class _SubSection extends StatelessWidget {
           ),
         ),
         const SizedBox(height: AppSpacing.sm),
-        ...items.map((item) => Padding(
-              padding: const EdgeInsets.only(
-                left: AppSpacing.md,
-                bottom: AppSpacing.sm,
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '• ',
+        ...items.map(
+          (item) => Padding(
+            padding: const EdgeInsets.only(
+              left: AppSpacing.md,
+              bottom: AppSpacing.sm,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '• ',
+                  style: AppTypography.bodyMD.copyWith(
+                    color: AppColors.blue400,
+                  ),
+                ),
+                Expanded(
+                  child: Text(
+                    item,
                     style: AppTypography.bodyMD.copyWith(
-                      color: AppColors.blue400,
+                      color: AppColors.gray300,
                     ),
                   ),
-                  Expanded(
-                    child: Text(
-                      item,
-                      style: AppTypography.bodyMD.copyWith(
-                        color: AppColors.gray300,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            )),
+                ),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -550,31 +560,33 @@ class _ContactBox extends StatelessWidget {
             style: AppTypography.bodyMD.copyWith(color: AppColors.gray300),
           ),
           const SizedBox(height: AppSpacing.sm),
-          ...SecurityContent.reportingIncludes.map((item) => Padding(
-                padding: const EdgeInsets.only(
-                  left: AppSpacing.md,
-                  bottom: AppSpacing.xs,
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '• ',
+          ...SecurityContent.reportingIncludes.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(
+                left: AppSpacing.md,
+                bottom: AppSpacing.xs,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '• ',
+                    style: AppTypography.bodyMD.copyWith(
+                      color: AppColors.blue400,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      item,
                       style: AppTypography.bodyMD.copyWith(
-                        color: AppColors.blue400,
+                        color: AppColors.gray300,
                       ),
                     ),
-                    Expanded(
-                      child: Text(
-                        item,
-                        style: AppTypography.bodyMD.copyWith(
-                          color: AppColors.gray300,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              )),
+                  ),
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: AppSpacing.md),
           Text(
             SecurityContent.responseTime,

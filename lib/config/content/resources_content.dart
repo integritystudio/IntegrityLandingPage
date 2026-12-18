@@ -38,8 +38,7 @@ abstract final class ResourcesContentVariants {
     DocCategoryContent(
       icon: LucideIcons.code2,
       title: 'API Reference',
-      description:
-          'Complete API documentation with examples for all endpoints and SDK methods.',
+      description: 'Complete API documentation with examples for all endpoints and SDK methods.',
       url: Routes.api,
       popularTopics: [
         'Trace Ingestion API',

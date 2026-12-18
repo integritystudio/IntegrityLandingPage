@@ -446,4 +446,3 @@ class _LandingPageState extends State<LandingPage> {
     if (mounted) context.go('${Routes.signup}?tier=$tier');
   }
 }
-

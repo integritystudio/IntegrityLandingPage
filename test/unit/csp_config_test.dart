@@ -44,11 +44,9 @@ void main() {
       // The Reporting API (Report-To / Reporting-Endpoints) is used instead,
       // configured in web/_headers for Cloudflare Pages deployments.
       expect(
-        headersFile.contains('ingest.sentry.io') ||
-            headersFile.contains('ingest.us.sentry.io'),
+        headersFile.contains('ingest.sentry.io') || headersFile.contains('ingest.us.sentry.io'),
         isTrue,
-        reason:
-            '_headers should configure a Sentry ingest endpoint for CSP violation reporting',
+        reason: '_headers should configure a Sentry ingest endpoint for CSP violation reporting',
       );
     });
 
@@ -61,8 +59,7 @@ void main() {
       expect(
         sentryPattern.hasMatch(headersFile),
         isTrue,
-        reason:
-            '_headers should contain a Sentry security endpoint URL with a valid 32-char hex DSN key',
+        reason: '_headers should contain a Sentry security endpoint URL with a valid 32-char hex DSN key',
       );
     });
 
@@ -70,8 +67,7 @@ void main() {
       // Verify the domain in report-uri is whitelisted in connect-src
       // This ensures browsers can actually send CSP violation reports
       expect(
-        indexHtml.contains('connect-src') &&
-            indexHtml.contains('https://*.ingest.sentry.io'),
+        indexHtml.contains('connect-src') && indexHtml.contains('https://*.ingest.sentry.io'),
         isTrue,
         reason: 'connect-src must whitelist Sentry ingest domain for reports to be sent',
       );
@@ -90,12 +86,21 @@ void main() {
     test('connect-src allows the Auth0 token endpoint of the custom domain and both tenants', () {
       final connectSrc = RegExp(r'connect-src\s+([^\n;]+)').firstMatch(indexHtml)!.group(1)!;
       final sources = connectSrc.split(RegExp(r'\s+'));
-      expect(sources, contains('https://${Auth0Config.domain}'),
-          reason: 'the default: the production tenant\'s custom domain (CR70)');
-      expect(sources, contains('https://dev-68gg87ow4mg4kzyo.us.auth0.com'),
-          reason: 'the production tenant hostname, selected with --dart-define=AUTH0_DOMAIN');
-      expect(sources, contains('https://dev-njjmghdzm23uy0p7.us.auth0.com'),
-          reason: 'the dev tenant, selected with --dart-define=AUTH0_DOMAIN for local runs');
+      expect(
+        sources,
+        contains('https://${Auth0Config.domain}'),
+        reason: 'the default: the production tenant\'s custom domain (CR70)',
+      );
+      expect(
+        sources,
+        contains('https://dev-68gg87ow4mg4kzyo.us.auth0.com'),
+        reason: 'the production tenant hostname, selected with --dart-define=AUTH0_DOMAIN',
+      );
+      expect(
+        sources,
+        contains('https://dev-njjmghdzm23uy0p7.us.auth0.com'),
+        reason: 'the dev tenant, selected with --dart-define=AUTH0_DOMAIN for local runs',
+      );
     });
 
     test('has strict base-uri directive', () {
@@ -138,7 +143,8 @@ void main() {
 
       final scriptSrcContent = scriptSrc!.group(0)!;
       // Check for unsafe-eval but not wasm-unsafe-eval
-      final hasUnsafeEval = scriptSrcContent.contains("'unsafe-eval'") &&
+      final hasUnsafeEval =
+          scriptSrcContent.contains("'unsafe-eval'") &&
           !scriptSrcContent.contains("'wasm-unsafe-eval'");
       expect(
         hasUnsafeEval,
@@ -182,8 +188,7 @@ void main() {
       expect(
         headersFile.contains("frame-ancestors 'self'"),
         isTrue,
-        reason:
-            'frame-ancestors must be in web/_headers (HTTP header), not just in a comment in index.html',
+        reason: 'frame-ancestors must be in web/_headers (HTTP header), not just in a comment in index.html',
       );
     });
 

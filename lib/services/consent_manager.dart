@@ -1,4 +1,5 @@
 import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:integrity_studio_ai/models/consent_preferences.dart';
 import 'package:integrity_studio_ai/services/analytics.dart';

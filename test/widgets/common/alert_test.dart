@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/common/alert.dart';
 import 'package:integrity_studio_ai/theme/colors.dart';
+
 import '../../helpers/test_helpers.dart';
 
 void main() {
@@ -29,8 +30,11 @@ void main() {
           ),
         );
 
-        expect(find.byIcon(expectedIcon), findsOneWidget,
-            reason: '$variant should show $expectedIcon');
+        expect(
+          find.byIcon(expectedIcon),
+          findsOneWidget,
+          reason: '$variant should show $expectedIcon',
+        );
         expect(find.text(message), findsOneWidget);
       }
     });
@@ -176,8 +180,11 @@ void main() {
 
         expect(find.byType(Container), findsWidgets);
         final iconWidget = tester.widget<Icon>(find.byIcon(icon));
-        expect(iconWidget.color, equals(expectedColor),
-            reason: '$variant should use $expectedColor');
+        expect(
+          iconWidget.color,
+          equals(expectedColor),
+          reason: '$variant should use $expectedColor',
+        );
       }
     });
   });

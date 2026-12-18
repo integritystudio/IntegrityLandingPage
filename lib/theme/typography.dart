@@ -18,7 +18,8 @@ class AppTypography {
   AppTypography._();
 
   static String get _fontFamily => _testFontFamily ?? GoogleFonts.inter().fontFamily!;
-  static String get _monoFontFamily => _testMonoFontFamily ?? GoogleFonts.jetBrainsMono().fontFamily!;
+  static String get _monoFontFamily =>
+      _testMonoFontFamily ?? GoogleFonts.jetBrainsMono().fontFamily!;
 
   /// Override font families for testing.
   /// @visibleForTesting
@@ -41,136 +42,136 @@ class AppTypography {
 
   // Headings
   static TextStyle get headingXL => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 64,
-        fontWeight: FontWeight.bold,
-        height: 1.1,
-        letterSpacing: -0.02,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 64,
+    fontWeight: FontWeight.bold,
+    height: 1.1,
+    letterSpacing: -0.02,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle get headingLG => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 48,
-        fontWeight: FontWeight.bold,
-        height: 1.15,
-        letterSpacing: -0.01,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 48,
+    fontWeight: FontWeight.bold,
+    height: 1.15,
+    letterSpacing: -0.01,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle get headingMD => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 36,
-        fontWeight: FontWeight.bold,
-        height: 1.2,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 36,
+    fontWeight: FontWeight.bold,
+    height: 1.2,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle get headingSM => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 24,
-        fontWeight: FontWeight.w600,
-        height: 1.3,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 24,
+    fontWeight: FontWeight.w600,
+    height: 1.3,
+    color: AppColors.textPrimary,
+  );
 
   // Body Text
   static TextStyle get bodyLG => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 20,
-        fontWeight: FontWeight.normal,
-        height: 1.6,
-        color: AppColors.textSecondary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 20,
+    fontWeight: FontWeight.normal,
+    height: 1.6,
+    color: AppColors.textSecondary,
+  );
 
   static TextStyle get bodyMD => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 16,
-        fontWeight: FontWeight.normal,
-        height: 1.5,
-        color: AppColors.textSecondary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.normal,
+    height: 1.5,
+    color: AppColors.textSecondary,
+  );
 
   static TextStyle get bodySM => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.normal,
-        height: 1.5,
-        color: AppColors.textSecondary, // Changed from gray400 for WCAG compliance
-      );
+    fontFamily: _fontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.normal,
+    height: 1.5,
+    color: AppColors.textSecondary, // Changed from gray400 for WCAG compliance
+  );
 
   // Special Styles
   static TextStyle get buttonText => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 16,
-        fontWeight: FontWeight.w600,
-        height: 1.0,
-        letterSpacing: 0.01,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w600,
+    height: 1.0,
+    letterSpacing: 0.01,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle get caption => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 12,
-        fontWeight: FontWeight.w500,
-        height: 1.4,
-        color: AppColors.textSecondary, // Changed from gray400 for WCAG compliance
-      );
+    fontFamily: _fontFamily,
+    fontSize: 12,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+    color: AppColors.textSecondary, // Changed from gray400 for WCAG compliance
+  );
 
   static TextStyle get label => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        height: 1.4,
-        color: AppColors.textSecondary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+    color: AppColors.textSecondary,
+  );
 
   static TextStyle get statValue => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 36,
-        fontWeight: FontWeight.bold,
-        height: 1.0,
-        color: AppColors.textPrimary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 36,
+    fontWeight: FontWeight.bold,
+    height: 1.0,
+    color: AppColors.textPrimary,
+  );
 
   static TextStyle get statLabel => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.w500,
-        height: 1.4,
-        color: AppColors.textSecondary,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.w500,
+    height: 1.4,
+    color: AppColors.textSecondary,
+  );
 
   // Link Styles
   static TextStyle get link => TextStyle(
-        fontFamily: _fontFamily,
-        fontSize: 16,
-        fontWeight: FontWeight.w500,
-        height: 1.5,
-        color: AppColors.textLink,
-        decoration: TextDecoration.none,
-      );
+    fontFamily: _fontFamily,
+    fontSize: 16,
+    fontWeight: FontWeight.w500,
+    height: 1.5,
+    color: AppColors.textLink,
+    decoration: TextDecoration.none,
+  );
 
   static TextStyle get linkHover => link.copyWith(
-        decoration: TextDecoration.underline,
-      );
+    decoration: TextDecoration.underline,
+  );
 
   // Code Styles
   static TextStyle get code => TextStyle(
-        fontFamily: _monoFontFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.normal,
-        height: 1.5,
-        color: AppColors.blue400,
-      );
+    fontFamily: _monoFontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.normal,
+    height: 1.5,
+    color: AppColors.blue400,
+  );
 
   static TextStyle get codeBlock => TextStyle(
-        fontFamily: _monoFontFamily,
-        fontSize: 14,
-        fontWeight: FontWeight.normal,
-        height: 1.6,
-        color: AppColors.gray300,
-      );
+    fontFamily: _monoFontFamily,
+    fontSize: 14,
+    fontWeight: FontWeight.normal,
+    height: 1.6,
+    color: AppColors.gray300,
+  );
 
   // Responsive Heading Helpers
   static TextStyle headingXLResponsive(BuildContext context) {

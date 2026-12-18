@@ -11,8 +11,10 @@ class InfoCard extends StatelessWidget {
   final Color? iconColor;
   final Color? iconBackgroundColor;
   final Gradient? iconBackgroundGradient;
+
   /// Only applied when [iconBackgroundColor] or [iconBackgroundGradient] is set.
   final EdgeInsets? iconContainerPadding;
+
   /// Only applied when [iconBackgroundColor] or [iconBackgroundGradient] is set.
   final double? iconContainerBorderRadius;
   final Color? backgroundColor;
@@ -23,6 +25,7 @@ class InfoCard extends StatelessWidget {
   final TextStyle? titleStyle;
   final TextStyle? descriptionStyle;
   final double? iconSize;
+
   /// Horizontal gap between icon and text content. Defaults to [AppSpacing.sm].
   final double? iconSpacing;
   final VoidCallback? onTap;
@@ -98,7 +101,8 @@ class InfoCard extends StatelessWidget {
               children: [
                 Text(
                   title,
-                  style: titleStyle ??
+                  style:
+                      titleStyle ??
                       AppTypography.bodyMD.copyWith(
                         color: AppColors.textPrimary,
                         fontWeight: FontWeight.w600,
@@ -107,7 +111,8 @@ class InfoCard extends StatelessWidget {
                 if (description != null)
                   Text(
                     description!,
-                    style: descriptionStyle ??
+                    style:
+                        descriptionStyle ??
                         AppTypography.bodySM.copyWith(
                           color: AppColors.gray400,
                         ),

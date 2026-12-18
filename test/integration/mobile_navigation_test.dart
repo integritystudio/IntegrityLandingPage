@@ -4,6 +4,7 @@ import 'package:integrity_studio_ai/pages/landing_page.dart';
 import 'package:integrity_studio_ai/pages/contact_page.dart';
 import 'package:integrity_studio_ai/pages/pricing_page.dart';
 import 'package:integrity_studio_ai/pages/docs_index_page.dart';
+
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
 
@@ -16,7 +17,6 @@ import 'helpers/integration_test_helpers.dart';
 /// 4. Navigate to each main section
 /// 5. Verify menu closes after selection
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
   });

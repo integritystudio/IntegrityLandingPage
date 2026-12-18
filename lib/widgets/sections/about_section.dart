@@ -45,8 +45,7 @@ class AboutSection extends StatelessWidget {
   });
 
   // Use content from widget or fallback to AppContent
-  AboutContent get _content =>
-      content.story.isEmpty ? AppContent.about : content;
+  AboutContent get _content => content.story.isEmpty ? AppContent.about : content;
 
   @override
   Widget build(BuildContext context) {
@@ -191,13 +190,15 @@ class AboutSection extends StatelessWidget {
           style: AppTypography.headingMDResponsive(context),
         ),
         const SizedBox(height: AppSpacing.lg),
-        ...paragraphs.map((paragraph) => Padding(
-              padding: const EdgeInsets.only(bottom: AppSpacing.md),
-              child: Text(
-                paragraph,
-                style: AppTypography.bodyLG,
-              ),
-            )),
+        ...paragraphs.map(
+          (paragraph) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.md),
+            child: Text(
+              paragraph,
+              style: AppTypography.bodyLG,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -214,9 +215,7 @@ class AboutSection extends StatelessWidget {
           mobileColumns: 1,
           tabletColumns: 2,
           desktopColumns: 4,
-          children: _content.values
-              .map((value) => _ValueCard(value: value))
-              .toList(),
+          children: _content.values.map((value) => _ValueCard(value: value)).toList(),
         ),
       ],
     );
@@ -235,9 +234,7 @@ class AboutSection extends StatelessWidget {
           mobileColumns: 1,
           tabletColumns: 2,
           desktopColumns: 3,
-          children: _content.team
-              .map((member) => _TeamMemberCard(member: member))
-              .toList(),
+          children: _content.team.map((member) => _TeamMemberCard(member: member)).toList(),
         ),
       ],
     );
@@ -354,9 +351,7 @@ class _TeamMemberCard extends StatelessWidget {
             child: CircleAvatar(
               radius: 48,
               backgroundColor: AppColors.gray700,
-              backgroundImage: member.avatarAsset != null
-                  ? AssetImage(member.avatarAsset!)
-                  : null,
+              backgroundImage: member.avatarAsset != null ? AssetImage(member.avatarAsset!) : null,
               child: member.avatarAsset == null
                   ? Text(
                       member.name.split(' ').map((n) => n[0]).join(),

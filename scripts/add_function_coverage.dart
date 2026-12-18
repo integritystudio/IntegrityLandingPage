@@ -1,4 +1,5 @@
 #!/usr/bin/env dart
+
 // ignore_for_file: avoid_print
 
 /// Script to add function coverage data to lcov.info.
@@ -148,17 +149,23 @@ List<FunctionInfo> extractFunctions(String filePath) {
   // Regex patterns for Dart functions/methods
   final patterns = [
     // Regular functions: returnType functionName(params) {
-    RegExp(r'^\s*(?:static\s+)?(?:Future<[^>]+>|[A-Za-z_][A-Za-z0-9_<>,\s]*)\s+([a-z_][a-zA-Z0-9_]*)\s*\([^)]*\)\s*(?:async\s*)?[{=]'),
+    RegExp(
+      r'^\s*(?:static\s+)?(?:Future<[^>]+>|[A-Za-z_][A-Za-z0-9_<>,\s]*)\s+([a-z_][a-zA-Z0-9_]*)\s*\([^)]*\)\s*(?:async\s*)?[{=]',
+    ),
     // Constructors: ClassName(params) or ClassName.named(params)
     RegExp(r'^\s*([A-Z][a-zA-Z0-9_]*(?:\.[a-z_][a-zA-Z0-9_]*)?)\s*\([^)]*\)\s*(?::\s*[^{]+)?[{;]'),
     // Factory constructors
     RegExp(r'^\s*factory\s+([A-Z][a-zA-Z0-9_]*(?:\.[a-z_][a-zA-Z0-9_]*)?)\s*\([^)]*\)'),
     // Getters: type get name => or {
-    RegExp(r'^\s*(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_<>,\s]*)\s+get\s+([a-z_][a-zA-Z0-9_]*)\s*[{=]'),
+    RegExp(
+      r'^\s*(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_<>,\s]*)\s+get\s+([a-z_][a-zA-Z0-9_]*)\s*[{=]',
+    ),
     // Setters: set name(value) {
     RegExp(r'^\s*(?:static\s+)?set\s+([a-z_][a-zA-Z0-9_]*)\s*\('),
     // Arrow functions in class: name(params) =>
-    RegExp(r'^\s*(?:@override\s+)?(?:static\s+)?(?:Future<[^>]+>|[A-Za-z_][A-Za-z0-9_<>,\s]*)\s+([a-z_][a-zA-Z0-9_]*)\s*\([^)]*\)\s*=>'),
+    RegExp(
+      r'^\s*(?:@override\s+)?(?:static\s+)?(?:Future<[^>]+>|[A-Za-z_][A-Za-z0-9_<>,\s]*)\s+([a-z_][a-zA-Z0-9_]*)\s*\([^)]*\)\s*=>',
+    ),
   ];
 
   for (var i = 0; i < lines.length; i++) {
@@ -218,12 +225,51 @@ int _findFunctionEnd(List<String> lines, int startIndex) {
 
 bool _isKeyword(String name) {
   const keywords = {
-    'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default',
-    'try', 'catch', 'finally', 'throw', 'return', 'break', 'continue',
-    'new', 'const', 'final', 'var', 'void', 'null', 'true', 'false',
-    'this', 'super', 'class', 'extends', 'implements', 'with', 'mixin',
-    'abstract', 'static', 'async', 'await', 'yield', 'import', 'export',
-    'library', 'part', 'typedef', 'enum', 'extension', 'on', 'is', 'as',
+    'if',
+    'else',
+    'for',
+    'while',
+    'do',
+    'switch',
+    'case',
+    'default',
+    'try',
+    'catch',
+    'finally',
+    'throw',
+    'return',
+    'break',
+    'continue',
+    'new',
+    'const',
+    'final',
+    'var',
+    'void',
+    'null',
+    'true',
+    'false',
+    'this',
+    'super',
+    'class',
+    'extends',
+    'implements',
+    'with',
+    'mixin',
+    'abstract',
+    'static',
+    'async',
+    'await',
+    'yield',
+    'import',
+    'export',
+    'library',
+    'part',
+    'typedef',
+    'enum',
+    'extension',
+    'on',
+    'is',
+    'as',
   };
   return keywords.contains(name);
 }

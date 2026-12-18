@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integrity_studio_ai/pages/blog_page.dart';
 import 'package:integrity_studio_ai/pages/contact_page.dart';
+
 // test_helpers imported via integration_test_helpers.dart
 import 'helpers/integration_test_helpers.dart';
 
@@ -13,7 +14,6 @@ import 'helpers/integration_test_helpers.dart';
 /// 2. Click CTA in blog post
 /// 3. Verify navigation to contact with context
 void main() {
-
   setUp(() {
     suppressOverflowErrors();
   });
@@ -128,8 +128,7 @@ void main() {
   });
 
   group('Contact Page After Blog', () {
-    testWidgets('contact page fully functional after blog navigation',
-        (tester) async {
+    testWidgets('contact page fully functional after blog navigation', (tester) async {
       setDesktopSize(tester);
 
       await tester.pumpWidget(
@@ -217,8 +216,7 @@ void main() {
           ),
           GoRoute(
             path: '/',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Home'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Home'))),
           ),
         ],
       );

@@ -47,11 +47,17 @@ void main() {
     });
 
     final unavailable = <String, void Function(MockHttpAdapter)>{
-      'no team org': (a) => a.stubJson('GET', {'domain': 'acme.com', 'team': null, 'member': false}, path: _teamPath),
-      'a team with no id': (a) => a.stubJson('GET', {'team': {'name': 'acme.com'}}, path: _teamPath),
-      'a 401': (a) => a.stubJson('GET', {'error': <String, dynamic>{}}, statusCode: 401, path: _teamPath),
-      'a 500': (a) => a.stubJson('GET', {'error': <String, dynamic>{}}, statusCode: 500, path: _teamPath),
-      'a network error': (a) => a.stubError('GET', DioExceptionType.connectionError, path: _teamPath),
+      'no team org': (a) =>
+          a.stubJson('GET', {'domain': 'acme.com', 'team': null, 'member': false}, path: _teamPath),
+      'a team with no id': (a) => a.stubJson('GET', {
+        'team': {'name': 'acme.com'},
+      }, path: _teamPath),
+      'a 401': (a) =>
+          a.stubJson('GET', {'error': <String, dynamic>{}}, statusCode: 401, path: _teamPath),
+      'a 500': (a) =>
+          a.stubJson('GET', {'error': <String, dynamic>{}}, statusCode: 500, path: _teamPath),
+      'a network error': (a) =>
+          a.stubError('GET', DioExceptionType.connectionError, path: _teamPath),
     };
     unavailable.forEach((label, arrange) {
       test('treats $label as nothing to offer', () async {
@@ -63,7 +69,11 @@ void main() {
 
   group('joinTeam (CR54)', () {
     test('POSTs once and returns the team org id', () async {
-      adapter.stubJson('POST', {'organizationId': 'org-team', 'role': 'member', 'joined': true}, path: _teamPath);
+      adapter.stubJson('POST', {
+        'organizationId': 'org-team',
+        'role': 'member',
+        'joined': true,
+      }, path: _teamPath);
 
       final res = await DashboardService.joinTeam(jwt: 'tok');
 
@@ -82,7 +92,14 @@ void main() {
     };
     messages.forEach((status, message) {
       test('maps $status to a safe message', () async {
-        adapter.stubJson('POST', {'error': {'message': 'raw'}}, statusCode: status, path: _teamPath);
+        adapter.stubJson(
+          'POST',
+          {
+            'error': {'message': 'raw'},
+          },
+          statusCode: status,
+          path: _teamPath,
+        );
 
         final res = await DashboardService.joinTeam(jwt: 'tok');
 

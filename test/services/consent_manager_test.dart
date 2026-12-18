@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integrity_studio_ai/services/consent_manager.dart';
+
 import '../helpers/test_helpers.dart';
 
 // =============================================================================
@@ -102,7 +104,6 @@ class MockAnalyticsAdapter implements AnalyticsAdapter {
 }
 
 void main() {
-
   // =============================================================================
   // ConsentManager Tests - Non-Web Platform (Default Behavior)
   // =============================================================================
@@ -320,21 +321,23 @@ void main() {
         expect(mockAnalytics.initialized, isFalse);
       });
 
-      test('disables analytics on consent downgrade (analytics was enabled, now revoked)',
-          () async {
-        // Grant analytics consent first.
-        await ConsentManager.saveConsent(
-          ConsentPreferences(analytics: true, marketing: false),
-        );
-        expect(mockAnalytics.initialized, isTrue);
-        expect(mockAnalytics.disabled, isFalse);
+      test(
+        'disables analytics on consent downgrade (analytics was enabled, now revoked)',
+        () async {
+          // Grant analytics consent first.
+          await ConsentManager.saveConsent(
+            ConsentPreferences(analytics: true, marketing: false),
+          );
+          expect(mockAnalytics.initialized, isTrue);
+          expect(mockAnalytics.disabled, isFalse);
 
-        // Revoke analytics consent — saveConsent must call disable().
-        await ConsentManager.saveConsent(
-          ConsentPreferences(analytics: false, marketing: false),
-        );
-        expect(mockAnalytics.disabled, isTrue);
-      });
+          // Revoke analytics consent — saveConsent must call disable().
+          await ConsentManager.saveConsent(
+            ConsentPreferences(analytics: false, marketing: false),
+          );
+          expect(mockAnalytics.disabled, isTrue);
+        },
+      );
 
       test('initializes Facebook Pixel when marketing consent given', () async {
         final prefs = ConsentPreferences(analytics: false, marketing: true);
@@ -476,10 +479,13 @@ void main() {
     test('configureDependencies updates storage', () async {
       final mockPlatform = MockPlatformCheck(isWeb: true);
       final mockStorage = MockConsentStorage();
-      mockStorage.set('integrity_cookie_consent', jsonEncode({
-        'analytics': true,
-        'marketing': true,
-      }));
+      mockStorage.set(
+        'integrity_cookie_consent',
+        jsonEncode({
+          'analytics': true,
+          'marketing': true,
+        }),
+      );
 
       ConsentManager.configureDependencies(
         platform: mockPlatform,
@@ -637,9 +643,11 @@ void main() {
     test('Multiple rapid consent saves do not cause issues', () async {
       final futures = <Future<void>>[];
       for (int i = 0; i < 10; i++) {
-        futures.add(ConsentManager.saveConsent(
-          ConsentPreferences(analytics: i.isEven, marketing: i.isOdd),
-        ));
+        futures.add(
+          ConsentManager.saveConsent(
+            ConsentPreferences(analytics: i.isEven, marketing: i.isOdd),
+          ),
+        );
       }
 
       await Future.wait(futures);

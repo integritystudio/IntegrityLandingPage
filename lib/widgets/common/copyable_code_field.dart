@@ -72,8 +72,7 @@ class _CopyableCodeFieldState extends State<CopyableCodeField> {
                   Flexible(
                     child: Text(
                       widget.label!,
-                      style: AppTypography.label
-                          .copyWith(color: AppColors.gray400),
+                      style: AppTypography.label.copyWith(color: AppColors.gray400),
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
@@ -87,9 +86,7 @@ class _CopyableCodeFieldState extends State<CopyableCodeField> {
                   ),
                   label: Text(_copied ? 'Copied!' : 'Copy'),
                   style: TextButton.styleFrom(
-                    foregroundColor: _copied
-                        ? AppColors.success
-                        : AppColors.gray400,
+                    foregroundColor: _copied ? AppColors.success : AppColors.gray400,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppSpacing.sm,
                     ),

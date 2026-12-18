@@ -108,9 +108,7 @@ class SharedAppBar extends StatelessWidget {
             )
           : null,
       title: _buildTitle(context, isMobile),
-      actions: useCompactNav
-          ? _buildMobileActions(context)
-          : _buildDesktopActions(context),
+      actions: useCompactNav ? _buildMobileActions(context) : _buildDesktopActions(context),
     );
   }
 
@@ -120,35 +118,36 @@ class SharedAppBar extends StatelessWidget {
       button: true,
       child: GestureDetector(
         onTap: () {
-        if (scrollController != null) {
-          scrollController!.animateTo(
-            0,
-            duration: const Duration(milliseconds: 500),
-            curve: Curves.easeInOut,
-          );
-        } else {
-          context.go('/');
-        }
-      },
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            LucideIcons.shield,
-            color: AppColors.blue500,
-            size: isMobile ? 24 : 28,
-          ),
-          const SizedBox(width: AppSpacing.sm),
-          Flexible(
-            child: Text(
-              CompanyInfo.name,
-              style: (isMobile ? AppTypography.headingSM : AppTypography.headingMD)
-                  .copyWith(color: Colors.white),
-              overflow: TextOverflow.ellipsis,
+          if (scrollController != null) {
+            scrollController!.animateTo(
+              0,
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeInOut,
+            );
+          } else {
+            context.go('/');
+          }
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              LucideIcons.shield,
+              color: AppColors.blue500,
+              size: isMobile ? 24 : 28,
             ),
-          ),
-        ],
-      ),
+            const SizedBox(width: AppSpacing.sm),
+            Flexible(
+              child: Text(
+                CompanyInfo.name,
+                style: (isMobile ? AppTypography.headingSM : AppTypography.headingMD).copyWith(
+                  color: Colors.white,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -166,18 +165,20 @@ class SharedAppBar extends StatelessWidget {
           itemBuilder: (context) => items
               .asMap()
               .entries
-              .map((entry) => PopupMenuItem<int>(
-                    value: entry.key,
-                    onTap: () => _handleNavItem(context, entry.value),
-                    child: Semantics(
-                      label: 'Navigate to ${entry.value.text}',
-                      button: true,
-                      child: Text(
-                        entry.value.text,
-                        style: AppTypography.bodySM.copyWith(color: Colors.white),
-                      ),
+              .map(
+                (entry) => PopupMenuItem<int>(
+                  value: entry.key,
+                  onTap: () => _handleNavItem(context, entry.value),
+                  child: Semantics(
+                    label: 'Navigate to ${entry.value.text}',
+                    button: true,
+                    child: Text(
+                      entry.value.text,
+                      style: AppTypography.bodySM.copyWith(color: Colors.white),
                     ),
-                  ))
+                  ),
+                ),
+              )
               .toList(),
         ),
       ),
@@ -190,10 +191,12 @@ class SharedAppBar extends StatelessWidget {
     final overflowItems = items.skip(kMaxInlineNavItems).toList();
 
     return [
-      ...inlineItems.map((item) => NavLink(
-            text: item.text,
-            onTap: () => _handleNavItem(context, item),
-          )),
+      ...inlineItems.map(
+        (item) => NavLink(
+          text: item.text,
+          onTap: () => _handleNavItem(context, item),
+        ),
+      ),
       if (overflowItems.isNotEmpty)
         PopupMenuButton<int>(
           tooltip: 'More navigation options',
@@ -205,8 +208,10 @@ class SharedAppBar extends StatelessWidget {
               children: [
                 Text(
                   'More',
-                  style: AppTypography.bodySM
-                      .copyWith(color: AppColors.gray300, fontWeight: FontWeight.w500),
+                  style: AppTypography.bodySM.copyWith(
+                    color: AppColors.gray300,
+                    fontWeight: FontWeight.w500,
+                  ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
                 const Icon(LucideIcons.chevronDown, color: AppColors.gray300, size: 14),
@@ -216,14 +221,16 @@ class SharedAppBar extends StatelessWidget {
           itemBuilder: (context) => overflowItems
               .asMap()
               .entries
-              .map((entry) => PopupMenuItem<int>(
-                    value: entry.key,
-                    onTap: () => _handleNavItem(context, entry.value),
-                    child: Text(
-                      entry.value.text,
-                      style: AppTypography.bodySM.copyWith(color: Colors.white),
-                    ),
-                  ))
+              .map(
+                (entry) => PopupMenuItem<int>(
+                  value: entry.key,
+                  onTap: () => _handleNavItem(context, entry.value),
+                  child: Text(
+                    entry.value.text,
+                    style: AppTypography.bodySM.copyWith(color: Colors.white),
+                  ),
+                ),
+              )
               .toList(),
         ),
       const SizedBox(width: AppSpacing.md),

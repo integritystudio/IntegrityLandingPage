@@ -63,8 +63,7 @@ class ApiToolkitPage extends StatelessWidget {
               badgeIcon: LucideIcons.terminal,
               badgeText: 'MCP Server Tools',
               headline: 'Observability Toolkit API',
-              subheadline:
-                  'Query traces, metrics, logs, and LLM events from local JSONL files or SigNoz Cloud. Full OTel GenAI semantic convention compliance.',
+              subheadline: 'Query traces, metrics, logs, and LLM events from local JSONL files or SigNoz Cloud. Full OTel GenAI semantic convention compliance.',
               extraContent: const Wrap(
                 spacing: AppSpacing.md,
                 runSpacing: AppSpacing.md,
@@ -132,7 +131,8 @@ class _DocsContent extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Overview Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.info,
           title: 'Overview',
           child: Column(
@@ -170,7 +170,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // MCP Tools Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.wrench,
           title: 'MCP Tools',
           child: Column(
@@ -199,7 +200,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Query Traces Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.gitBranch,
           title: 'obs_query_traces',
           child: Column(
@@ -257,7 +259,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Query LLM Events Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.messageSquare,
           title: 'obs_query_llm_events',
           child: Column(
@@ -319,7 +322,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Query Metrics Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.barChart3,
           title: 'obs_query_metrics',
           child: Column(
@@ -360,7 +364,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Query Logs Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.fileText,
           title: 'obs_query_logs',
           child: Column(
@@ -391,7 +396,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Query Evaluations Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.checkCircle2,
           title: 'obs_query_evaluations',
           child: Column(
@@ -435,7 +441,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // OTel GenAI Compliance Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.shield,
           title: 'OTel GenAI Semantic Conventions',
           child: Column(
@@ -454,7 +461,11 @@ class _DocsContent extends StatelessWidget {
               const DocTable(
                 headers: ['Attribute', 'Requirement', 'Description'],
                 rows: [
-                  ['gen_ai.operation.name', 'Required', 'chat, embeddings, invoke_agent, execute_tool'],
+                  [
+                    'gen_ai.operation.name',
+                    'Required',
+                    'chat, embeddings, invoke_agent, execute_tool',
+                  ],
                   ['gen_ai.provider.name', 'Required', 'Provider (anthropic, openai, aws.bedrock)'],
                   ['gen_ai.request.model', 'Cond. Required', 'Requested model name'],
                   ['gen_ai.conversation.id', 'Cond. Required', 'Conversation/session ID'],
@@ -506,7 +517,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Data Types Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.database,
           title: 'Data Types',
           child: Column(
@@ -580,7 +592,8 @@ class _DocsContent extends StatelessWidget {
         ),
 
         // Environment Variables Section
-        const DocSection(accentColor: Color(0xFF8B5CF6), 
+        const DocSection(
+          accentColor: Color(0xFF8B5CF6),
           icon: LucideIcons.settings,
           title: 'Environment Variables',
           child: Column(
@@ -615,7 +628,8 @@ export SIGNOZ_QUERY_URL=https://us.signoz.cloud/api/v3''',
         ),
 
         // Health Check Section
-        DocSection(accentColor: const Color(0xFF8B5CF6), 
+        DocSection(
+          accentColor: const Color(0xFF8B5CF6),
           icon: LucideIcons.heartPulse,
           title: 'obs_health_check',
           child: Column(
@@ -648,39 +662,47 @@ export SIGNOZ_QUERY_URL=https://us.signoz.cloud/api/v3''',
         ),
 
         // Performance Features Section
-        const DocSection(accentColor: Color(0xFF8B5CF6), 
+        const DocSection(
+          accentColor: Color(0xFF8B5CF6),
           icon: LucideIcons.zap,
           title: 'Performance Features',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DocBulletList(bulletColor: AppColors.purple500, items: [
-                'LRU Query Caching \u2014 Configurable TTL with hit/miss tracking',
-                'File Indexing \u2014 .idx sidecar files for fast lookups without full scans',
-                'Gzip Compression \u2014 Transparent handling of .gz telemetry files',
-                'Streaming \u2014 Early termination for large JSONL files',
-                'Cursor Pagination \u2014 Efficient pagination for SigNoz queries',
-                'Circuit Breaker \u2014 Automatic failover when SigNoz is unavailable',
-                'OTLP Export \u2014 Export traces, logs, metrics in standard format',
-              ]),
+              DocBulletList(
+                bulletColor: AppColors.purple500,
+                items: [
+                  'LRU Query Caching \u2014 Configurable TTL with hit/miss tracking',
+                  'File Indexing \u2014 .idx sidecar files for fast lookups without full scans',
+                  'Gzip Compression \u2014 Transparent handling of .gz telemetry files',
+                  'Streaming \u2014 Early termination for large JSONL files',
+                  'Cursor Pagination \u2014 Efficient pagination for SigNoz queries',
+                  'Circuit Breaker \u2014 Automatic failover when SigNoz is unavailable',
+                  'OTLP Export \u2014 Export traces, logs, metrics in standard format',
+                ],
+              ),
             ],
           ),
         ),
 
         // Related Docs Section
-        const DocSection(accentColor: Color(0xFF8B5CF6), 
+        const DocSection(
+          accentColor: Color(0xFF8B5CF6),
           icon: LucideIcons.bookOpen,
           title: 'Related Documentation',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              DocBulletList(bulletColor: AppColors.purple500, items: [
-                'Platform API Reference \u2014 /api',
-                'LLM Observability Guide \u2014 /docs/llm-observability',
-                'Distributed Tracing \u2014 /docs/tracing',
-                'Quickstart Guide \u2014 /docs/quickstart',
-                'OpenTelemetry GenAI Conventions \u2014 opentelemetry.io',
-              ]),
+              DocBulletList(
+                bulletColor: AppColors.purple500,
+                items: [
+                  'Platform API Reference \u2014 /api',
+                  'LLM Observability Guide \u2014 /docs/llm-observability',
+                  'Distributed Tracing \u2014 /docs/tracing',
+                  'Quickstart Guide \u2014 /docs/quickstart',
+                  'OpenTelemetry GenAI Conventions \u2014 opentelemetry.io',
+                ],
+              ),
             ],
           ),
         ),
@@ -688,4 +710,3 @@ export SIGNOZ_QUERY_URL=https://us.signoz.cloud/api/v3''',
     );
   }
 }
-

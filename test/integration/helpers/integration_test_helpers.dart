@@ -29,7 +29,8 @@ export '../../helpers/test_helpers.dart'
         expectContainerDecoration;
 export '../../helpers/test_content.dart' show initializeTestContent;
 
-import '../../helpers/test_helpers.dart' as shared
+import '../../helpers/test_helpers.dart'
+    as shared
     show
         setScreenSize,
         clearOverflowExceptions,
@@ -95,13 +96,11 @@ Future<void> pumpAppWithRoute(
         routes: [
           GoRoute(
             path: '/',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Landing'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Landing'))),
           ),
           GoRoute(
             path: '/pricing',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Pricing'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Pricing'))),
           ),
           GoRoute(
             path: '/signup',
@@ -114,18 +113,15 @@ Future<void> pumpAppWithRoute(
           ),
           GoRoute(
             path: '/contact',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Contact'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Contact'))),
           ),
           GoRoute(
             path: '/docs',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Docs'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Docs'))),
           ),
           GoRoute(
             path: '/blog',
-            builder: (context, state) =>
-                const Scaffold(body: Center(child: Text('Blog'))),
+            builder: (context, state) => const Scaffold(body: Center(child: Text('Blog'))),
           ),
           GoRoute(
             path: '/whylabs-alternative',
@@ -166,8 +162,7 @@ Future<GoRouter> pumpAppRouterAt(
 }
 
 /// The location [router] is currently showing.
-Uri currentLocation(GoRouter router) =>
-    router.routerDelegate.currentConfiguration.uri;
+Uri currentLocation(GoRouter router) => router.routerDelegate.currentConfiguration.uri;
 
 /// Navigate to a route using GoRouter.
 Future<void> navigateTo(WidgetTester tester, String route) async {

@@ -7,7 +7,6 @@ import 'package:integrity_studio_ai/services/analytics.dart';
 import '../helpers/test_helpers.dart';
 
 void main() {
-
   group('LandingController', () {
     late LandingController controller;
     late List<({AnalyticsEvent event, Map<String, dynamic> params})> analyticsLog;
@@ -60,9 +59,7 @@ void main() {
         controller.initialize();
         controller.initialize();
         // Only one page_view event despite two initialize() calls
-        final pageViews = analyticsLog
-            .where((e) => e.event == AnalyticsEvent.pageView)
-            .toList();
+        final pageViews = analyticsLog.where((e) => e.event == AnalyticsEvent.pageView).toList();
         expect(pageViews, hasLength(1));
         expect(pageViews.first.params['page_title'], 'landing');
       });
@@ -88,15 +85,13 @@ void main() {
 
     group('content variant', () {
       test('heroContent uses default when no variant set', () {
-        expect(
-            controller.heroContent.headline, equals(AppContent.hero.headline));
+        expect(controller.heroContent.headline, equals(AppContent.hero.headline));
       });
 
       test('setContentVariant changes content', () {
         final defaultHeadline = controller.heroContent.headline;
         controller.setContentVariant(ContentVariants.agentFirst);
-        expect(controller.heroContent.headline,
-            isNot(equals(defaultHeadline)));
+        expect(controller.heroContent.headline, isNot(equals(defaultHeadline)));
       });
 
       test('setContentVariant notifies listeners', () {
@@ -109,8 +104,7 @@ void main() {
 
       test('heroContent returns variant content when variant is set', () {
         controller.setContentVariant(ContentVariants.agentFirst);
-        final variantContent =
-            AppContent.getHeroVariant(ContentVariants.agentFirst);
+        final variantContent = AppContent.getHeroVariant(ContentVariants.agentFirst);
         expect(controller.heroContent.headline, equals(variantContent.headline));
       });
 
@@ -230,9 +224,7 @@ void main() {
         controller.registerSection('pricing', GlobalKey());
         controller.handleGetStarted();
 
-        final ctaClicks = analyticsLog
-            .where((e) => e.event == AnalyticsEvent.ctaClick)
-            .toList();
+        final ctaClicks = analyticsLog.where((e) => e.event == AnalyticsEvent.ctaClick).toList();
         expect(ctaClicks, hasLength(1));
         expect(ctaClicks.first.params['button_name'], CTAText.getStarted);
         expect(ctaClicks.first.params['location'], 'hero');
@@ -242,9 +234,7 @@ void main() {
       test('handleGetStarted tracks CTA click with custom location', () {
         controller.handleGetStarted(location: 'navbar');
 
-        final ctaClicks = analyticsLog
-            .where((e) => e.event == AnalyticsEvent.ctaClick)
-            .toList();
+        final ctaClicks = analyticsLog.where((e) => e.event == AnalyticsEvent.ctaClick).toList();
         expect(ctaClicks, hasLength(1));
         expect(ctaClicks.first.params['location'], 'navbar');
       });
@@ -252,9 +242,7 @@ void main() {
       test('handleRequestDemo tracks CTA click as secondary', () {
         controller.handleRequestDemo();
 
-        final ctaClicks = analyticsLog
-            .where((e) => e.event == AnalyticsEvent.ctaClick)
-            .toList();
+        final ctaClicks = analyticsLog.where((e) => e.event == AnalyticsEvent.ctaClick).toList();
         expect(ctaClicks, hasLength(1));
         expect(ctaClicks.first.params['button_name'], CTAText.requestDemo);
         expect(ctaClicks.first.params['cta_type'], 'secondary');
@@ -334,8 +322,7 @@ void main() {
         expect(() => controller.resetScrollTracking(), returnsNormally);
       });
 
-      testWidgets('scroll tracking handles zero maxScrollExtent',
-          (tester) async {
+      testWidgets('scroll tracking handles zero maxScrollExtent', (tester) async {
         // Create a non-scrollable view (content fits in viewport)
         await tester.pumpWidget(
           MaterialApp(
@@ -358,8 +345,7 @@ void main() {
         expect(controller.scrollController.position.maxScrollExtent, equals(0));
       });
 
-      testWidgets('scroll tracking tracks milestones at correct percentages',
-          (tester) async {
+      testWidgets('scroll tracking tracks milestones at correct percentages', (tester) async {
         tester.view.physicalSize = const Size(400, 200);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -400,8 +386,7 @@ void main() {
 
       // Milestone dedup: 25% should only be tracked once even after re-scroll.
       // Argument verification requires AnalyticsService mock (see BACKLOG).
-      testWidgets('scroll tracking deduplicates milestones on repeated scrolls',
-          (tester) async {
+      testWidgets('scroll tracking deduplicates milestones on repeated scrolls', (tester) async {
         tester.view.physicalSize = const Size(400, 200);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -445,8 +430,7 @@ void main() {
 
       // After reset, milestones should re-fire on re-scroll.
       // Argument verification requires AnalyticsService mock (see BACKLOG).
-      testWidgets('resetScrollTracking allows re-tracking milestones',
-          (tester) async {
+      testWidgets('resetScrollTracking allows re-tracking milestones', (tester) async {
         tester.view.physicalSize = const Size(400, 200);
         tester.view.devicePixelRatio = 1.0;
         addTearDown(() {
@@ -503,5 +487,4 @@ void main() {
       });
     });
   });
-
 }

@@ -221,7 +221,8 @@ class _DocsGrid extends StatelessWidget {
       _DocCategory(
         icon: LucideIcons.rocket,
         title: 'Getting Started',
-        description: 'Quick start guides to get your first traces flowing in under ${PlatformMetrics.setupTime}.',
+        description:
+            'Quick start guides to get your first traces flowing in under ${PlatformMetrics.setupTime}.',
         url: '/docs/quickstart',
         color: AppColors.success,
         topics: ['Python SDK', 'TypeScript', 'OpenTelemetry', 'Dashboard'],
@@ -328,99 +329,98 @@ class _DocCard extends StatelessWidget {
       label: doc.title,
       button: true,
       child: GestureDetector(
-        onTap: doc.comingSoon
-            ? null
-            : () => context.go(doc.url),
+        onTap: doc.comingSoon ? null : () => context.go(doc.url),
         child: MouseRegion(
-        cursor: doc.comingSoon ? SystemMouseCursors.basic : SystemMouseCursors.click,
-        child: Container(
-          width: cardWidth,
-          padding: const EdgeInsets.all(AppSpacing.lg),
-          decoration: BoxDecoration(
-            color: AppColors.gray800,
-            borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
-            border: Border.all(
-              color: doc.comingSoon ? AppColors.gray700 : doc.color.withValues(alpha: 0.3),
+          cursor: doc.comingSoon ? SystemMouseCursors.basic : SystemMouseCursors.click,
+          child: Container(
+            width: cardWidth,
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            decoration: BoxDecoration(
+              color: AppColors.gray800,
+              borderRadius: BorderRadius.circular(AppSpacing.radiusMD),
+              border: Border.all(
+                color: doc.comingSoon ? AppColors.gray700 : doc.color.withValues(alpha: 0.3),
+              ),
             ),
-          ),
-          child: Opacity(
-            opacity: doc.comingSoon ? 0.6 : 1.0,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: doc.color.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+            child: Opacity(
+              opacity: doc.comingSoon ? 0.6 : 1.0,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: doc.color.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+                        ),
+                        child: Icon(doc.icon, color: doc.color, size: 22),
                       ),
-                      child: Icon(doc.icon, color: doc.color, size: 22),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  doc.title,
-                                  style: AppTypography.headingSM.copyWith(
-                                    color: Colors.white,
-                                  ),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              if (doc.comingSoon) ...[
-                                const SizedBox(width: AppSpacing.sm),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: AppSpacing.sm,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.gray700,
-                                    borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
-                                  ),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
                                   child: Text(
-                                    'Coming Soon',
-                                    style: AppTypography.bodySM.copyWith(
-                                      color: AppColors.gray400,
-                                      fontSize: 10,
+                                    doc.title,
+                                    style: AppTypography.headingSM.copyWith(
+                                      color: Colors.white,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                if (doc.comingSoon) ...[
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: AppSpacing.sm,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.gray700,
+                                      borderRadius: BorderRadius.circular(AppSpacing.radiusSM),
+                                    ),
+                                    child: Text(
+                                      'Coming Soon',
+                                      style: AppTypography.bodySM.copyWith(
+                                        color: AppColors.gray400,
+                                        fontSize: 10,
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                    if (!doc.comingSoon)
-                      const Icon(
-                        LucideIcons.arrowRight,
-                        size: 18,
-                        color: AppColors.gray500,
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  doc.description,
-                  style: AppTypography.bodyMD.copyWith(
-                    color: AppColors.gray400,
+                      if (!doc.comingSoon)
+                        const Icon(
+                          LucideIcons.arrowRight,
+                          size: 18,
+                          color: AppColors.gray500,
+                        ),
+                    ],
                   ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.xs,
-                  children: doc.topics
-                      .map((topic) => Container(
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    doc.description,
+                    style: AppTypography.bodyMD.copyWith(
+                      color: AppColors.gray400,
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    children: doc.topics
+                        .map(
+                          (topic) => Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: AppSpacing.sm,
                               vertical: 2,
@@ -436,14 +436,15 @@ class _DocCard extends StatelessWidget {
                                 fontSize: 11,
                               ),
                             ),
-                          ))
-                      .toList(),
-                ),
-              ],
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
       ),
     );
   }

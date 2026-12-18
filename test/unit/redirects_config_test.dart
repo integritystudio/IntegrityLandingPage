@@ -57,13 +57,15 @@ void main() {
       expect(
         blogRule.target,
         equals('/blog/'),
-        reason: '/blog must redirect to /blog/ to avoid CF pretty-URL '
+        reason:
+            '/blog must redirect to /blog/ to avoid CF pretty-URL '
             'normalization redirecting to /',
       );
       expect(
         blogRule.status,
         anyOf(equals(301), equals(302)),
-        reason: '/blog should use a redirect status (301 or 302), '
+        reason:
+            '/blog should use a redirect status (301 or 302), '
             'not a 200 rewrite',
       );
     });
@@ -73,7 +75,8 @@ void main() {
       expect(
         blogRule.target,
         isNot(equals('/index.html')),
-        reason: 'Rewriting /blog to /index.html causes CF pretty-URL '
+        reason:
+            'Rewriting /blog to /index.html causes CF pretty-URL '
             'normalization to 308 redirect to /',
       );
     });
@@ -128,12 +131,12 @@ void main() {
       for (final dir in knownDirs) {
         final dirRules = rules.where((r) => r.source == dir);
         for (final rule in dirRules) {
-          final isUnsafeRewrite =
-              rule.target == '/index.html' && rule.status == 200;
+          final isUnsafeRewrite = rule.target == '/index.html' && rule.status == 200;
           expect(
             isUnsafeRewrite,
             isFalse,
-            reason: 'Rule "$dir /index.html 200" causes CF pretty-URL '
+            reason:
+                'Rule "$dir /index.html 200" causes CF pretty-URL '
                 'normalization to 308 redirect to /. '
                 'Use a redirect to $dir/ instead.',
           );

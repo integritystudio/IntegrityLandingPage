@@ -14,7 +14,8 @@ import 'package:integrity_studio_ai/services/content_loader.dart';
 abstract final class CompanyInfo {
   static const String name = 'Integrity Studio';
   static const String tagline = 'AI Observability That Proves Compliance';
-  static String get copyright => '\u00A9 ${DateTime.now().year} Integrity Studio. All rights reserved.';
+  static String get copyright =>
+      '\u00A9 ${DateTime.now().year} Integrity Studio. All rights reserved.';
   static const String foundedYear = '2025';
   static const String locationCity = 'Austin';
   static const String locationRegion = 'Texas';
@@ -288,8 +289,18 @@ abstract final class FormMessages {
 /// English month names, indexed by `DateTime.month - 1`.
 abstract final class CalendarText {
   static const List<String> monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December',
+    'January',
+    'February',
+    'March',
+    'April',
+    'May',
+    'June',
+    'July',
+    'August',
+    'September',
+    'October',
+    'November',
+    'December',
   ];
 }
 
@@ -447,16 +458,16 @@ abstract final class AppStatistics {
 
   /// Get all industry statistics.
   static List<CitedStatistic> get industryStats => [
-        marketSize,
-        marketGrowth,
-        enterpriseBudgets,
-      ];
+    marketSize,
+    marketGrowth,
+    enterpriseBudgets,
+  ];
 
   /// Get all customer result statistics.
   static List<CitedStatistic> get customerStats => [
-        debuggingImprovement,
-        costReduction,
-      ];
+    debuggingImprovement,
+    costReduction,
+  ];
 }
 
 // =============================================================================

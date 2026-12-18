@@ -158,15 +158,12 @@ class _EntitlementsGrid extends StatelessWidget {
 
   const _EntitlementsGrid({required this.entitlements});
 
-  String _formatKey(String key) => key
-      .split('_')
-      .map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}')
-      .join(' ');
+  String _formatKey(String key) =>
+      key.split('_').map((w) => w.isEmpty ? w : '${w[0].toUpperCase()}${w.substring(1)}').join(' ');
 
   @override
   Widget build(BuildContext context) {
-    final entries = entitlements.entries.toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
+    final entries = entitlements.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

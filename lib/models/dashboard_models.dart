@@ -28,12 +28,14 @@ abstract class BillingStatusData with _$BillingStatusData {
     if (rawDate != null && rawDate.isNotEmpty) {
       parsedDate = DateTime.tryParse(rawDate);
       if (parsedDate == null) {
-        unawaited(ErrorTrackingService.captureException(
-          Exception('BillingStatusData: failed to parse current_period_end'),
-          stackTrace: StackTrace.current,
-          context: 'BillingStatusData.fromJson',
-          extra: {'raw_date': rawDate},
-        ));
+        unawaited(
+          ErrorTrackingService.captureException(
+            Exception('BillingStatusData: failed to parse current_period_end'),
+            stackTrace: StackTrace.current,
+            context: 'BillingStatusData.fromJson',
+            extra: {'raw_date': rawDate},
+          ),
+        );
       }
     }
     return BillingStatusData(
@@ -62,8 +64,7 @@ abstract class UsageBucket with _$UsageBucket {
     @JsonKey(name: 'avg_latency_ms') double? avgLatencyMs,
   }) = _UsageBucket;
 
-  factory UsageBucket.fromJson(Map<String, dynamic> json) =>
-      _$UsageBucketFromJson(json);
+  factory UsageBucket.fromJson(Map<String, dynamic> json) => _$UsageBucketFromJson(json);
 }
 
 /// Usage summary data returned from the API.
@@ -81,9 +82,7 @@ abstract class UsageSummaryData with _$UsageSummaryData {
       orgId: json['org_id'] as String? ?? '',
       periodStart: json['period_start'] as String? ?? '',
       buckets: bucketsRaw is List
-          ? bucketsRaw
-              .map((b) => UsageBucket.fromJson(b as Map<String, dynamic>))
-              .toList()
+          ? bucketsRaw.map((b) => UsageBucket.fromJson(b as Map<String, dynamic>)).toList()
           : <UsageBucket>[],
     );
   }
@@ -121,13 +120,10 @@ abstract class QuotaStatusData with _$QuotaStatusData {
     @Default(0) int minuteUsed,
     int? monthlyLimit,
     @Default(0) int monthlyUsed,
-    @JsonKey(name: 'minuteWindowExpiresIn')
-    @Default(0)
-    int minuteWindowExpiresInMs,
+    @JsonKey(name: 'minuteWindowExpiresIn') @Default(0) int minuteWindowExpiresInMs,
   }) = _QuotaStatusData;
 
-  factory QuotaStatusData.fromJson(Map<String, dynamic> json) =>
-      _$QuotaStatusDataFromJson(json);
+  factory QuotaStatusData.fromJson(Map<String, dynamic> json) => _$QuotaStatusDataFromJson(json);
 }
 
 /// Summary of an organization for the org switcher.
@@ -142,6 +138,5 @@ abstract class OrgSummary with _$OrgSummary {
     @Default('member') String role,
   }) = _OrgSummary;
 
-  factory OrgSummary.fromJson(Map<String, dynamic> json) =>
-      _$OrgSummaryFromJson(json);
+  factory OrgSummary.fromJson(Map<String, dynamic> json) => _$OrgSummaryFromJson(json);
 }

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:integrity_studio_ai/widgets/docs/doc_components.dart';
 import 'package:integrity_studio_ai/theme/theme.dart';
+
 import '../../helpers/test_helpers.dart';
 
 /// Finds a [Semantics] widget whose label exactly matches [label].
@@ -30,13 +31,15 @@ void main() {
 
   group('DocSection', () {
     testWidgets('renders correctly with all props and layout', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocSection(
-          icon: LucideIcons.activity,
-          title: 'Test Section',
-          child: Text('Section content'),
+      await tester.pumpWidget(
+        testableWidget(
+          const DocSection(
+            icon: LucideIcons.activity,
+            title: 'Test Section',
+            child: Text('Section content'),
+          ),
         ),
-      ));
+      );
 
       // Content renders
       expect(find.text('Test Section'), findsOneWidget);
@@ -53,25 +56,29 @@ void main() {
       expect(column.crossAxisAlignment, CrossAxisAlignment.start);
 
       // Custom accent color works
-      await tester.pumpWidget(testableWidget(
-        const DocSection(
-          icon: LucideIcons.shield,
-          title: 'Custom Color',
-          accentColor: AppColors.purple500,
-          child: Text('Content'),
+      await tester.pumpWidget(
+        testableWidget(
+          const DocSection(
+            icon: LucideIcons.shield,
+            title: 'Custom Color',
+            accentColor: AppColors.purple500,
+            child: Text('Content'),
+          ),
         ),
-      ));
+      );
       expect(find.text('Custom Color'), findsOneWidget);
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocSection(
-          icon: LucideIcons.activity,
-          title: 'Semantics Test',
-          child: Text('Content'),
+      await tester.pumpWidget(
+        testableWidget(
+          const DocSection(
+            icon: LucideIcons.activity,
+            title: 'Semantics Test',
+            child: Text('Content'),
+          ),
         ),
-      ));
+      );
 
       expect(findSemanticsLabel('Semantics Test'), findsOneWidget);
     });
@@ -79,13 +86,15 @@ void main() {
 
   group('DocFeatureCard', () {
     testWidgets('renders correctly with all props', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocFeatureCard(
-          icon: LucideIcons.zap,
-          title: 'Fast Performance',
-          description: 'Lightning fast execution',
+      await tester.pumpWidget(
+        testableWidget(
+          const DocFeatureCard(
+            icon: LucideIcons.zap,
+            title: 'Fast Performance',
+            description: 'Lightning fast execution',
+          ),
         ),
-      ));
+      );
 
       // Content renders
       expect(find.text('Fast Performance'), findsOneWidget);
@@ -102,25 +111,29 @@ void main() {
       expect(container.constraints?.maxWidth, kDocFeatureCardWidth);
 
       // Custom accent color works
-      await tester.pumpWidget(testableWidget(
-        const DocFeatureCard(
-          icon: LucideIcons.database,
-          title: 'Database',
-          description: 'Persistent storage',
-          accentColor: AppColors.success,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocFeatureCard(
+            icon: LucideIcons.database,
+            title: 'Database',
+            description: 'Persistent storage',
+            accentColor: AppColors.success,
+          ),
         ),
-      ));
+      );
       expect(find.text('Database'), findsOneWidget);
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocFeatureCard(
-          icon: LucideIcons.zap,
-          title: 'Speed',
-          description: 'Very fast',
+      await tester.pumpWidget(
+        testableWidget(
+          const DocFeatureCard(
+            icon: LucideIcons.zap,
+            title: 'Speed',
+            description: 'Very fast',
+          ),
         ),
-      ));
+      );
 
       expect(findSemanticsLabel('Speed: Very fast'), findsOneWidget);
     });
@@ -133,9 +146,11 @@ function example() {
   return 42;
 }''';
 
-      await tester.pumpWidget(testableWidget(
-        const DocCodeBlock(code: multilineCode),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCodeBlock(code: multilineCode),
+        ),
+      );
 
       // Code is displayed
       expect(find.text(multilineCode), findsOneWidget);
@@ -159,30 +174,36 @@ function example() {
 
     testWidgets('has semantics label for both branches', (tester) async {
       // Without title
-      await tester.pumpWidget(testableWidget(
-        const DocCodeBlock(code: 'x = 1'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCodeBlock(code: 'x = 1'),
+        ),
+      );
       expect(findSemanticsLabel('Code block'), findsOneWidget);
 
       // With title — outer Semantics + inner codeWidget Semantics
-      await tester.pumpWidget(testableWidget(
-        const DocCodeBlock(code: 'x = 1', title: 'Example'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCodeBlock(code: 'x = 1', title: 'Example'),
+        ),
+      );
       expect(findSemanticsLabel('Example'), findsWidgets);
     });
   });
 
   group('DocTable', () {
     testWidgets('renders headers and data rows correctly', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocTable(
-          headers: ['Name', 'Type', 'Description'],
-          rows: [
-            ['A1', 'B1', 'C1'],
-            ['A2', 'B2', 'C2'],
-          ],
+      await tester.pumpWidget(
+        testableWidget(
+          const DocTable(
+            headers: ['Name', 'Type', 'Description'],
+            rows: [
+              ['A1', 'B1', 'C1'],
+              ['A2', 'B2', 'C2'],
+            ],
+          ),
         ),
-      ));
+      );
 
       // Headers render
       expect(find.text('Name'), findsOneWidget);
@@ -199,23 +220,29 @@ function example() {
       expect(find.byType(Table), findsOneWidget);
 
       // Empty table works
-      await tester.pumpWidget(testableWidget(
-        const DocTable(
-          headers: ['Header'],
-          rows: [],
+      await tester.pumpWidget(
+        testableWidget(
+          const DocTable(
+            headers: ['Header'],
+            rows: [],
+          ),
         ),
-      ));
+      );
       expect(find.text('Header'), findsOneWidget);
       expect(find.byType(Table), findsOneWidget);
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocTable(
-          headers: ['Col A', 'Col B'],
-          rows: [['1', '2']],
+      await tester.pumpWidget(
+        testableWidget(
+          const DocTable(
+            headers: ['Col A', 'Col B'],
+            rows: [
+              ['1', '2'],
+            ],
+          ),
         ),
-      ));
+      );
 
       expect(findSemanticsLabel('Table: Col A, Col B'), findsOneWidget);
     });
@@ -223,11 +250,13 @@ function example() {
 
   group('DocBulletList', () {
     testWidgets('renders items with bullets and styling', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocBulletList(
-          items: ['Item 1', 'Item 2', 'Item 3'],
+      await tester.pumpWidget(
+        testableWidget(
+          const DocBulletList(
+            items: ['Item 1', 'Item 2', 'Item 3'],
+          ),
         ),
-      ));
+      );
 
       // Items render
       expect(find.text('Item 1'), findsOneWidget);
@@ -247,25 +276,31 @@ function example() {
       expect(column.crossAxisAlignment, CrossAxisAlignment.start);
 
       // Custom bullet color works
-      await tester.pumpWidget(testableWidget(
-        const DocBulletList(
-          items: ['Custom color item'],
-          bulletColor: AppColors.purple500,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocBulletList(
+            items: ['Custom color item'],
+            bulletColor: AppColors.purple500,
+          ),
         ),
-      ));
+      );
       expect(find.text('Custom color item'), findsOneWidget);
 
       // Empty list works
-      await tester.pumpWidget(testableWidget(
-        const DocBulletList(items: []),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocBulletList(items: []),
+        ),
+      );
       expect(find.byType(DocBulletList), findsOneWidget);
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocBulletList(items: ['A', 'B']),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocBulletList(items: ['A', 'B']),
+        ),
+      );
 
       expect(findSemanticsLabel('List: 2 items'), findsOneWidget);
     });
@@ -273,11 +308,13 @@ function example() {
 
   group('DocNumberedList', () {
     testWidgets('renders items with numbered circles', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocNumberedList(
-          items: ['First', 'Second', 'Third'],
+      await tester.pumpWidget(
+        testableWidget(
+          const DocNumberedList(
+            items: ['First', 'Second', 'Third'],
+          ),
         ),
-      ));
+      );
 
       // Items render
       expect(find.text('First'), findsOneWidget);
@@ -306,27 +343,33 @@ function example() {
       expect(circleContainers, isNotEmpty);
 
       // Custom accent color works
-      await tester.pumpWidget(testableWidget(
-        const DocNumberedList(
-          items: ['Styled item'],
-          accentColor: AppColors.warning,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocNumberedList(
+            items: ['Styled item'],
+            accentColor: AppColors.warning,
+          ),
         ),
-      ));
+      );
       expect(find.text('Styled item'), findsOneWidget);
 
       // Handles large lists
-      await tester.pumpWidget(testableWidget(
-        DocNumberedList(
-          items: List.generate(10, (i) => 'Item ${i + 1}'),
+      await tester.pumpWidget(
+        testableWidget(
+          DocNumberedList(
+            items: List.generate(10, (i) => 'Item ${i + 1}'),
+          ),
         ),
-      ));
+      );
       expect(find.text('10'), findsOneWidget);
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocNumberedList(items: ['Step 1', 'Step 2', 'Step 3']),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocNumberedList(items: ['Step 1', 'Step 2', 'Step 3']),
+        ),
+      );
 
       expect(findSemanticsLabel('Steps: 3 items'), findsOneWidget);
     });
@@ -349,46 +392,54 @@ function example() {
 
     testWidgets('renders message, items, and styling correctly', (tester) async {
       // Message only
-      await tester.pumpWidget(testableWidget(
-        const DocCallout(
-          title: 'Title',
-          message: 'This is the message',
-          variant: DocCalloutVariant.info,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCallout(
+            title: 'Title',
+            message: 'This is the message',
+            variant: DocCalloutVariant.info,
+          ),
         ),
-      ));
+      );
       expect(find.text('This is the message'), findsOneWidget);
 
       // Items only
-      await tester.pumpWidget(testableWidget(
-        const DocCallout(
-          title: 'Title',
-          items: ['Item A', 'Item B', 'Item C'],
-          variant: DocCalloutVariant.info,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCallout(
+            title: 'Title',
+            items: ['Item A', 'Item B', 'Item C'],
+            variant: DocCalloutVariant.info,
+          ),
         ),
-      ));
+      );
       expect(find.textContaining('Item A'), findsOneWidget);
       expect(find.textContaining('Item B'), findsOneWidget);
       expect(find.textContaining('Item C'), findsOneWidget);
 
       // Both message and items
-      await tester.pumpWidget(testableWidget(
-        const DocCallout(
-          title: 'Both',
-          message: 'Main message',
-          items: ['Extra item'],
-          variant: DocCalloutVariant.success,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCallout(
+            title: 'Both',
+            message: 'Main message',
+            items: ['Extra item'],
+            variant: DocCalloutVariant.success,
+          ),
         ),
-      ));
+      );
       expect(find.text('Main message'), findsOneWidget);
       expect(find.textContaining('Extra item'), findsOneWidget);
 
       // Has left border accent
-      await tester.pumpWidget(testableWidget(
-        const DocCallout.info(
-          title: 'Styled',
-          message: 'With border',
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCallout.info(
+            title: 'Styled',
+            message: 'With border',
+          ),
         ),
-      ));
+      );
       final container = tester.widget<Container>(
         find.descendant(
           of: find.byType(DocCallout),
@@ -399,22 +450,26 @@ function example() {
       expect(decoration?.border, isNotNull);
 
       // Default variant is info
-      await tester.pumpWidget(testableWidget(
-        const DocCallout(
-          title: 'Default',
-          message: 'Default variant',
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCallout(
+            title: 'Default',
+            message: 'Default variant',
+          ),
         ),
-      ));
+      );
       expect(find.byIcon(LucideIcons.lightbulb), findsOneWidget);
     });
 
     testWidgets('has semantics label with variant', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocCallout.warning(
-          title: 'Caution',
-          message: 'Be careful',
+      await tester.pumpWidget(
+        testableWidget(
+          const DocCallout.warning(
+            title: 'Caution',
+            message: 'Be careful',
+          ),
         ),
-      ));
+      );
 
       expect(findSemanticsLabel('warning callout: Caution'), findsOneWidget);
     });
@@ -422,31 +477,37 @@ function example() {
 
   group('DocStatCard', () {
     testWidgets('renders value and label text', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(value: '99.9%', label: 'Uptime'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(value: '99.9%', label: 'Uptime'),
+        ),
+      );
 
       expect(find.text('99.9%'), findsOneWidget);
       expect(find.text('Uptime'), findsOneWidget);
     });
 
     testWidgets('defaults accentColor to AppColors.blue400', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(value: '42', label: 'Items'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(value: '42', label: 'Items'),
+        ),
+      );
 
       final valueText = tester.widget<Text>(find.text('42'));
       expect(valueText.style?.color, AppColors.blue400);
     });
 
     testWidgets('applies custom accentColor to value text', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(
-          value: '100',
-          label: 'Score',
-          accentColor: AppColors.success,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(
+            value: '100',
+            label: 'Score',
+            accentColor: AppColors.success,
+          ),
         ),
-      ));
+      );
 
       final valueText = tester.widget<Text>(find.text('100'));
       expect(valueText.style?.color, AppColors.success);
@@ -461,17 +522,21 @@ function example() {
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(value: '99.9%', label: 'Uptime'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(value: '99.9%', label: 'Uptime'),
+        ),
+      );
 
       expect(findSemanticsLabel('99.9% Uptime'), findsOneWidget);
     });
 
     testWidgets('defaults backgroundColor, borderColor, borderRadius', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(value: '1', label: 'Test'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(value: '1', label: 'Test'),
+        ),
+      );
 
       final container = tester.widget<Container>(
         find.descendant(
@@ -489,15 +554,17 @@ function example() {
     });
 
     testWidgets('applies custom backgroundColor, borderColor, borderRadius', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(
-          value: '99%',
-          label: 'SLA',
-          backgroundColor: AppColors.gray700,
-          borderColor: AppColors.gray600,
-          borderRadius: AppSpacing.radiusSM,
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(
+            value: '99%',
+            label: 'SLA',
+            backgroundColor: AppColors.gray700,
+            borderColor: AppColors.gray600,
+            borderRadius: AppSpacing.radiusSM,
+          ),
         ),
-      ));
+      );
 
       final container = tester.widget<Container>(
         find.descendant(
@@ -515,14 +582,15 @@ function example() {
     });
 
     testWidgets('applies custom valueStyle to value text', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        DocStatCard(
-          value: '87%',
-          label: 'Coverage',
-          valueStyle:
-              AppTypography.headingSM.copyWith(color: AppColors.purple400),
+      await tester.pumpWidget(
+        testableWidget(
+          DocStatCard(
+            value: '87%',
+            label: 'Coverage',
+            valueStyle: AppTypography.headingSM.copyWith(color: AppColors.purple400),
+          ),
         ),
-      ));
+      );
 
       final valueText = tester.widget<Text>(find.text('87%'));
       expect(valueText.style?.fontSize, 24); // headingSM fontSize
@@ -530,13 +598,15 @@ function example() {
     });
 
     testWidgets('applies custom constraints to container', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(
-          value: '50',
-          label: 'Metrics',
-          constraints: BoxConstraints(minWidth: 140, maxWidth: 180),
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(
+            value: '50',
+            label: 'Metrics',
+            constraints: BoxConstraints(minWidth: 140, maxWidth: 180),
+          ),
         ),
-      ));
+      );
 
       final container = tester.widget<Container>(
         find.descendant(
@@ -550,11 +620,12 @@ function example() {
       );
     });
 
-    testWidgets('valueStyle defaults to headingMD with accentColor',
-        (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocStatCard(value: '10', label: 'Default'),
-      ));
+    testWidgets('valueStyle defaults to headingMD with accentColor', (tester) async {
+      await tester.pumpWidget(
+        testableWidget(
+          const DocStatCard(value: '10', label: 'Default'),
+        ),
+      );
 
       final valueText = tester.widget<Text>(find.text('10'));
       expect(valueText.style?.fontSize, 36); // headingMD fontSize
@@ -564,18 +635,22 @@ function example() {
 
   group('DocInlineWarning', () {
     testWidgets('renders message and warning icon', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocInlineWarning(message: 'This is a warning'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocInlineWarning(message: 'This is a warning'),
+        ),
+      );
 
       expect(find.text('This is a warning'), findsOneWidget);
       expect(find.byIcon(LucideIcons.alertTriangle), findsOneWidget);
     });
 
     testWidgets('renders with fullBorder variant', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocInlineWarning(message: 'Full border', fullBorder: true),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocInlineWarning(message: 'Full border', fullBorder: true),
+        ),
+      );
 
       expect(find.text('Full border'), findsOneWidget);
       final container = tester.widget<Container>(
@@ -589,9 +664,11 @@ function example() {
     });
 
     testWidgets('has semantics label', (tester) async {
-      await tester.pumpWidget(testableWidget(
-        const DocInlineWarning(message: 'Careful now'),
-      ));
+      await tester.pumpWidget(
+        testableWidget(
+          const DocInlineWarning(message: 'Careful now'),
+        ),
+      );
 
       expect(findSemanticsLabel('Warning: Careful now'), findsOneWidget);
     });
