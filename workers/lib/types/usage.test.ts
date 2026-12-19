@@ -5,6 +5,8 @@ import {
   MonthlyUsageSummarySchema,
   OtelSpanSchema,
   IngestOtelRequestSchema,
+  INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH,
+  INGEST_OTEL_MAX_BYTES,
 } from './usage';
 
 const ORG_UUID = '550e8400-e29b-41d4-a716-446655440001';
@@ -133,6 +135,16 @@ describe('OtelSpanSchema', () => {
     expect(OtelSpanSchema.safeParse({ ...valid, attributes: { key: 'a'.repeat(257) } }).success).toBe(false);
   });
 
+  it('rejects an attribute key over the length cap', () => {
+    const key = 'k'.repeat(INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH + 1);
+    expect(OtelSpanSchema.safeParse({ ...valid, attributes: { [key]: 'val' } }).success).toBe(false);
+  });
+
+  it('accepts an attribute key exactly at the length cap', () => {
+    const key = 'k'.repeat(INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH);
+    expect(OtelSpanSchema.safeParse({ ...valid, attributes: { [key]: 'val' } }).success).toBe(true);
+  });
+
   it('accepts attribute boolean and number values', () => {
     expect(OtelSpanSchema.safeParse({ ...valid, attributes: { flag: true, count: 42 } }).success).toBe(true);
   });
@@ -158,5 +170,39 @@ describe('IngestOtelRequestSchema', () => {
   it('rejects more than 1000 spans', () => {
     const spans = Array.from({ length: 1001 }, () => span);
     expect(IngestOtelRequestSchema.safeParse({ spans }).success).toBe(false);
+  });
+
+  // Every span here is valid by itself: 64 attributes of 256 characters, about 17 KB each.
+  const heavySpan = {
+    ...span,
+    attributes: Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`attr_${i}`, 'v'.repeat(256)])),
+  };
+  const bytesOf = (spans: unknown[]) => new TextEncoder().encode(JSON.stringify(spans)).length;
+
+  it('rejects a batch of valid spans that is over the byte cap, under `spans`', () => {
+    const spans = Array.from({ length: 100 }, () => heavySpan);
+    expect(spans.length).toBeLessThanOrEqual(1000);
+    expect(bytesOf(spans)).toBeGreaterThan(INGEST_OTEL_MAX_BYTES);
+
+    const result = IngestOtelRequestSchema.safeParse({ spans });
+
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.flatten().fieldErrors.spans).toEqual([`spans may be at most ${INGEST_OTEL_MAX_BYTES} bytes as JSON`]);
+    }
+  });
+
+  it('accepts a batch of the same spans that is under the byte cap', () => {
+    const spans = Array.from({ length: 50 }, () => heavySpan);
+    expect(bytesOf(spans)).toBeLessThan(INGEST_OTEL_MAX_BYTES);
+
+    expect(IngestOtelRequestSchema.safeParse({ spans }).success).toBe(true);
+  });
+
+  it('accepts a full batch of 1,000 ordinary spans', () => {
+    const ordinary = { ...span, status: 'ok', attributes: { 'http.method': 'GET', 'http.route': '/v1/orders/:id', 'http.status_code': 200 } };
+    const spans = Array.from({ length: 1000 }, () => ordinary);
+
+    expect(IngestOtelRequestSchema.safeParse({ spans }).success).toBe(true);
   });
 });

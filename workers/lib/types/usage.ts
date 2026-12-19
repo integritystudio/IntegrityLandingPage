@@ -145,6 +145,16 @@ export const UsageQueryResponseSchema = z.object({
 export type UsageQueryResponse = z.infer<typeof UsageQueryResponseSchema>;
 
 /**
+ * Size caps on one OTEL batch. The span count, the attribute count and the attribute value
+ * length were already capped, but an attribute key had no length limit and the batch no total
+ * size, so one request could store a `usage_events` row of many megabytes. Production held no
+ * `otel_events` row when these were chosen (2026-12-18), so they bound abuse without touching
+ * real use: a full batch of 1,000 spans still has about 1 KB each.
+ */
+export const INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH = 128;
+export const INGEST_OTEL_MAX_BYTES = 1_048_576;
+
+/**
  * OpenTelemetry span (simplified OTLP-compatible shape)
  * Used by POST /v1/ingest/otel for service telemetry ingestion
  */
@@ -158,7 +168,7 @@ export const OtelSpanSchema = z.object({
   ),
   duration_ms: z.number().int().nonnegative(),
   status: z.enum(['ok', 'error', 'unset']).default('unset'),
-  attributes: z.record(z.string(),
+  attributes: z.record(z.string().max(INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH),
     z.union([z.string().max(256), z.number(), z.boolean()])
   ).refine(
     r => Object.keys(r).length <= 64,
@@ -169,7 +179,12 @@ export const OtelSpanSchema = z.object({
 export type OtelSpan = z.infer<typeof OtelSpanSchema>;
 
 export const IngestOtelRequestSchema = z.object({
-  spans: z.array(OtelSpanSchema).min(1).max(1_000),
+  // The byte cap sits on `spans`, not on the request object, so that it is reported under
+  // `fieldErrors.spans` like every other refusal of this body.
+  spans: z.array(OtelSpanSchema).min(1).max(1_000).refine(
+    (spans) => ENCODER.encode(JSON.stringify(spans)).length <= INGEST_OTEL_MAX_BYTES,
+    `spans may be at most ${INGEST_OTEL_MAX_BYTES} bytes as JSON`,
+  ),
 });
 
 export type IngestOtelRequest = z.infer<typeof IngestOtelRequestSchema>;

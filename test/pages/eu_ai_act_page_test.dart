@@ -4,7 +4,6 @@ import 'package:integrity_studio_ai/pages/eu_ai_act_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../helpers/test_helpers.dart';
-import '../helpers/test_constants.dart';
 
 void main() {
   setUp(setUpOverflowErrorSuppression);
@@ -74,37 +73,27 @@ void main() {
       testWidgets('renders Overview section', (tester) async {
         await pumpEuAiActPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text('Overview'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Overview'));
       });
 
       testWidgets('renders GPAI Requirements section', (tester) async {
         await pumpEuAiActPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-
-        expect(find.text('General-Purpose AI (GPAI) Requirements'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.text('General-Purpose AI (GPAI) Requirements'),
+        );
       });
 
       testWidgets('renders Compliance Checklist section', (tester) async {
         await pumpEuAiActPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
-        await tester.pump();
-
-        expect(find.text('Compliance Checklist'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Compliance Checklist'));
       });
 
       testWidgets('renders Penalties section', (tester) async {
         await pumpEuAiActPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4500));
-        await tester.pump();
-
-        expect(find.text('Penalties'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Penalties'));
       });
     });
 
@@ -112,9 +101,7 @@ void main() {
       testWidgets('renders copyright', (tester) async {
         await pumpEuAiActPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToCTAOffset);
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.textContaining('Integrity Studio'));
         expect(find.textContaining('Integrity Studio'), findsWidgets);
       });
     });

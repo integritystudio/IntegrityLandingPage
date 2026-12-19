@@ -70,74 +70,49 @@ void main() {
       testWidgets('renders authentication section', (tester) async {
         await pumpSecurityPage(tester);
 
-        // Scroll to find the section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.authTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.authTitle));
       });
 
       testWidgets('renders data protection section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.dataProtectionTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.dataProtectionTitle));
       });
 
       testWidgets('renders access control section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.accessControlTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.accessControlTitle));
       });
 
       testWidgets('renders enterprise identity section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.enterpriseIdentityTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.enterpriseIdentityTitle));
       });
 
       testWidgets('renders compliance section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.complianceTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.complianceTitle));
       });
 
       testWidgets('renders API security section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2500));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.apiSecurityTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.apiSecurityTitle));
       });
 
       testWidgets('renders best practices section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.bestPracticesTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.bestPracticesTitle));
       });
 
       testWidgets('renders reporting section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.reportingTitle), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.reportingTitle));
       });
     });
 
@@ -163,20 +138,15 @@ void main() {
       testWidgets('renders auth feature items', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
         // Check for first auth feature
-        expect(find.text(SecurityContent.authFeatures[0].title), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.authFeatures[0].title));
       });
 
       testWidgets('renders check icons for checklist items', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
         // Multiple check icons for checklist items
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.check));
         expect(find.byIcon(LucideIcons.check), findsWidgets);
       });
     });
@@ -185,19 +155,13 @@ void main() {
       testWidgets('renders warning alert with secrets warning', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.secretsWarning), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.secretsWarning));
       });
 
       testWidgets('renders danger alert with vulnerability warning', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4500));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.vulnerabilityWarning), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.vulnerabilityWarning));
       });
     });
 
@@ -205,28 +169,19 @@ void main() {
       testWidgets('renders security contact section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4500));
-        await tester.pump();
-
-        expect(find.text('Security Contact'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Security Contact'));
       });
 
       testWidgets('renders security email', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4500));
-        await tester.pump();
-
-        expect(find.textContaining(SecurityContent.securityEmail), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining(SecurityContent.securityEmail));
       });
 
       testWidgets('renders response time text', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4500));
-        await tester.pump();
-
-        expect(find.text(SecurityContent.responseTime), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text(SecurityContent.responseTime));
       });
     });
 
@@ -258,28 +213,19 @@ void main() {
         expect(find.byIcon(LucideIcons.shieldCheck), findsOneWidget);
 
         // Scroll to see more icons
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.user), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.user));
       });
 
       testWidgets('renders database icon for data protection', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.database), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.database));
       });
 
       testWidgets('renders key icon for access control', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.key), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.key));
       });
     });
 
@@ -287,46 +233,31 @@ void main() {
       testWidgets('renders encryption sub-section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.text('Encryption'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Encryption'));
       });
 
       testWidgets('renders database security sub-section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -650));
-        await tester.pump();
-
-        expect(find.text('Database Security'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Database Security'));
       });
 
       testWidgets('renders development practices sub-section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3200));
-        await tester.pump();
-
-        expect(find.text('Development Practices'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Development Practices'));
       });
 
       testWidgets('renders operational security sub-section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3300));
-        await tester.pump();
-
-        expect(find.text('Operational Security'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Operational Security'));
       });
 
       testWidgets('renders for users sub-section', (tester) async {
         await pumpSecurityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3400));
-        await tester.pump();
-
-        expect(find.text('For Users'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('For Users'));
       });
     });
   });

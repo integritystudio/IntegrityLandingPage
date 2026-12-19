@@ -51,8 +51,12 @@ export const ADMIN_API_KEYS_REFUSED = 'Admin routes require a user session; API 
 export const ADMIN_STAFF_ONLY = 'Staff access required';
 export const ADMIN_ORG_SELECT = 'id, name, slug, billing_status, current_plan';
 const ORG_EXISTS_SELECT = 'id';
-/** The hub shows the whole directory in one dropdown, so it arrives sorted. */
-const ADMIN_ORG_ORDER = { column: 'name', ascending: true } as const;
+/**
+ * The hub shows the whole directory in one dropdown, so it arrives sorted. Names repeat, so
+ * `id` completes the order: the directory is read in pages, which need an order that
+ * identifies a row.
+ */
+const ADMIN_ORG_ORDER = [{ column: 'name', ascending: true }, { column: 'id' }] as const;
 const ADMIN_ORG_PATH_TEMPLATE = '/v1/admin/orgs/:id';
 
 type StaffResult = { ok: true; sub: string; userId: string } | { ok: false; error: Response };
@@ -142,7 +146,8 @@ export async function handleAdminListOrgs(request: Request, opts: AdminRouteOpti
   const staff = await resolveStaff(request, opts, sb);
   if (!staff.ok) return staff.error;
 
-  const result = await sb.query<AdminOrgSummary & Record<string, unknown>>('organizations', {
+  // Every org, so in pages: a plain `query` would list the first thousand as the whole directory.
+  const result = await sb.queryAll<AdminOrgSummary & Record<string, unknown>>('organizations', {
     select: ADMIN_ORG_SELECT,
     order: ADMIN_ORG_ORDER,
   });

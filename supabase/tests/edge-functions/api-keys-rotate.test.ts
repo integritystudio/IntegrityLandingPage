@@ -226,6 +226,19 @@ describe('api-keys-rotate: a successful rotation', () => {
     });
   });
 
+  it("copies the tier from the old key, not from the org's current plan", async () => {
+    // A rotation must never downgrade a key created when the org held a higher plan.
+    // The new key carries the old key's tier regardless of what the org holds today.
+    const tables = baseTables();
+    tables.api_keys![0]!.tier = 'enterprise';
+    const { post, keyRow } = setup({ tables });
+
+    const body = await (await post(VALID_BODY)).json();
+
+    expect(body.tier).toBe('enterprise');
+    expect(keyRow(body.keyId)?.tier).toBe('enterprise');
+  });
+
   it('writes the new KV record with the org, and revokes the old key in both places', async () => {
     const { post, keyRow, kvValue } = setup();
 

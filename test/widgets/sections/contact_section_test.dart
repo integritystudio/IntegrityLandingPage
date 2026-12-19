@@ -154,7 +154,7 @@ void main() {
       await fillTextarea(tester, 'This is a test message with enough characters');
 
       // Settle all field rebuilds before scrolling and submitting
-      await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+      await tester.scrollSectionUntilVisible(find.text('Submit'));
       await tester.pumpAndSettleWithTimeout();
 
       final submitButton = find.text('Submit');
@@ -530,7 +530,7 @@ void main() {
         await fillTextarea(tester, 'Test message for name building');
 
         // Submit
-        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+        await tester.scrollSectionUntilVisible(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
         await tester.tap(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
@@ -559,7 +559,7 @@ void main() {
         await fillTextarea(tester, 'This is a test message with enough chars');
 
         // Scroll and submit
-        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+        await tester.scrollSectionUntilVisible(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
         await tester.tap(find.text('Submit'));
         await tester.pump();
@@ -589,7 +589,7 @@ void main() {
         );
 
         // Submit without filling
-        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+        await tester.scrollSectionUntilVisible(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
         await tester.tap(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
@@ -611,7 +611,7 @@ void main() {
         await tester.enterText(find.byKey(const ValueKey('email')), 'invalid-email');
         await fillTextarea(tester, 'Test message here');
 
-        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+        await tester.scrollSectionUntilVisible(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
         await tester.tap(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
@@ -634,7 +634,7 @@ void main() {
         // Short message - no minimum length validation
         await fillTextarea(tester, 'Hi');
 
-        await tester.drag(find.byType(SingleChildScrollView), const Offset(0, -500));
+        await tester.scrollSectionUntilVisible(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();
         await tester.tap(find.text('Submit'));
         await tester.pumpAndSettleWithTimeout();

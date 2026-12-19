@@ -420,11 +420,15 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
    * database still treats as live, for the daily comparison with Stripe (S5).
    */
   async function listLiveSubscriptionRows(): Promise<{ ok: true; rows: LiveSubscriptionRow[] } | Err> {
-    const result = await sb.query<LiveSubscriptionRow>('subscriptions', {
+    // Every live row, so in pages: a plain `query` stops at the server's row cap without
+    // saying so, and the comparison would report each subscription past it as drift.
+    // `organization_id` is unique in `subscriptions`, so it identifies a row.
+    const result = await sb.queryAll<LiveSubscriptionRow>('subscriptions', {
       select: 'organization_id, stripe_subscription_id, status',
       filters: [
         ...LIVE_STATUS_FILTERS,
       ],
+      order: { column: 'organization_id' },
     });
     if (!result.ok) return { ok: false, error: result.error };
     return { ok: true, rows: result.data };
@@ -443,6 +447,24 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
         { column: 'organization_id', operator: 'eq', value: orgId },
         ...LIVE_STATUS_FILTERS,
       ],
+      limit: 1,
+      single: true,
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    return { ok: true, stripeSubscriptionId: result.data?.stripe_subscription_id ?? null };
+  }
+
+  /**
+   * The subscription the org holds right now, regardless of status. `subscriptions` has at most
+   * one row per org; this is used to detect stale events when the live subscription itself is
+   * in a terminal state (so `findLiveSubscriptionId` would return `null`).
+   */
+  async function findCurrentSubscriptionId(
+    orgId: string,
+  ): Promise<{ ok: true; stripeSubscriptionId: string | null } | Err> {
+    const result = await sb.query<{ stripe_subscription_id: string }>('subscriptions', {
+      select: 'stripe_subscription_id',
+      filters: [{ column: 'organization_id', operator: 'eq', value: orgId }],
       limit: 1,
       single: true,
     });
@@ -485,6 +507,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     abandonDeadLetter,
     listLiveSubscriptionRows,
     findLiveSubscriptionId,
+    findCurrentSubscriptionId,
     findOrgBillingBy,
   };
 }

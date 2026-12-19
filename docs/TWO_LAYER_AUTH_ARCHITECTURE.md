@@ -114,13 +114,16 @@ Invariants:
 const parsed = parseApiKey(token);                       // obtk_ or int_live_, else 401
 const record = parsed.format === 'obtool'
   ? lookupByHash(await hashApiKeyToken(token))            // unique digest: no candidate row, no timing channel
-  : lookupByPrefix(parsed.prefix);
-if (!record) return unauthorized('API key not found');
+  : lookupByPrefix(parsed.prefix);                        // the prefix is not a secret
+if (parsed.format === 'legacy') {
+  // Secret first: until it is proven, a missing, revoked, inactive or expired key all get this one answer.
+  const valid = await verifyApiKeyHash(parsed.secret, record?.hash ?? NO_ROW_HASH, hmacSecret);  // constant-time HMAC compare
+  if (!record || !valid) return unauthorized('Invalid API key');
+} else if (!record) {
+  return unauthorized('API key not found');
+}
 if (record.revoked_at !== null || record.status !== 'active') return unauthorized(...);
 if (record.expires_at !== null && new Date(record.expires_at) < new Date()) return unauthorized('API key is expired');
-if (parsed.format === 'legacy' && !(await verifyApiKeyHash(parsed.secret, record.hash, hmacSecret))) {
-  return unauthorized('Invalid API key');               // constant-time HMAC compare
-}
 return { ok: true, apiKey: record, userId: record.user_id, organizationId: record.organization_id };
 ```
 
@@ -135,8 +138,9 @@ Request → api-gateway
   │
   ├─ [2] Verify
   │   JWT: verifyJwt (workers/lib/auth.ts) — Auth0 JWKS (AUTH0_DOMAIN, 10-min cache,
-  │        one refetch per 30 s for an unknown kid, fail closed: 503 when no key set can be
-  │        fetched and none is cached within its 1 h grace, 401 for a kid not in the set), alg allowlist RS256/ES256
+  │        one refetch per 30 s for each unknown kid (4 kids per window), a failed fetch not
+  │        repeated for 10 s, fail closed: 503 when no key set can be fetched and none is
+  │        cached within its 1 h grace, 401 for a kid not in the set), alg allowlist RS256/ES256
   │        (no symmetric branch), exp, iss, nbf (30 s skew), aud = AUTH0_AUDIENCE
   │   API key: verifyApiKey — digest or prefix lookup, status, expiry
   │

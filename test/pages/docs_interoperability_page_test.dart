@@ -72,90 +72,63 @@ void main() {
       testWidgets('renders Core Architecture section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
-        await tester.pump();
-
-        expect(find.text('Core Architecture'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Core Architecture'));
         expect(find.byIcon(LucideIcons.layers), findsWidgets);
       });
 
       testWidgets('renders Signal Types Supported section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.text('Signal Types Supported'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Signal Types Supported'));
         expect(find.byIcon(LucideIcons.radio), findsOneWidget);
       });
 
       testWidgets('renders Dual Export Pattern section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1200));
-        await tester.pump();
-
-        expect(find.text('Dual Export Pattern'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Dual Export Pattern'));
         expect(find.byIcon(LucideIcons.gitFork), findsOneWidget);
       });
 
       testWidgets('renders Hook-Based Architecture section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1800));
-        await tester.pump();
-
-        expect(find.text('Hook-Based Architecture'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Hook-Based Architecture'));
         expect(find.byIcon(LucideIcons.webhook), findsOneWidget);
       });
 
       testWidgets('renders Backend Compatibility section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2400));
-        await tester.pump();
-
-        expect(find.text('Backend Compatibility'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Backend Compatibility'));
         expect(find.byIcon(LucideIcons.database), findsOneWidget);
       });
 
       testWidgets('renders Environment Configuration section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
-        await tester.pump();
-
-        expect(find.text('Environment Configuration'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Environment Configuration'));
         expect(find.byIcon(LucideIcons.settings), findsOneWidget);
       });
 
       testWidgets('renders PII Redaction Bridge section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3600));
-        await tester.pump();
-
-        expect(find.text('PII Redaction Bridge'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('PII Redaction Bridge'));
         expect(find.byIcon(LucideIcons.shield), findsOneWidget);
       });
 
       testWidgets('renders Quick Start section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4200));
-        await tester.pump();
-
-        expect(find.text('Quick Start'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Quick Start'));
         expect(find.byIcon(LucideIcons.rocket), findsOneWidget);
       });
 
       testWidgets('renders Related Documentation section', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4800));
-        await tester.pump();
-
-        expect(find.text('Related Documentation'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Related Documentation'));
         expect(find.byIcon(LucideIcons.bookOpen), findsOneWidget);
       });
     });
@@ -164,10 +137,7 @@ void main() {
       testWidgets('renders OpenTelemetry Foundation card', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text('OpenTelemetry Foundation'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('OpenTelemetry Foundation'));
         expect(
           find.text('Industry-standard instrumentation and export.'),
           findsOneWidget,
@@ -177,10 +147,7 @@ void main() {
       testWidgets('renders Langtrace LLM Support card', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text('Langtrace LLM Support'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Langtrace LLM Support'));
         expect(
           find.text('Automatic GenAI semantic conventions.'),
           findsOneWidget,
@@ -190,10 +157,7 @@ void main() {
       testWidgets('renders SigNoz Backend card', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text('SigNoz Backend'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('SigNoz Backend'));
         expect(
           find.text('Real-time dashboards and alerting.'),
           findsOneWidget,
@@ -203,10 +167,7 @@ void main() {
       testWidgets('renders Local JSONL Backup card', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text('Local JSONL Backup'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Local JSONL Backup'));
         expect(
           find.text('Offline analysis and data resilience.'),
           findsOneWidget,
@@ -218,10 +179,7 @@ void main() {
       testWidgets('renders signal types table with headers', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
-        await tester.pump();
-
-        expect(find.text('Signal'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Signal'));
         expect(find.text('Description'), findsWidgets);
         expect(find.text('Use Case'), findsOneWidget);
       });
@@ -229,10 +187,7 @@ void main() {
       testWidgets('renders signal type rows', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
-        await tester.pump();
-
-        expect(find.text('Traces'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Traces'));
         expect(find.text('Metrics'), findsOneWidget);
         expect(find.text('Logs'), findsOneWidget);
       });
@@ -240,10 +195,7 @@ void main() {
       testWidgets('renders dual export pattern table', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1300));
-        await tester.pump();
-
-        expect(find.text('Export Channel'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Export Channel'));
         expect(find.text('Destination'), findsOneWidget);
         expect(find.text('Purpose'), findsOneWidget);
         expect(find.text('Local File'), findsOneWidget);
@@ -253,10 +205,7 @@ void main() {
       testWidgets('renders backend compatibility table', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2500));
-        await tester.pump();
-
-        expect(find.text('Feature'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Feature'));
         expect(find.text('Pre-built Dashboards'), findsOneWidget);
         expect(find.text('Trace Correlation'), findsOneWidget);
       });
@@ -264,10 +213,7 @@ void main() {
       testWidgets('renders PII redaction table', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3700));
-        await tester.pump();
-
-        expect(find.text('Pattern'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Pattern'));
         expect(find.text('Replacement'), findsOneWidget);
         expect(find.text('Email addresses'), findsOneWidget);
         expect(find.text('[EMAIL]'), findsOneWidget);
@@ -278,40 +224,28 @@ void main() {
       testWidgets('renders data flow architecture code block', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1400));
-        await tester.pump();
-
-        expect(find.textContaining('Claude Code Hooks'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('Claude Code Hooks'));
         expect(find.textContaining('HookMonitor'), findsOneWidget);
       });
 
       testWidgets('renders HookContext interface code block', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1900));
-        await tester.pump();
-
-        expect(find.text('HookContext Interface'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('HookContext Interface'));
         expect(find.textContaining('context.addAttribute'), findsOneWidget);
       });
 
       testWidgets('renders environment configuration code block', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3100));
-        await tester.pump();
-
-        expect(find.textContaining('OTEL_EXPORTER_OTLP_ENDPOINT'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('OTEL_EXPORTER_OTLP_ENDPOINT'));
         expect(find.textContaining('SIGNOZ_INGESTION_KEY'), findsOneWidget);
       });
 
       testWidgets('renders quick start initialization code', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4400));
-        await tester.pump();
-
-        expect(find.textContaining('initTelemetry()'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('initTelemetry()'));
         expect(find.textContaining('withSpan'), findsOneWidget);
       });
     });
@@ -320,10 +254,7 @@ void main() {
       testWidgets('renders Vendor Neutral info callout', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
-        await tester.pump();
-
-        expect(find.text('Vendor Neutral'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Vendor Neutral'));
         expect(
           find.textContaining('OpenTelemetry standards'),
           findsOneWidget,
@@ -333,10 +264,7 @@ void main() {
       testWidgets('renders Resilient by Design success callout', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-
-        expect(find.text('Resilient by Design'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Resilient by Design'));
         expect(
           find.textContaining('Circuit breaker protection'),
           findsOneWidget,
@@ -346,10 +274,7 @@ void main() {
       testWidgets('renders Alternative Backends info callout', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2600));
-        await tester.pump();
-
-        expect(find.text('Alternative Backends'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Alternative Backends'));
         expect(
           find.textContaining('Jaeger, Grafana Tempo'),
           findsOneWidget,
@@ -359,10 +284,7 @@ void main() {
       testWidgets('renders Security Note warning callout', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3200));
-        await tester.pump();
-
-        expect(find.text('Security Note'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Security Note'));
         expect(
           find.textContaining('Never commit API keys'),
           findsOneWidget,
@@ -372,10 +294,7 @@ void main() {
       testWidgets('renders GDPR & CCPA Ready success callout', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3900));
-        await tester.pump();
-
-        expect(find.text('GDPR & CCPA Ready'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('GDPR & CCPA Ready'));
         expect(
           find.textContaining('Automatic PII redaction'),
           findsOneWidget,
@@ -385,9 +304,7 @@ void main() {
       testWidgets('renders callout icons', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.lightbulb));
         // Info callout should have lightbulb icon
         expect(find.byIcon(LucideIcons.lightbulb), findsWidgets);
       });
@@ -397,10 +314,7 @@ void main() {
       testWidgets('renders GenAI semantic conventions list', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-
-        expect(find.text('GenAI Semantic Conventions'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('GenAI Semantic Conventions'));
         expect(find.textContaining('gen_ai.system'), findsOneWidget);
         expect(find.textContaining('gen_ai.request.model'), findsOneWidget);
       });
@@ -408,10 +322,7 @@ void main() {
       testWidgets('renders hook event types list', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2100));
-        await tester.pump();
-
-        expect(find.text('Hook Event Types'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Hook Event Types'));
         expect(find.textContaining('Session lifecycle'), findsOneWidget);
         expect(find.textContaining('Tool execution'), findsOneWidget);
       });
@@ -419,10 +330,7 @@ void main() {
       testWidgets('renders related documentation list', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4900));
-        await tester.pump();
-
-        expect(find.textContaining('Distributed Tracing Guide'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('Distributed Tracing Guide'));
         expect(find.textContaining('LLM Observability'), findsOneWidget);
       });
     });
@@ -431,13 +339,7 @@ void main() {
       testWidgets('renders quick start steps', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4300));
-        await tester.pump();
-
-        expect(
-          find.textContaining('Set environment variables'),
-          findsOneWidget,
-        );
+        await tester.scrollSubPageUntilVisible(find.textContaining('Set environment variables'));
         expect(
           find.textContaining('Initialize the telemetry SDK'),
           findsOneWidget,
@@ -473,82 +375,56 @@ void main() {
       testWidgets('renders layers icon for Core Architecture', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.layers));
         expect(find.byIcon(LucideIcons.layers), findsWidgets);
       });
 
       testWidgets('renders radio icon for Signal Types', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.radio), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.radio));
       });
 
       testWidgets('renders gitFork icon for Dual Export', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1200));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.gitFork), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.gitFork));
       });
 
       testWidgets('renders webhook icon for Hook Architecture', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1800));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.webhook), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.webhook));
       });
 
       testWidgets('renders database icon for Backend Compatibility', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2400));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.database), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.database));
       });
 
       testWidgets('renders settings icon for Environment Configuration', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.settings), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.settings));
       });
 
       testWidgets('renders shield icon for PII Redaction', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3600));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.shield), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.shield));
       });
 
       testWidgets('renders rocket icon for Quick Start', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4200));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.rocket), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.rocket));
       });
 
       testWidgets('renders bookOpen icon for Related Documentation', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4800));
-        await tester.pump();
-
-        expect(find.byIcon(LucideIcons.bookOpen), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byIcon(LucideIcons.bookOpen));
       });
     });
 
@@ -556,11 +432,7 @@ void main() {
       testWidgets('DocSection contains correct title styling', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
-        await tester.pump();
-
-        // Verify section title is rendered
-        expect(find.text('Core Architecture'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Core Architecture'));
       });
     });
 
@@ -568,28 +440,19 @@ void main() {
       testWidgets('renders GenAI Semantic Conventions header', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-
-        expect(find.text('GenAI Semantic Conventions'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('GenAI Semantic Conventions'));
       });
 
       testWidgets('renders HookContext Interface header', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1900));
-        await tester.pump();
-
-        expect(find.text('HookContext Interface'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('HookContext Interface'));
       });
 
       testWidgets('renders Hook Event Types header', (tester) async {
         await pumpInteroperabilityPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2100));
-        await tester.pump();
-
-        expect(find.text('Hook Event Types'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Hook Event Types'));
       });
     });
   });

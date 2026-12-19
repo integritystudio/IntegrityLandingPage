@@ -5,8 +5,10 @@
 
 import type {
   InsertOptions,
+  QueryAllOptions,
   QueryFilter,
   QueryOptions,
+  QueryOrder,
   SupabaseReturning,
   SupabaseRow,
   UpdateOptions,
@@ -60,6 +62,23 @@ function serializeFilters(
   }
 }
 
+function serializeOrder(order: QueryOrder | readonly QueryOrder[]): string {
+  const columns: readonly QueryOrder[] = Array.isArray(order) ? order : [order as QueryOrder];
+  return columns.map(({ column, ascending }) => `${column}.${ascending !== false ? 'asc' : 'desc'}`).join(',');
+}
+
+/** Rows asked for per request by `queryAll`. A server that returns fewer is handled; see there. */
+const QUERY_ALL_PAGE_SIZE = 1_000;
+/** `queryAll`'s default ceiling: 20 requests' worth, well inside a Worker's subrequest limit. */
+const QUERY_ALL_DEFAULT_MAX_ROWS = 20_000;
+
+// The total from a PostgREST `Content-Range` (`0-999/2345`, or `*/0` for no rows), or null
+// when it gives none (`0-999/*`). A line comment, because those examples would end a block one.
+function totalFromContentRange(contentRange: string | null): number | null {
+  const total = contentRange?.match(/\/(\d+)$/)?.[1];
+  return total === undefined ? null : Number(total);
+}
+
 async function extractHttpError(response: Response): Promise<ErrResult> {
   const text = await response.text();
   return { ok: false, error: `HTTP ${response.status}: ${text}` };
@@ -75,7 +94,12 @@ export function createSupabaseClient(
     'content-type': 'application/json',
   };
 
-  /** A select resolves to the matching rows. */
+  /**
+   * A select resolves to the matching rows, but to no more of them than the server's
+   * `max-rows` (1,000 on both projects), whatever `limit` asks for, and with nothing in the
+   * answer to say that it stopped there. Use it where the filter or `limit` bounds the result
+   * below that; read an unbounded set with {@link queryAll}.
+   */
   async function query<T extends SupabaseRow = SupabaseRow>(
     table: string,
     options?: QueryOptions & { single?: false },
@@ -101,8 +125,7 @@ export function createSupabaseClient(
       }
 
       if (options?.order) {
-        const direction = options.order.ascending !== false ? 'asc' : 'desc';
-        url.searchParams.set('order', `${options.order.column}.${direction}`);
+        url.searchParams.set('order', serializeOrder(options.order));
       }
 
       if (options?.single) {
@@ -124,6 +147,62 @@ export function createSupabaseClient(
       }
 
       return { ok: true, data: Array.isArray(data) ? data : [data] };
+    } catch (err) {
+      return { ok: false, error: String(err) };
+    }
+  }
+
+  /**
+   * Every row a select matches, read in pages of {@link QUERY_ALL_PAGE_SIZE}.
+   *
+   * The first request asks for an exact count, and reading goes on until that many rows are
+   * held, so the result is complete whatever the server's `max-rows` is. More than `maxRows`
+   * rows is an error, never a short answer: a caller that sums or compares these rows would
+   * otherwise be wrong without a sign. An answer with no count (not PostgREST) ends at the
+   * first page that is not full.
+   */
+  async function queryAll<T extends SupabaseRow = SupabaseRow>(
+    table: string,
+    options: QueryAllOptions,
+  ): Promise<OkResult<T[]> | ErrResult> {
+    const maxRows = options.maxRows ?? QUERY_ALL_DEFAULT_MAX_ROWS;
+    const tooMany = (count: number): ErrResult =>
+      ({ ok: false, error: `Refusing to read ${count} rows of ${table}: more than the ${maxRows} allowed` });
+    try {
+      const rows: T[] = [];
+      let total: number | null = null;
+
+      for (let page = 0; ; page++) {
+        const url = new URL(`${supabaseUrl}/rest/v1/${table}`);
+        if (options.select) url.searchParams.set('select', options.select);
+        if (options.filters) serializeFilters(url, options.filters);
+        url.searchParams.set('order', serializeOrder(options.order));
+        url.searchParams.set('limit', QUERY_ALL_PAGE_SIZE.toString());
+        if (rows.length > 0) url.searchParams.set('offset', rows.length.toString());
+
+        const response = await fetch(url, {
+          method: 'GET',
+          headers: page === 0 ? { ...headers, prefer: 'count=exact' } : headers,
+        });
+        if (!response.ok) {
+          return extractHttpError(response);
+        }
+
+        const data = await response.json();
+        const pageRows: T[] = Array.isArray(data) ? data : [data];
+        if (page === 0) {
+          total = totalFromContentRange(response.headers.get('content-range'));
+          if (total !== null && total > maxRows) return tooMany(total);
+        }
+        rows.push(...pageRows);
+        if (rows.length > maxRows) return tooMany(rows.length);
+
+        // An empty page ends the read even short of the count: rows were deleted meanwhile.
+        if (pageRows.length === 0) break;
+        if (total !== null ? rows.length >= total : pageRows.length < QUERY_ALL_PAGE_SIZE) break;
+      }
+
+      return { ok: true, data: rows };
     } catch (err) {
       return { ok: false, error: String(err) };
     }
@@ -311,7 +390,7 @@ export function createSupabaseClient(
     }
   }
 
-  return { query, insert, update, upsert, insertOrIgnore, deleteRows, rpc };
+  return { query, queryAll, insert, update, upsert, insertOrIgnore, deleteRows, rpc };
 }
 
 export type SupabaseClient = ReturnType<typeof createSupabaseClient>;

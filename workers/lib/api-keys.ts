@@ -95,6 +95,20 @@ export async function verifyApiKeyHash(
   return hmacVerify(hmacSecret, storedBytes, secret);
 }
 
+/**
+ * The one answer a legacy-format caller gets until it has proven it holds the key's secret.
+ * The legacy row is found by its display prefix, which is not a secret, so "not found",
+ * "revoked", "inactive" and "expired" in its place would tell anyone who knows a prefix
+ * whether that key exists and what state it is in.
+ */
+const INVALID_API_KEY = 'Invalid API key';
+
+/**
+ * Stands in for the stored hash when no row has the prefix, so that an unknown prefix does
+ * the same HMAC work as a known one with a wrong secret. No secret hashes to it.
+ */
+const NO_ROW_HASH = '0'.repeat(64);
+
 export type VerifyApiKeyResult =
   | { ok: true; apiKey: ApiKey; userId: string; organizationId: string }
   /**
@@ -138,12 +152,19 @@ export async function verifyApiKey(
     console.error('[api-keys] api_keys lookup failed', result.error);
     return { ok: false, error: serviceUnavailable('API key could not be verified'), dependencyError: result.error };
   }
-  if (result.data.length === 0) {
+  const apiKey: ApiKey | undefined = result.data[0];
+
+  if (parsed.format === 'legacy') {
+    // The secret is checked before anything is said about the row: see INVALID_API_KEY.
+    const valid = await verifyApiKeyHash(parsed.secret, apiKey?.hash ?? NO_ROW_HASH, hmacSecret);
+    if (!apiKey || !valid) return { ok: false, error: unauthorized(INVALID_API_KEY) };
+  } else if (!apiKey) {
+    // The obtool lookup matched on the digest of the whole token, so a row here already
+    // proves the caller holds the key, and no row says nothing about any key that exists.
     return { ok: false, error: unauthorized('API key not found') };
   }
 
-  const apiKey = result.data[0];
-
+  // From here the caller holds the key, and may be told what state it is in.
   if (apiKey.revoked_at !== null || apiKey.status === 'revoked') {
     return { ok: false, error: unauthorized('API key is revoked') };
   }
@@ -153,13 +174,6 @@ export async function verifyApiKey(
 
   if (apiKey.expires_at !== null && new Date(apiKey.expires_at) < new Date()) {
     return { ok: false, error: unauthorized('API key is expired') };
-  }
-
-  // The obtool lookup already matched on the digest; only the legacy format
-  // still has a secret to check against a candidate row.
-  if (parsed.format === 'legacy') {
-    const valid = await verifyApiKeyHash(parsed.secret, apiKey.hash, hmacSecret);
-    if (!valid) return { ok: false, error: unauthorized('Invalid API key') };
   }
 
   return { ok: true, apiKey, userId: apiKey.user_id, organizationId: apiKey.organization_id };

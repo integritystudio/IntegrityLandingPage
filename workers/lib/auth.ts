@@ -17,10 +17,24 @@ const JWKS_CACHE_TTL_MS = 10 * 60 * 1000;
  */
 const JWKS_MAX_STALE_MS = 60 * 60 * 1000;
 /**
- * Minimum gap between refetches triggered by an unrecognised `kid`. Without it,
+ * Minimum gap between refetches triggered by the same unrecognised `kid`. Without it,
  * tokens bearing a bogus kid would force one upstream fetch per request.
  */
 const JWKS_UNKNOWN_KID_REFETCH_COOLDOWN_MS = 30 * 1000;
+/**
+ * How many distinct unrecognised `kid`s may each trigger a refetch inside one cooldown
+ * window. The window is per kid so that a stray or forged kid cannot use up the refetch a
+ * newly published key needs; this cap is what keeps a stream of distinct forged kids from
+ * driving unbounded upstream traffic.
+ */
+const JWKS_UNKNOWN_KID_MAX_TRACKED = 4;
+/**
+ * How long after a failed key set fetch the next one is skipped. While it runs, callers get
+ * the answer the failure gave (a stale set inside its grace period, or `jwks_unavailable`)
+ * without waiting on the issuer again. Short, because it is also how long recovery can go
+ * unnoticed.
+ */
+const JWKS_FAILED_FETCH_COOLDOWN_MS = 10 * 1000;
 /** Upper bound on the JWKS request; verification fails closed if exceeded. */
 const JWKS_FETCH_TIMEOUT_MS = 3000;
 
@@ -100,15 +114,21 @@ export function auth0JwtKey(opts: { auth0Domain: string }): JwtVerificationKey {
 interface JwksCacheEntry {
   keys: JsonWebKey[];
   fetchedAt: number;
-  lastUnknownKidFetchAt: number;
+  /** When each unrecognised kid last triggered a refetch. Holds at most
+   *  {@link JWKS_UNKNOWN_KID_MAX_TRACKED} kids; see {@link mayRefetchForUnknownKid}. */
+  unknownKidFetchAt: Map<string, number>;
   imported: Map<string, CryptoKey>;
 }
 
 const jwksCache = new Map<string, JwksCacheEntry>();
+/** When the last fetch of each key set failed. Cleared by a fetch that succeeds. Keyed by
+ *  JWKS URL, which comes from configuration, so it is as bounded as `jwksCache`. */
+const jwksFetchFailedAt = new Map<string, number>();
 
 /** Drop all cached key sets. Exported for tests; not used in request paths. */
 export function resetJwksCache(): void {
   jwksCache.clear();
+  jwksFetchFailedAt.clear();
 }
 
 async function fetchJwks(jwksUrl: string): Promise<JsonWebKey[] | null> {
@@ -131,6 +151,38 @@ async function fetchJwks(jwksUrl: string): Promise<JsonWebKey[] | null> {
 }
 
 /**
+ * Fetch the key set, unless a fetch of it failed within {@link JWKS_FAILED_FETCH_COOLDOWN_MS}:
+ * then answer `null`, as that failure did, without another request. Without this, every
+ * request made during an issuer outage waits out {@link JWKS_FETCH_TIMEOUT_MS} before it
+ * falls back to the stale set or answers 503.
+ *
+ * Requests already waiting on a fetch when it fails are not spared: an in-flight fetch is
+ * not shared, because a Worker must not await a promise another request created.
+ */
+async function fetchJwksUnlessRecentlyFailed(jwksUrl: string): Promise<JsonWebKey[] | null> {
+  const failedAt = jwksFetchFailedAt.get(jwksUrl);
+  if (failedAt !== undefined && Date.now() - failedAt <= JWKS_FAILED_FETCH_COOLDOWN_MS) return null;
+
+  const keys = await fetchJwks(jwksUrl);
+  if (keys) jwksFetchFailedAt.delete(jwksUrl);
+  else jwksFetchFailedAt.set(jwksUrl, Date.now());
+  return keys;
+}
+
+/**
+ * Whether an unrecognised `kid` may trigger a refetch now: not while the same kid is inside
+ * its cooldown, and not while {@link JWKS_UNKNOWN_KID_MAX_TRACKED} other kids are inside
+ * theirs.
+ */
+function mayRefetchForUnknownKid(entry: JwksCacheEntry, kid: string, now: number): boolean {
+  for (const [trackedKid, fetchedAt] of entry.unknownKidFetchAt) {
+    if (now - fetchedAt > JWKS_UNKNOWN_KID_REFETCH_COOLDOWN_MS) entry.unknownKidFetchAt.delete(trackedKid);
+  }
+  if (entry.unknownKidFetchAt.has(kid)) return false;
+  return entry.unknownKidFetchAt.size < JWKS_UNKNOWN_KID_MAX_TRACKED;
+}
+
+/**
  * What `resolveSigningKey` found: the key, no key for this `kid` in a key set it holds
  * (the token's problem), or no key set at all because none could be fetched and no cached
  * one is within its grace period (the issuer's problem: a dependency outage).
@@ -145,9 +197,12 @@ const JWKS_UNAVAILABLE: SigningKeyResult = { outcome: 'jwks_unavailable' };
 
 /**
  * Resolve the signing key for `kid`, fetching the key set when it is absent or
- * stale. An unrecognised kid triggers at most one refetch per cooldown window,
- * so key rotation is picked up promptly without letting forged kids drive
- * unbounded upstream traffic.
+ * stale. An unrecognised kid triggers at most one refetch per cooldown window, and
+ * only {@link JWKS_UNKNOWN_KID_MAX_TRACKED} distinct kids may do so inside one window,
+ * so key rotation is picked up promptly without letting forged kids drive unbounded
+ * upstream traffic. The window is per kid: one kid's refetch does not refuse the next
+ * kid its own, which is what a key published in between needs. A fetch that failed is
+ * not repeated until {@link JWKS_FAILED_FETCH_COOLDOWN_MS} has passed.
  *
  * "No key set" and "kid not in the key set" are told apart: the first is
  * `jwks_unavailable` (the token cannot be judged, so `verifyJwt` answers 503), the
@@ -159,12 +214,12 @@ async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAl
   let entry = jwksCache.get(jwksUrl);
 
   if (!entry || now - entry.fetchedAt > JWKS_CACHE_TTL_MS) {
-    const keys = await fetchJwks(jwksUrl);
+    const keys = await fetchJwksUnlessRecentlyFailed(jwksUrl);
     // Fail closed on fetch failure, but keep a cached entry for a bounded grace
     // period (JWKS_MAX_STALE_MS) rather than discarding it — a transient upstream
     // blip should not turn every request into a 401 while the cached key is still valid.
     if (keys) {
-      entry = { keys, fetchedAt: now, lastUnknownKidFetchAt: 0, imported: new Map() };
+      entry = { keys, fetchedAt: now, unknownKidFetchAt: new Map(), imported: new Map() };
       jwksCache.set(jwksUrl, entry);
     } else if (!entry) {
       return JWKS_UNAVAILABLE;
@@ -184,14 +239,20 @@ async function resolveSigningKey(jwksUrl: string, kid: string, alg: AsymmetricAl
 
   let jwk = entry.keys.find((k) => (k as { kid?: string }).kid === kid);
 
-  if (!jwk && now - entry.lastUnknownKidFetchAt > JWKS_UNKNOWN_KID_REFETCH_COOLDOWN_MS) {
-    entry.lastUnknownKidFetchAt = now;
-    const keys = await fetchJwks(jwksUrl);
+  if (!jwk && mayRefetchForUnknownKid(entry, kid, now)) {
+    // Marked before the await, so concurrent requests bearing this kid do not each fetch.
+    entry.unknownKidFetchAt.set(kid, now);
+    const keys = await fetchJwksUnlessRecentlyFailed(jwksUrl);
     if (keys) {
       entry.keys = keys;
       entry.fetchedAt = now;
       entry.imported.clear();
       jwk = keys.find((k) => (k as { kid?: string }).kid === kid);
+    } else {
+      // A fetch that failed, or was skipped because one just did, read no key set, so it
+      // must not hold this kid off for the whole window. The failed-fetch cooldown paces
+      // the retry instead.
+      entry.unknownKidFetchAt.delete(kid);
     }
   }
 

@@ -48,15 +48,25 @@ export function noContent(init: ResponseInit = {}): Response {
 }
 
 /**
+ * A path on this origin: a leading `/`, not followed by `/` or `\`, and no backslash,
+ * whitespace or control character anywhere.
+ *
+ * Browsers read `\` as `/` and drop tabs and newlines from a URL, so `/\evil.com` and
+ * `/<tab>/evil.com` both resolve to `//evil.com`, another host. Requiring the leading `/`
+ * is what rejects a scheme (`https:`, `javascript:`, `data:`) and a value with whitespace
+ * in front, which the Headers API would trim to expose whatever followed it.
+ */
+const SAME_ORIGIN_PATH = /^\/(?![/\\])[^\\\x00-\x20\x7f]*$/;
+
+/**
  * Redirect response.
  * IMPORTANT: location MUST NOT contain user-controlled input.
  * Validate with URL/path parsing before passing.
- * Only allows relative paths (must start with /).
+ * Only allows a path on this origin (see {@link SAME_ORIGIN_PATH}); anything else throws.
  */
 export function redirect(location: string, status = 302): Response {
-  // Reject absolute URLs (http://...), protocol-relative URLs (//...), and data URIs
-  if (location.startsWith('//') || /^[a-z][a-z0-9+.-]*:/i.test(location)) {
-    throw new Error('redirect: absolute URLs not allowed, use relative paths only');
+  if (!SAME_ORIGIN_PATH.test(location)) {
+    throw new Error('redirect: location must be a path on this origin, starting with a single "/"');
   }
   return new Response(null, { status, headers: { location } });
 }

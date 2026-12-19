@@ -80,18 +80,36 @@ export type QueryFilter = z.infer<typeof QueryFilterSchema>;
 /**
  * Query options for Supabase REST
  */
+export const QueryOrderSchema = z.object({
+  column: z.string().min(1),
+  ascending: z.boolean().optional(),
+});
+
+export type QueryOrder = z.infer<typeof QueryOrderSchema>;
+
 export const QueryOptionsSchema = z.object({
   select: z.string().optional(),
   filters: z.array(QueryFilterSchema).optional(),
-  order: z.object({
-    column: z.string().min(1),
-    ascending: z.boolean().optional(),
-  }).optional(),
+  /** One column, or several: later columns break ties among the earlier ones. */
+  order: z.union([QueryOrderSchema, z.array(QueryOrderSchema).min(1)]).optional(),
   limit: z.number().int().positive().optional(),
   single: z.boolean().optional(),
 });
 
 export type QueryOptions = z.infer<typeof QueryOptionsSchema>;
+
+/**
+ * Options for a read of every matching row, in pages (`queryAll`).
+ *
+ * `order` is required and must name columns that together identify a row. The pages are
+ * separate requests, and rows that tie on the order may come back in a different sequence in
+ * each, so a tie that straddles a page boundary would repeat one row and drop another.
+ */
+export type QueryAllOptions = Pick<QueryOptions, 'select' | 'filters'> & {
+  order: QueryOrder | readonly QueryOrder[];
+  /** Refuse, as an error, to read more rows than this. Defaults to 20,000. */
+  maxRows?: number;
+};
 
 /**
  * PostgREST `Prefer: return=...` values.

@@ -75,6 +75,10 @@ export async function rotateApiKey(deps: HandlerDeps, supabase: SupabaseClient, 
   const hash = await sha256Hex(token);
   const prefix = token.slice(TOKEN_PREFIX.length, TOKEN_PREFIX.length + KEY_PREFIX_CHARS);
 
+  // The tier is copied from the old key, not resolved from the org's current plan. A key
+  // created after an upgrade carries the new plan's tier; a rotation keeps the old one until
+  // the user creates a fresh key. This is intentional: a rotation must never downgrade a key
+  // that was created when the org held a higher plan.
   const { data: newKey, error: newKeyError } = await supabase
     .from("api_keys")
     .insert({

@@ -143,6 +143,9 @@ beforeAll(async () => {
 
 beforeEach(() => {
   unexpected = [];
+  // A `jwksDown` case leaves a failed key set fetch behind, and `verifyJwt` does not fetch
+  // again for some seconds after one: without this, every later case would answer 503.
+  resetJwksCache();
   resetIdentityRateLimit();
   resetOrgRateLimit();
   resetAdminViewAudit();

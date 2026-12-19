@@ -196,11 +196,7 @@ void main() {
         await pumpLandingPage(tester);
 
         // Scroll down to reveal TabbedFeaturesSection below the hero
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.byType(TabbedFeaturesSection), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.byType(TabbedFeaturesSection));
       });
 
       testWidgets('feature explorer section has semantic label', (tester) async {
@@ -208,11 +204,7 @@ void main() {
         await pumpLandingPage(tester);
 
         // Scroll down to reveal the feature explorer section
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-        await tester.pump();
-
-        expect(find.bySemanticsLabel('Feature explorer section'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.bySemanticsLabel('Feature explorer section'));
       });
     });
 
@@ -547,9 +539,7 @@ void main() {
         await pumpWithSignupRoute(tester);
 
         // Scroll down to pricing section
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(PricingSection));
 
         // Find pricing section
         final pricingSection = find.byType(PricingSection);
@@ -568,9 +558,7 @@ void main() {
         await pumpWithSignupRoute(tester);
 
         // Scroll down to pricing section
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(PricingSection));
 
         // Try to find and tap any pricing CTA button
         // Pricing cards use ElevatedButton for popular tier or OutlinedButton
@@ -595,10 +583,7 @@ void main() {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
-        // Scroll down to CTA section
-        await tester.drag(find.byType(CustomScrollView), kScrollToCTAOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(CTASection));
 
         // Find CTA section
         final ctaSection = find.byType(CTASection);
@@ -616,10 +601,7 @@ void main() {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
-        // Scroll down to CTA section
-        await tester.drag(find.byType(CustomScrollView), kScrollToCTAOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(CTASection));
 
         // Find CTA section
         final ctaSection = find.byType(CTASection);
@@ -886,10 +868,7 @@ void main() {
       testWidgets('selecting a pricing tier navigates to signup with tier param', (tester) async {
         await pumpWithSignupGoRouter(tester);
 
-        // Scroll to pricing section
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(PricingSection));
 
         final pricingSection = find.byType(PricingSection);
         if (pricingSection.evaluate().isNotEmpty) {
@@ -954,10 +933,7 @@ void main() {
         setDesktopSize(tester);
         await pumpLandingPage(tester);
 
-        // Scroll to pricing section
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(PricingSection));
 
         // Replace widget immediately (simulates unmount before navigation fires)
         await tester.pumpWidget(

@@ -7,7 +7,6 @@ import 'package:integrity_studio_ai/widgets/sections/footer_section.dart';
 import 'package:integrity_studio_ai/widgets/common/chip_badge.dart';
 
 import '../helpers/test_helpers.dart';
-import '../helpers/test_constants.dart';
 
 void main() {
   setUp(() {
@@ -152,13 +151,8 @@ void main() {
 
     group('developer appendix section', () {
       Future<void> scrollToDevAppendix(WidgetTester tester) async {
-        // Keep scrolling until Developer Documentation is visible
-        for (var i = 0; i < kMaxDevAppendixScrolls; i++) {
-          await tester.drag(find.byType(CustomScrollView), kScrollToDevAppendixOffset);
-          await tester.pump();
-          clearOverflowExceptions(tester);
-          if (find.text('Developer Documentation').evaluate().isNotEmpty) break;
-        }
+        await tester.scrollSubPageUntilVisible(find.text('Developer Documentation'));
+        clearOverflowExceptions(tester);
       }
 
       testWidgets('renders Developer Documentation header collapsed', (tester) async {
@@ -193,9 +187,8 @@ void main() {
         clearOverflowExceptions(tester);
         expect(find.text('Architecture Diagram'), findsOneWidget);
 
-        // Scroll back to make the header visible again after expansion
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, 200));
-        await tester.pump();
+        // Ensure the header is visible again after expansion (expansion may shift the view)
+        await tester.ensureVisible(find.text('Developer Documentation'));
         clearOverflowExceptions(tester);
 
         // Collapse
@@ -210,21 +203,15 @@ void main() {
       testWidgets('renders FooterSection', (tester) async {
         await pumpStatusPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
         clearOverflowExceptions(tester);
-
-        expect(find.byType(FooterSection), findsOneWidget);
       });
 
       testWidgets('passes onShowCookieSettings to footer', (tester) async {
         await pumpStatusPage(tester, onShowCookieSettings: () {});
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
+        await tester.scrollSubPageUntilVisible(find.byType(FooterSection));
         clearOverflowExceptions(tester);
-
-        expect(find.byType(FooterSection), findsOneWidget);
       });
     });
 

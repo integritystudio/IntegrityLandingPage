@@ -684,13 +684,13 @@ The Flutter docs recommend `Key`s for widgets that repeat. The widget tests use 
 
 **Fix:** add keys only to what tests reach repeatedly (nav items, CTAs, pricing cards) and move those finders to `find.byKey`. **Not** a bulk conversion. Start from the tests that have broken on a copy edit, if the history shows any; if none have, this item is not worth doing.
 
-### TS39: page tests scroll with `tester.drag` at fixed offsets
+### ✅ TS39 — done (2026-12-17): scroll helper added; all fixed-offset drags converted
 
 **Priority:** P3 | `test/pages/docs_*_page_test.dart`, `security_page_test.dart`, `pricing_page_test.dart`
 
-`tester.drag(` appears 253 times in 20 files (46 in `docs_quickstart_page_test.dart`, 45 in `docs_interoperability_page_test.dart`); `scrollUntilVisible`/`dragUntilVisible` appear 11 times in 6 files. The docs use `scrollUntilVisible(finder, delta)` instead of hard-coded offsets, which keeps passing when the layout or screen size changes.
+Added `scrollSubPageUntilVisible(Finder)` (CustomScrollView, 300 px/step) and `scrollSectionUntilVisible(Finder)` (SingleChildScrollView) to `test/helpers/test_helpers.dart`; added `kSubPageScrollDelta = 300.0` to `test_constants.dart`. Converted 238 `tester.drag(find.byType(CustomScrollView), ...)` calls across 17 page-test files and 6 `SingleChildScrollView` calls in `contact_section_test.dart`. Left 3 drag calls that test scroll-controller mechanics directly (landing_page scroll-listener/position tests, status_page scroll-up after expand) and the integration-test dynamic-scrollable calls.
 
-**Check before fixing:** how many of the 253 are scrolling (convertible) rather than swiping a `Dismissible` or similar (not). Convert the scrolling ones, preferring the existing `WidgetTester.pumpPage` helper's neighbours in `test/helpers/test_helpers.dart`; leave the swipes.
+Commits: `0d7e035` (helpers), `a820ea9` (conversions). 2981 tests pass; `flutter analyze` 0 issues.
 
 ## Sender test mock review 2026-12-17 (TS40–TS43)
 
@@ -784,9 +784,15 @@ Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys
 ### PR10: revoke answers "Key not found" for a database failure
 **Priority:** P3 | `api-keys-revoke/handler.ts`: any error from `.single()` is 404. **Fix:** 404 only on `PGRST116`, 503 otherwise.
 
-### PR11: test gaps
+### ✅ PR11 — done (2026-12-18): test gaps closed
+
 **Priority:** P3
-`api-keys-revoke` and `api-keys-list` have no handler tests; no test runs the sender's real output through the receiver's real signature check; the sender's `RequestData` Sentry filter is tested only against a mocked SDK; `api-keys-rotate` copies the old key's tier rather than resolving the org's plan.
+
+- `api-keys-revoke` handler tests: trust-boundary, 404 and config tests added in `61db694` (TA01).
+- `api-keys-list` handler tests: added in `fix/bug-detective-2026-12-16` / PR #47, now merged.
+- Sender `RequestData` Sentry filter: `cacf596` replaced the mocked SDK with the real client posting to a test DSN; the envelope is read and checked for PII.
+- Tier-copy note: `api-key-rotate.ts` now carries a comment explaining that the tier is copied from the old key intentionally (a rotation must never downgrade); `api-keys-rotate.test.ts` has a dedicated test for this behaviour (`copies the tier from the old key, not from the org's current plan`, 2026-12-18).
+- Receiver-signature half: deferred to observability-toolkit `SENDER-RECEIVER-SIGNATURE-CONTRACT` (receiver lives in another repo).
 
 
 ## Bug-detective follow-ups 2026-12-16 (BD01–BD07)
@@ -845,9 +851,11 @@ Then check `npx wrangler secret list --name sender-worker` (and `--env dev`) sho
 
 Left open by the `/code-review` and `/bug-detective` runs that followed the stale-event guards (`1edabfc`, `baeb95a`) and the one-time-invoice skip (`cc6e84e`), which are deployed and described in [docs/changelog/1.4/CHANGELOG.md](changelog/1.4/CHANGELOG.md). The review's other findings were fixed in the same pass.
 
-### SW01: the stale-event guard is skipped when the org holds no live subscription
+### ✅ SW01 — done (2026-12-18): stale guard extended to cover a terminal current subscription
+
 **Priority:** P4 | `workers/stripe-webhook/src/handlers/subscription.ts` `staleForOrg`
-`staleForOrg` treats "no live row" as "not stale". A delete or terminal update for an old subscription replayed after the new one has itself reached a terminal status (`incomplete_expired` counts) therefore still overwrites that row with the old subscription as `canceled` and bumps `quota_version`. The org ends in `canceled` / `starter` either way, which is correct, so the cost is only the clobbered row. **Fix, if it matters:** compare against the org's most recent subscription row, or read the customer's current subscriptions through the Stripe reader.
+
+Added `findCurrentSubscriptionId` to `SupabaseAdmin` and `createSupabaseAdmin` (no status filter — reads the one row the org holds regardless of status). `staleForOrg` now falls through to it when `findLiveSubscriptionId` returns `null`: if the org's current row is for a different subscription, the event is stale. A test covers the scenario (stale delete for `sub_old` while the org's row holds `sub_new` in a terminal status). 327 stripe-webhook tests pass; TypeScript clean. Not deployed; next stripe-webhook deploy picks it up.
 
 ### SW02: the terminal-status list is written out in two queries
 **Priority:** P4 | `workers/stripe-webhook/src/supabase.ts` `findLiveSubscriptionId`, `listLiveSubscriptionRows`

@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '../../lib/supabase';
 import { MonthlyUsageSummarySchema, type MonthlyUsageSummary } from '../../lib/types/usage';
-// 31 days × 100 metric keys — bounded because metric_key cardinality is low by design
-// (predefined keys like 'api_requests', 'data_retention_days'). Adjust if dynamic keys are added.
-const MAX_DAILY_BUCKETS_PER_MONTH = 31 * 100;
+/**
+ * An order that identifies one `usage_buckets_daily` row within an org (the table's key is
+ * organization_id, bucket_date, metric_key), which a paged read needs.
+ */
+const USAGE_BUCKET_ROW_ORDER = [{ column: 'bucket_date' }, { column: 'metric_key' }] as const;
 
 const YEAR_MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -44,14 +46,17 @@ export async function rollupMonthlyBucket(
   const nextMonth = month === 12 ? 1 : month + 1;
   const periodEnd = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`;
 
-  const result = await sb.query<DailyBucketRow>('usage_buckets_daily', {
+  // `metric_key` is chosen by the caller of /v1/ingest/events, so a month has no fixed number
+  // of buckets: read them all in pages. A plain `query` stops at the server's row cap without
+  // saying so, and the sum below would be short.
+  const result = await sb.queryAll<DailyBucketRow>('usage_buckets_daily', {
     select: 'organization_id, metric_key, total_quantity, request_count, avg_latency_ms',
     filters: [
       { column: 'organization_id', operator: 'eq', value: orgId },
       { column: 'bucket_date', operator: 'gte', value: periodStart },
       { column: 'bucket_date', operator: 'lt', value: periodEnd },
     ],
-    limit: MAX_DAILY_BUCKETS_PER_MONTH,
+    order: USAGE_BUCKET_ROW_ORDER,
   });
 
   if (!result.ok) {
@@ -59,9 +64,6 @@ export async function rollupMonthlyBucket(
   }
 
   const buckets: DailyBucketRow[] = result.data;
-  if (buckets.length >= MAX_DAILY_BUCKETS_PER_MONTH) {
-    console.warn(`[aggregation] rollupMonthlyBucket: bucket query hit limit (${MAX_DAILY_BUCKETS_PER_MONTH}) for org=${orgId} yearMonth=${yearMonth}; aggregation may be incomplete`);
-  }
 
   // Math.trunc guards against float values from faulty DB migrations; MonthlyUsageSummarySchema requires int().
   // The truncated request_count is used as the latency weight to keep all arithmetic consistent.

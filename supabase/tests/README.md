@@ -40,7 +40,7 @@ Postgres major that production runs, read from `supabase/config.toml`'s `major_v
 
 Not for lack of access: prd is reachable (the CLI's login-role path and the
 Management API `/database/query` endpoint both work; see
-[docs/runbooks/supabase-access.md](../../docs/runbooks/supabase-access.md)).
+the Supabase section of [CLAUDE.md](../../CLAUDE.md)).
 A local cluster lets assertions create and roll back adversarial states —
 cycles, inactive memberships, stale tiers — that you would never want to create
 in prd, and it runs with no credentials at all.

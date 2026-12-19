@@ -3,6 +3,7 @@ import { handleIngestEvent, handleIngestOtel } from './ingest';
 import {
   INGEST_EVENT_MAX_QUANTITY,
   INGEST_METADATA_MAX_BYTES,
+  INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH,
   INGEST_METADATA_MAX_KEYS,
 } from '../../../lib/types/usage';
 import { hashApiKeySecret } from '../../../lib/api-keys';
@@ -400,6 +401,21 @@ describe('POST /v1/ingest/otel', () => {
       makeOtelRequest({ spans: tooManySpans }, API_KEY_TOKEN), opts,
     );
     expect(res.status).toBe(422);
+  });
+
+  it.each([
+    ['an attribute key over the length cap', [{ ...validSpan(), attributes: { ['k'.repeat(INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH + 1)]: 'v' } }]],
+    ['a batch of valid spans over the byte cap', Array.from({ length: 100 }, () => ({
+      ...validSpan(),
+      attributes: Object.fromEntries(Array.from({ length: 64 }, (_, i) => [`attr_${i}`, 'v'.repeat(256)])),
+    }))],
+  ])('answers 422 and stores nothing for %s', async (_label, spans) => {
+    const stub = stubSupabase(await apiKeyRoutes());
+
+    const res = await handleIngestOtel(makeOtelRequest({ spans }, API_KEY_TOKEN), opts);
+
+    expect(res.status).toBe(422);
+    expect(stub.findAll('POST', 'usage_events')).toHaveLength(0);
   });
 
   it('accepts optional span attributes and status', async () => {

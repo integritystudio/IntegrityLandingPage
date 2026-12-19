@@ -5,7 +5,6 @@ import 'package:integrity_studio_ai/pages/docs_api_page.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../helpers/test_helpers.dart';
-import '../helpers/test_constants.dart';
 
 void main() {
   setUp(setUpOverflowErrorSuppression);
@@ -97,80 +96,56 @@ void main() {
       testWidgets('renders Authentication section with key icon', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -200));
-        await tester.pump();
-
-        expect(find.text('Authentication'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Authentication'));
         expect(find.byIcon(LucideIcons.key), findsOneWidget);
       });
 
       testWidgets('renders Base URLs section with globe icon', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -600));
-        await tester.pump();
-
-        expect(find.text('Base URLs'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Base URLs'));
         expect(find.byIcon(LucideIcons.globe), findsOneWidget);
       });
 
       testWidgets('renders Trace Ingestion API section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -900));
-        await tester.pump();
-
-        expect(find.text('Trace Ingestion API'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Trace Ingestion API'));
         expect(find.byIcon(LucideIcons.upload), findsOneWidget);
       });
 
       testWidgets('renders Query API section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2000));
-        await tester.pump();
-
-        expect(find.text('Query API'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Query API'));
         expect(find.byIcon(LucideIcons.search), findsOneWidget);
       });
 
       testWidgets('renders Alerts API section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3500));
-        await tester.pump();
-
-        expect(find.text('Alerts API'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Alerts API'));
         expect(find.byIcon(LucideIcons.bell), findsOneWidget);
       });
 
       testWidgets('renders SDKs & Libraries section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToPricingOffset);
-        await tester.pump();
-
-        expect(find.text('SDKs & Libraries'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('SDKs & Libraries'));
         expect(find.byIcon(LucideIcons.package), findsOneWidget);
       });
 
       testWidgets('renders Error Handling section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), kScrollToCTAOffset);
-        await tester.pump();
-
-        expect(find.text('Error Handling'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Error Handling'));
         expect(find.byIcon(LucideIcons.alertCircle), findsOneWidget);
       });
 
       testWidgets('renders Related Documentation section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -7000));
-        await tester.pump();
-
-        expect(find.text('Related Documentation'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Related Documentation'));
         expect(find.byIcon(LucideIcons.bookOpen), findsOneWidget);
       });
     });
@@ -179,64 +154,43 @@ void main() {
       testWidgets('renders Header Authentication code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -300));
-        await tester.pump();
-
-        expect(find.text('Header Authentication'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Header Authentication'));
       });
 
       testWidgets('renders Environment Configuration code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1200));
-        await tester.pump();
-
-        expect(find.text('Environment Configuration'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Environment Configuration'));
       });
 
       testWidgets('renders Request Body code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-
-        expect(find.text('Request Body'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Request Body'));
       });
 
       testWidgets('renders Example Request code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2800));
-        await tester.pump();
-
-        expect(find.text('Example Request'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Example Request'));
       });
 
       testWidgets('renders Token Metrics Response code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3200));
-        await tester.pump();
-
-        expect(find.text('Token Metrics Response'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Token Metrics Response'));
       });
 
       testWidgets('renders Create Alert Request code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4000));
-        await tester.pump();
-
-        expect(find.text('Create Alert Request'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Create Alert Request'));
       });
 
       testWidgets('renders Error Response Format code block', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -6500));
-        await tester.pump();
-
-        expect(find.text('Error Response Format'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Error Response Format'));
       });
     });
 
@@ -244,71 +198,50 @@ void main() {
       testWidgets('renders POST /v1/traces endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1300));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.text('Ingest a batch of spans'));
         expect(find.text('POST'), findsWidgets);
         expect(find.text('/v1/traces'), findsWidgets);
-        expect(find.text('Ingest a batch of spans'), findsOneWidget);
       });
 
       testWidgets('renders GET /v1/traces endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2200));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.text('List traces with filtering'));
         expect(find.text('GET'), findsWidgets);
-        expect(find.text('List traces with filtering'), findsOneWidget);
       });
 
       testWidgets('renders GET /v1/traces/{traceId} endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3000));
-        await tester.pump();
-
-        expect(find.text('/v1/traces/{traceId}'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('/v1/traces/{traceId}'));
         expect(find.text('Get a specific trace with all spans'), findsOneWidget);
       });
 
       testWidgets('renders GET /v1/metrics/tokens endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3100));
-        await tester.pump();
-
-        expect(find.text('/v1/metrics/tokens'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('/v1/metrics/tokens'));
         expect(find.text('Get token usage aggregations'), findsOneWidget);
       });
 
       testWidgets('renders POST /v1/alerts endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -3700));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.text('Create a new alert rule'));
         expect(find.text('/v1/alerts'), findsWidgets);
-        expect(find.text('Create a new alert rule'), findsOneWidget);
       });
 
       testWidgets('renders PUT /v1/alerts/{alertId} endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4800));
-        await tester.pump();
-
+        await tester.scrollSubPageUntilVisible(find.text('/v1/alerts/{alertId}'));
         expect(find.text('PUT'), findsWidgets);
-        expect(find.text('/v1/alerts/{alertId}'), findsWidgets);
       });
 
       testWidgets('renders DELETE /v1/alerts/{alertId} endpoint', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4900));
-        await tester.pump();
-
-        expect(find.text('DELETE'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Delete an alert rule'));
         expect(find.text('Delete an alert rule'), findsOneWidget);
       });
     });
@@ -317,10 +250,7 @@ void main() {
       testWidgets('renders API Key Scopes table', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -400));
-        await tester.pump();
-
-        expect(find.text('API Key Scopes'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('API Key Scopes'));
         expect(find.text('Scope'), findsOneWidget);
         expect(find.text('Permissions'), findsOneWidget);
         expect(find.text('traces:write'), findsOneWidget);
@@ -332,10 +262,7 @@ void main() {
       testWidgets('renders Base URLs table', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -700));
-        await tester.pump();
-
-        expect(find.text('Environment'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Environment'));
         expect(find.text('Base URL'), findsOneWidget);
         expect(find.text('Production'), findsOneWidget);
         expect(find.text('OTLP Endpoint'), findsOneWidget);
@@ -345,10 +272,7 @@ void main() {
       testWidgets('renders Response Code table', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1800));
-        await tester.pump();
-
-        expect(find.text('Response Code'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Response Code'));
         expect(find.text('200 OK'), findsOneWidget);
         expect(find.text('400 Bad Request'), findsOneWidget);
         expect(find.text('401 Unauthorized'), findsOneWidget);
@@ -358,10 +282,7 @@ void main() {
       testWidgets('renders Query Parameters table', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -2500));
-        await tester.pump();
-
-        expect(find.text('Query Parameters'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Query Parameters'));
         expect(find.text('Parameter'), findsOneWidget);
         expect(find.text('Type'), findsOneWidget);
         expect(find.text('ISO 8601'), findsWidgets);
@@ -370,10 +291,7 @@ void main() {
       testWidgets('renders Alert Conditions table', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -4400));
-        await tester.pump();
-
-        expect(find.text('Alert Conditions'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Alert Conditions'));
         expect(find.text('Operator'), findsOneWidget);
         expect(find.text('gt'), findsOneWidget);
         expect(find.text('lt'), findsOneWidget);
@@ -383,10 +301,7 @@ void main() {
       testWidgets('renders Common Error Codes table', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -6700));
-        await tester.pump();
-
-        expect(find.text('Common Error Codes'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Common Error Codes'));
         expect(find.text('Code'), findsOneWidget);
         expect(find.text('HTTP Status'), findsOneWidget);
         expect(find.text('INVALID_API_KEY'), findsOneWidget);
@@ -398,28 +313,19 @@ void main() {
       testWidgets('renders Python SDK section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -5200));
-        await tester.pump();
-
-        expect(find.text('Python SDK'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Python SDK'));
       });
 
       testWidgets('renders TypeScript SDK section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -5500));
-        await tester.pump();
-
-        expect(find.text('TypeScript SDK'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('TypeScript SDK'));
       });
 
       testWidgets('renders Go SDK section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -5800));
-        await tester.pump();
-
-        expect(find.text('Go SDK'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Go SDK'));
       });
     });
 
@@ -427,23 +333,14 @@ void main() {
       testWidgets('renders API key warning callout', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(
-          find.textContaining('Never expose API keys'),
-          findsOneWidget,
-        );
+        await tester.scrollSubPageUntilVisible(find.textContaining('Never expose API keys'));
         expect(find.byIcon(LucideIcons.alertTriangle), findsOneWidget);
       });
 
       testWidgets('renders Rate Limits info callout', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -800));
-        await tester.pump();
-
-        expect(find.text('Rate Limits'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Rate Limits'));
         expect(find.textContaining('Free tier'), findsOneWidget);
         expect(find.byIcon(LucideIcons.lightbulb), findsOneWidget);
       });
@@ -453,37 +350,27 @@ void main() {
       testWidgets('renders Getting Started Guide link', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -7200));
-        await tester.pump();
-
-        expect(find.textContaining('Getting Started Guide'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('Getting Started Guide'));
       });
 
       testWidgets('renders Integrations link', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -7200));
-        await tester.pump();
-
-        expect(find.textContaining('Integrations'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('Integrations'));
       });
 
       testWidgets('renders Distributed Tracing link', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -7200));
-        await tester.pump();
-
-        expect(find.textContaining('Distributed Tracing'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.textContaining('Distributed Tracing'));
       });
 
       testWidgets('renders OpenTelemetry Semantic Conventions link', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -7200));
-        await tester.pump();
-
-        expect(find.textContaining('OpenTelemetry Semantic Conventions'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(
+          find.textContaining('OpenTelemetry Semantic Conventions'),
+        );
       });
     });
 
@@ -530,19 +417,13 @@ void main() {
       testWidgets('renders OTLP Ingestion sub-section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1100));
-        await tester.pump();
-
-        expect(find.text('OTLP Ingestion (Recommended)'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('OTLP Ingestion (Recommended)'));
       });
 
       testWidgets('renders REST API Ingestion sub-section', (tester) async {
         await pumpDocsApiPage(tester);
 
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1250));
-        await tester.pump();
-
-        expect(find.text('REST API Ingestion'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('REST API Ingestion'));
       });
     });
   });

@@ -8,6 +8,7 @@ import {
   createSupabaseFetchStub,
   httpError,
   okRows,
+  pagedRows,
   type RouteResponder,
 } from '../../lib/test-helpers/supabase-fetch-stub';
 
@@ -54,6 +55,27 @@ describe('rollupMonthlyBucket', () => {
     expect(url.searchParams.get('organization_id')).toBe(`eq.${ORG_UUID}`);
     expect(url.searchParams.getAll('bucket_date')).toEqual(['gte.2026-03-01', 'lt.2026-04-01']);
     expect(stub.unexpected).toEqual([]);
+  });
+
+  it('sums every bucket of a month that holds more rows than the server returns per request', async () => {
+    // 40 metric keys a day for 31 days: 1,240 rows, past the 1,000 PostgREST returns at once.
+    const buckets = makeDailyBuckets(Array.from({ length: 1_240 }, (_, i) => ({ metric_key: `metric_${i % 40}` })));
+
+    const { result, stub } = await rollup(pagedRows(buckets));
+
+    expect(result.total_quantity).toBe(1_240);
+    expect(result.total_requests).toBe(1_240);
+    expect(Object.keys(result.metric_breakdown)).toHaveLength(40);
+    const requests = stub.findAll('GET', 'usage_buckets_daily');
+    expect(requests.map((r) => r.url.searchParams.get('offset'))).toEqual([null, '1000']);
+    // The order identifies a row, so the two pages cannot overlap or leave a gap.
+    expect(requests[0].url.searchParams.get('order')).toBe('bucket_date.asc,metric_key.asc');
+  });
+
+  it('throws rather than under-count when the month holds more rows than it will read', async () => {
+    const buckets = makeDailyBuckets(Array.from({ length: 20_001 }, () => ({})));
+
+    await expect(rollup(pagedRows(buckets))).rejects.toThrow('usage_buckets_daily query failed');
   });
 
   it('handles December month rollover correctly', async () => {

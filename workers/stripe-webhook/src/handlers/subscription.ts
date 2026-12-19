@@ -31,8 +31,8 @@ export function subscriptionPeriod(item: SubscriptionItem | undefined): Subscrip
  * live. `subscriptions` holds one row per org: writing the old one cancels the live row, clears
  * `active_subscription_id` and downgrades an org that is still paying.
  *
- * Stale means the org holds a different live subscription. The org's own current subscription,
- * or none, is never stale.
+ * Stale means the org holds a different subscription (live or terminal). The org's own current
+ * subscription, or no subscription row at all, is never stale.
  */
 async function staleForOrg(
   db: SupabaseAdmin,
@@ -41,8 +41,17 @@ async function staleForOrg(
 ): Promise<{ ok: true; stale: boolean } | { ok: false; error: string }> {
   const live = await db.findLiveSubscriptionId(orgId);
   if (!live.ok) return { ok: false, error: `Failed to read the org's subscription: ${live.error}` };
-  if (live.stripeSubscriptionId === null || live.stripeSubscriptionId === subscriptionId) return { ok: true, stale: false };
-  console.warn(`Ignoring a terminal write for ${subscriptionId}: org ${orgId} now holds ${live.stripeSubscriptionId}`);
+  if (live.stripeSubscriptionId === subscriptionId) return { ok: true, stale: false };
+  if (live.stripeSubscriptionId !== null) {
+    console.warn(`Ignoring a terminal write for ${subscriptionId}: org ${orgId} now holds live ${live.stripeSubscriptionId}`);
+    return { ok: true, stale: true };
+  }
+  // No live row: the org's current subscription may itself be terminal. Check all statuses so a
+  // replayed event for a replaced subscription is caught even after the new one was also cancelled.
+  const current = await db.findCurrentSubscriptionId(orgId);
+  if (!current.ok) return { ok: false, error: `Failed to read the org's current subscription: ${current.error}` };
+  if (current.stripeSubscriptionId === null || current.stripeSubscriptionId === subscriptionId) return { ok: true, stale: false };
+  console.warn(`Ignoring a terminal write for ${subscriptionId}: org ${orgId} now holds ${current.stripeSubscriptionId}`);
   return { ok: true, stale: true };
 }
 

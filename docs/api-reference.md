@@ -149,7 +149,7 @@ Each call is one event and reserves one quota request regardless of `quantity`.
 
 ### `POST /v1/ingest/otel`
 
-API-key only; the org comes from the key. Accepts `{ spans: [...] }` (1–1,000 spans, `IngestOtelRequestSchema`) and stores one `usage_events` row with `metric_key = 'otel_events'`, `quantity = spans.length`, `source = 'ingest'` and the spans in `metadata`. Reserves one quota request; returns `202 { ok, request_id, span_count }`.
+API-key only; the org comes from the key. Accepts `{ spans: [...] }` (1–1,000 spans, `IngestOtelRequestSchema`; each span up to 64 attributes with keys of at most 128 characters and string values of at most 256; the `spans` array at most 1,048,576 bytes as JSON, otherwise `422`) and stores one `usage_events` row with `metric_key = 'otel_events'`, `quantity = spans.length`, `source = 'ingest'` and the spans in `metadata`. Reserves one quota request; returns `202 { ok, request_id, span_count }`.
 
 ### Rate limits
 

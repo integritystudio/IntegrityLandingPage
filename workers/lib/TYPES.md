@@ -73,7 +73,7 @@ The file named next to each schema is the source of truth; field lists are not r
 ### Usage and ingest — `types/usage.ts`
 
 - `UsageEventSchema`, `UsageEventIngestionSchema`, `IngestEventRequestSchema`, `IngestEventResponseSchema` — `POST /v1/ingest/events`, which reserves org quota like `/v1/ingest/otel`; `IngestEventRequestSchema` caps `quantity` (`INGEST_EVENT_MAX_QUANTITY`) and `metadata` (`INGEST_METADATA_MAX_KEYS`, `INGEST_METADATA_MAX_BYTES`) — BACKLOG.md CR42
-- `OtelSpanSchema`, `IngestOtelRequestSchema` (bounded to 1 000 spans), `IngestOtelMetadataSchema`, `IngestOtelResponseSchema` — `POST /v1/ingest/otel`
+- `OtelSpanSchema`, `IngestOtelRequestSchema` (bounded to 1 000 spans, and to `INGEST_OTEL_MAX_BYTES` as JSON; attribute keys to `INGEST_OTEL_ATTRIBUTE_KEY_MAX_LENGTH`), `IngestOtelMetadataSchema`, `IngestOtelResponseSchema` — `POST /v1/ingest/otel`
 - `UsageBucketSchema`, `MonthlyUsageSummarySchema`, `UsageQueryResponseSchema` — `/v1/orgs/{id}/usage/summary`
 - `UsageFlushResultSchema`
 
@@ -87,7 +87,7 @@ The file named next to each schema is the source of truth; field lists are not r
 
 ### Supabase client contract — `types/supabase.ts`
 
-`FilterOperatorSchema`, `QueryFilterSchema`, `QueryOptionsSchema`, `InsertOptionsSchema`, `UpdateOptionsSchema`, `RpcOptionsSchema`, `SupabaseQueryResultSchema`, `SupabaseRpcResultSchema`, `SupabaseRowSchema`. These describe what `workers/lib/supabase.ts` accepts and returns. `update` and `deleteRows` refuse an empty filter list with an error result rather than writing the whole table, and `in` list members are double-quoted (BACKLOG.md CR44).
+`FilterOperatorSchema`, `QueryFilterSchema`, `QueryOrderSchema`, `QueryOptionsSchema`, `QueryAllOptions`, `InsertOptionsSchema`, `UpdateOptionsSchema`, `RpcOptionsSchema`, `SupabaseQueryResultSchema`, `SupabaseRpcResultSchema`, `SupabaseRowSchema`. These describe what `workers/lib/supabase.ts` accepts and returns. `query` returns no more rows than the server's `max-rows` (1,000 on both projects) and does not say when it stopped there, so it is for reads the filter or `limit` bounds below that; `queryAll` reads every matching row in pages, needs an `order` that identifies a row, and answers more than `maxRows` (default 20,000) with an error. `update` and `deleteRows` refuse an empty filter list with an error result rather than writing the whole table, and `in` list members are double-quoted (BACKLOG.md CR44).
 
 ## API Responses
 

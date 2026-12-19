@@ -7,6 +7,7 @@ import {
   httpError,
   noContent,
   okRows,
+  pagedRows,
   updatedRows,
   TEST_SERVICE_ROLE_KEY,
   TEST_SUPABASE_URL,
@@ -865,6 +866,19 @@ describe('listLiveSubscriptionRows', () => {
     expect(result).toEqual({ ok: true, rows });
     const get = stub.find('GET', SUBSCRIPTIONS_TABLE)!;
     expect(get.url.searchParams.getAll('status')).toEqual(['neq.canceled', 'neq.incomplete_expired']);
+  });
+
+  it('reads every live row when there are more than the server returns per request', async () => {
+    const rows = Array.from({ length: 1_001 }, (_, i) => ({ organization_id: `org_${i}`, stripe_subscription_id: `sub_${i}`, status: 'active' }));
+    const stub = stubSupabase({ [`GET ${SUBSCRIPTIONS_TABLE}`]: pagedRows(rows) });
+
+    const result = await makeAdmin().listLiveSubscriptionRows();
+
+    expect(result).toEqual({ ok: true, rows });
+    const gets = stub.findAll('GET', SUBSCRIPTIONS_TABLE);
+    expect(gets).toHaveLength(2);
+    // Unique in `subscriptions`, so the pages cannot overlap.
+    expect(gets[0].url.searchParams.get('order')).toBe('organization_id.asc');
   });
 
   it('returns { ok: false, error } on DB failure', async () => {

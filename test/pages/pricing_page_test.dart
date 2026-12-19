@@ -236,59 +236,35 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.text('Frequently Asked Questions'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Frequently Asked Questions'));
       });
 
       testWidgets('renders FAQ questions', (tester) async {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.text('Can I switch plans at any time?'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Can I switch plans at any time?'));
       });
 
       testWidgets('renders multiple FAQ questions', (tester) async {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        expect(find.text('Do you offer a free trial?'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Do you offer a free trial?'));
       });
 
       testWidgets('FAQ items start collapsed with plus icons', (tester) async {
         await pumpPricingPage(tester);
 
-        // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-        await tester.pump();
-
-        // Plus icons indicate collapsed state
+        // Scroll to FAQ section then verify plus icons indicate collapsed state
+        await tester.scrollSubPageUntilVisible(find.text('Frequently Asked Questions'));
         expect(find.byIcon(LucideIcons.plus), findsWidgets);
       });
 
       testWidgets('tapping FAQ item expands it', (tester) async {
         await pumpPricingPage(tester);
 
-        // SCROLL REQUIRED: FAQ section is below pricing tiers and needs scrolling to render
-        for (int i = 0; i < 4; i++) {
-          await tester.drag(find.byType(CustomScrollView), const Offset(0, -500));
-          await tester.pump();
-        }
+        await tester.scrollSubPageUntilVisible(find.text('Frequently Asked Questions'));
 
         // Check if we can see the FAQ question
         final faqQuestionFinder = find.text('Can I switch plans at any time?');
@@ -315,39 +291,22 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-
-        expect(find.text('Need a Custom Solution?'), findsOneWidget);
+        await tester.scrollSubPageUntilVisible(find.text('Need a Custom Solution?'));
       });
 
       testWidgets('renders custom solution description', (tester) async {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-
-        expect(
-          find.textContaining('unlimited tokens'),
-          findsOneWidget,
-        );
+        await tester.scrollSubPageUntilVisible(find.textContaining('unlimited tokens'));
       });
 
       testWidgets('renders Contact Sales CTA button', (tester) async {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: CTA section is at the bottom and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-
         // GradientButton with "Contact Sales" text
+        await tester.scrollSubPageUntilVisible(find.text(CTAText.contactSales));
         expect(find.text(CTAText.contactSales), findsWidgets);
       });
     });
@@ -357,14 +316,8 @@ void main() {
         await pumpPricingPage(tester);
 
         // SCROLL REQUIRED: Footer is at the very bottom and needs scrolling to render
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
-        await tester.pump();
-        await tester.drag(find.byType(CustomScrollView), const Offset(0, -1000));
-        await tester.pump();
-
         // Footer should contain company copyright
+        await tester.scrollSubPageUntilVisible(find.textContaining(CompanyInfo.name));
         expect(find.textContaining(CompanyInfo.name), findsWidgets);
       });
     });

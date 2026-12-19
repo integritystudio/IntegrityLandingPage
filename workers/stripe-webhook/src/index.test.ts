@@ -800,6 +800,60 @@ describe('runReconciliation', () => {
     expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_stale_del' });
     expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_stale', status: 'resolved' })]);
   });
+
+  // SW01: stale guard when the org's current subscription is itself terminal.
+  // The live query returns null, so the guard falls through to findCurrentSubscriptionId.
+  it('stale delete: writes nothing when sub_old is replayed and the org now holds sub_new in a terminal status', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([
+        deadLetter({
+          id: 'dl_stale_terminal',
+          stripe_event_id: 'evt_stale_terminal',
+          event_type: 'customer.subscription.deleted',
+          payload: stripeEvent('evt_stale_terminal', 'customer.subscription.deleted', subscriptionObject({ id: 'sub_old' })),
+        }),
+      ]),
+      // findLiveSubscriptionId (has status=neq filters) → no live row.
+      // findCurrentSubscriptionId (no status filter) → sub_new row.
+      'GET subscriptions': (req) => new Response(
+        JSON.stringify(req.url.searchParams.has('status') ? [] : [{ stripe_subscription_id: 'sub_new' }]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    });
+
+    await runCron();
+
+    expect(stateWrites(w)).toEqual([]);
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('sub_old'));
+    expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_stale_terminal' });
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_stale_terminal', status: 'resolved' })]);
+  });
+
+  it('stale delete: re-queues the dead letter when findCurrentSubscriptionId fails after findLiveSubscriptionId returns null', async () => {
+    const w = world({
+      'GET webhook_dead_letters': okRows([
+        deadLetter({
+          id: 'dl_current_err',
+          stripe_event_id: 'evt_current_err',
+          event_type: 'customer.subscription.deleted',
+          payload: stripeEvent('evt_current_err', 'customer.subscription.deleted', subscriptionObject({ id: 'sub_old' })),
+        }),
+      ]),
+      // findLiveSubscriptionId (has status=neq filters) → null; findCurrentSubscriptionId → DB error.
+      'GET subscriptions': (req) => req.url.searchParams.has('status')
+        ? new Response(JSON.stringify([]), { status: 200, headers: { 'content-type': 'application/json' } })
+        : new Response('DB down', { status: 500 }),
+    });
+
+    await runCron();
+
+    // staleForOrg returns ok:false → handler returns ok:false → cron increments retry and re-queues (not resolved).
+    expect(stateWrites(w)).toEqual([]);
+    // The dead letter was patched (retry count incremented, stays pending) but NOT resolved.
+    expect(deadLetterPatches(w.supabase)).toEqual([expect.objectContaining({ row: 'dl_current_err', status: 'pending' })]);
+    expect(w.supabase.find('PATCH', 'webhook_dead_letters')).not.toBeUndefined();
+    expect(w.supabase.find('POST', 'webhook_events_log')).toBeUndefined();
+  });
 });
 
 describe('handleWebhook edge cases', () => {

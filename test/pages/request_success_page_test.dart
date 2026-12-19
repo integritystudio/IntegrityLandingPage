@@ -24,10 +24,9 @@ void main() {
     clearOverflow: true,
   );
 
-  /// Helper to scroll and clear overflow exceptions
-  Future<void> scrollDown(WidgetTester tester, double offset) async {
-    await tester.drag(find.byType(CustomScrollView), Offset(0, -offset));
-    await tester.pump();
+  /// Helper to scroll until a widget is visible and clear overflow exceptions
+  Future<void> scrollDown(WidgetTester tester, Finder target) async {
+    await tester.scrollSubPageUntilVisible(target);
     clearOverflowExceptions(tester);
   }
 
@@ -168,7 +167,7 @@ void main() {
       testWidgets('includes FooterSection widget when scrolled into view', (tester) async {
         await pumpRequestSuccessPage(tester);
 
-        await scrollDown(tester, 800);
+        await scrollDown(tester, find.byType(FooterSection));
 
         expect(find.byType(FooterSection), findsOneWidget);
       });
