@@ -73,3 +73,10 @@ jobs:
       - name: Run vitest suite
         working-directory: workers/${{ matrix.worker }}
         run: npm test
+
+      # Hermetic (bindings and outbound mocks live in the repo), so no Doppler: `npm run
+      # test:e2e` wraps this in `doppler run` for local use only.
+      - name: Run sender-worker workerd suite
+        if: matrix.worker == 'sender-worker'
+        working-directory: workers/sender-worker
+        run: npx vitest run --config vitest.e2e.config.mts

@@ -11,6 +11,7 @@ import { createSubscriptionLister, createSubscriptionReader, type SubscriptionRe
 import { alert } from './alert';
 import { reconcileWithStripe } from './stripe-reconcile';
 import { HANDLED_EVENT_TYPES } from './events';
+import { GITHUB_MARKETPLACE_PATH, handleGithubMarketplaceWebhook } from './github-marketplace';
 
 /** The daily schedule in wrangler.toml that compares Stripe with `organizations` (S5). */
 export const STRIPE_RECONCILE_CRON = '30 6 * * *';
@@ -25,6 +26,11 @@ export interface Env {
    * handlers write the event's copy, as before, and log each time.
    */
   STRIPE_SECRET_KEY?: string;
+  /**
+   * Secret. The secret of the webhook on the app's GitHub Marketplace listing page, which
+   * signs each `marketplace_purchase` delivery. Unset: the route answers 503.
+   */
+  GITHUB_MARKETPLACE_WEBHOOK_SECRET?: string;
   /** Secret. Unset disables Sentry reporting; nothing else changes. */
   SENTRY_DSN?: string;
   /** Read by the Sentry SDK itself; set per environment in wrangler.toml. */
@@ -343,11 +349,15 @@ export default Sentry.withSentry(sentryOptions, {
       if (planMapSize === 0) {
         console.warn('CR38: plans has no stripe_price_id — subscription events will not update current_plan');
       }
-      return ok({ ok: true, service: 'stripe-webhook', priceToPlanEntries: planMapSize, stripeReadsCurrentState: Boolean(env.STRIPE_SECRET_KEY) });
+      return ok({ ok: true, service: 'stripe-webhook', priceToPlanEntries: planMapSize, stripeReadsCurrentState: Boolean(env.STRIPE_SECRET_KEY), githubMarketplaceConfigured: Boolean(env.GITHUB_MARKETPLACE_WEBHOOK_SECRET) });
     }
 
     if (pathname === '/webhook' && request.method === 'POST') {
       return handleWebhook(request, env);
+    }
+
+    if (pathname === GITHUB_MARKETPLACE_PATH && request.method === 'POST') {
+      return handleGithubMarketplaceWebhook(request, env.GITHUB_MARKETPLACE_WEBHOOK_SECRET);
     }
 
     return notFound();

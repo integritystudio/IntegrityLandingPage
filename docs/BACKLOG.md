@@ -1,6 +1,6 @@
 # Backlog
 
-Open and deferred items only. Completed items are migrated to `docs/changelog/1.0/CHANGELOG.md`, `docs/changelog/1.1/CHANGELOG.md`, `docs/changelog/1.2/CHANGELOG.md`, and `docs/changelog/1.3/CHANGELOG.md`.
+Open and deferred items only. Completed items are migrated to `docs/changelog/1.0/CHANGELOG.md`, `docs/changelog/1.1/CHANGELOG.md`, `docs/changelog/1.2/CHANGELOG.md`, `docs/changelog/1.3/CHANGELOG.md`, and `docs/changelog/1.4/CHANGELOG.md`.
 
 **Last Updated:** 2026-12-11 (§ Provisioning pipeline review 2026-12-11 filed: the sender's and the `api-keys-*` functions' open findings, with what was fixed and deployed that day). Previous: 2026-10-24 (`sign_in` removed from `sender-worker`'s `/send` (`569fac3d`) and from the toolkit receiver (`a6d646d7`, closed as toolkit `RECEIVER-SIGNIN-TEAM-JOIN-UNREACHABLE`); nothing had sent it since CR48, and Sentry shows no `signin.*` event since 2026-08-03. The receiver also now matches the `/userinfo` email case-insensitively (`e65bb6fb`). Both deployed by CI: production `sender-worker` version `60154763` from `1967f9a5` (2026-10-24 01:12Z), and `api-provisioning-receiver` version `d4734231` from toolkit `ee1c8fc2` (2026-10-23 10:58Z). Live check the same day: CI, E2E and SIGNAL 6 green; SIGNALS 1–5 within threshold; production `provision.failure` none since 2026-08-08). Previous: 2026-09-28 (CR37 step 3 and CR47 confirmed live — toolkit pushed, receiver `3c9b1020` deployed 06:40Z; staleness pass: body status lines reconciled with the CR table for CR01, CR12, CR13, CR18, CR20 and CR29, plus the V02, CR38, UA09, W04 and W09 references. Live-state claims — CR29's merge, CR38's `/health`, `check:env-isolation`, the two previews-on Workers, the Doppler fallback cache — were re-measured that day; the rest were reconciled to their own table rows and the 1.3 changelog). Previous: 2026-09-22 (UA07 implemented `dbe6749f` and verified in production; UA08 filed from what the verification showed), 2026-09-21 (UA07 filed), 2026-09-20 (UA01–UA06 filed; UA01 implemented `8edf955`).
 
@@ -225,7 +225,7 @@ These issues require **server-side HTTP response header configuration** and cann
 
 ---
 
-### W13: confirm Googlebot is not blocked at the edge on integritystudio.ai
+### ✅ W13 — done (2026-12-17): confirm Googlebot is not blocked at the edge on integritystudio.ai
 
 **Priority:** P2 | **Source:** session 2026-10-23, bot-traffic review | **Check by:** 2026-10-28
 
@@ -240,9 +240,11 @@ These issues require **server-side HTTP response header configuration** and cann
 
 **Not in scope:** `Baiduspider` and `PetalBot` (Baidu and Huawei search) are disallowed by the managed robots.txt; that is a Cloudflare default, accepted unless those markets matter.
 
-**Status:** Open — waiting on several days of crawl data.
+**Status:** Done 2026-12-17 (re-read below). Opened as waiting on several days of crawl data.
 
 **2026-10-24 reading (GraphQL, 2026-10-17 → 2026-10-24T03Z):** zero 403/429/503 to IP-verified Googlebot, bingbot or Applebot. Verified Googlebot fetched `/robots.txt` with 200 on 2026-10-23 at 09:00, 17:00 and 18:00Z, after Preference Sync went on. Positive control: the block does show up there as a 403 — verified ClaudeBot (`216.73.216.x`) gets 403 on `/sitemap.xml`, and so do Bytespider (`47.128.x`) and `meta-externalagent`. `ai_bots_protection` is still `"block"`. The live `/robots.txt` puts Googlebot under `User-agent: *` → `Allow: /`; only `Google-Extended` and `GoogleOther` are disallowed. Step 3 passed 2026-10-24 (owner): live test of `https://integritystudio.ai/` reports "URL is available to Google". Step 2 passed the same day (owner): no rise in 403/4xx host errors since 2026-10-23, robots.txt fetch OK. All three checks pass; what remains is one re-read of the GraphQL query on or after the 2026-10-28 check-by date, then close.
+
+**2026-12-17 reading (GraphQL, 8 days to 2026-12-18T03:03Z):** zero 403/429/503 to IP-verified Googlebot, bingbot or Applebot (verified Googlebot: 200, 204, 301 and 308 only). 403s are visible in the same data (120, including PerplexityBot and GoogleOther), so the zero is not a blind query. The days between the check-by date and this window are outside retention and were not read. **Settings have changed since 10-24:** `ai_bots_protection` now reads `"disabled"` (was `"block"`) and `is_robots_txt_managed` is `false`; `ai_training` is still `"disallow"`. Who changed it is not recorded here.
 
 ---
 
@@ -723,7 +725,8 @@ They are the assertions on the structured log lines (`sender.forwarded`, `sender
 
 **Revisit if** the log lines move to a logger object with an injectable sink, at which point the tests can read the sink instead.
 
-### TS43: the Sentry tests carry a fake `ExecutionContext` and a `/health` drain request
+### ✅ TS43 — done (2026-12-17): the Sentry tests carry a fake `ExecutionContext` and a `/health` drain request
+**Status:** Done. The e2e config binds `SENTRY_DSN` and the suite's `fetch` stub records the envelopes, so the PR02 assertions run in workerd; the fake context, the drain request and the unit suite's DSN are gone. Three seeded faults (4xx reported, request data attached, nothing reported) each fail the new test. `worker-tests.yml` now runs the `sender-worker` workerd suite, which CI did not before (so the TS40 cases were outside CI too); the step has not run on GitHub yet.
 
 **Priority:** P3 | `workers/sender-worker/src/index.test.ts` (`sentryEventsDuring`)
 
@@ -742,46 +745,49 @@ Read-only reviews of `sender-worker`, the toolkit's `api-provisioning-receiver` 
 - `sender-worker` `2116f1f2` (07:50 UTC): every failure and every forward is a JSON log line (`6806a37`), and it describes `ORG_MEMBERSHIP_INACTIVE` (`401fbe4`). The app's copy for that code is committed, not released.
 - The provisioning signing key was rotated `v2` → `v3` on production, and `KEY_ROTATION_DATES` removed from both Doppler configs.
 
-**Fixed on branch `fix/bug-detective-2026-12-16` (2026-12-16; unmerged, undeployed until it merges):** PR01 (`/send` verifies the token, fails closed with 503 when `AUTH0_*` is unset), PR02 (4xx logged, not sent to Sentry), PR03, PR04 (with `Access-Control-Expose-Headers`), PR06 in code, PR07, PR08, PR09, PR10, and the `api-keys-list` half of PR11. **Still to do by hand:** `wrangler secret delete SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` on `sender-worker` and `--env dev` (PR06's unbinding); confirm a real sign-in still provisions a key after the deploy (PR01 refuses every request if the token's `iss` or `aud` is not the configured one). **Not done:** PR05 (needs the receiver's codes), the receiver-signature half of PR11 (the receiver lives in another repo), the Sentry `RequestData` filter test and the tier-copy note.
+**Fixed on branch `fix/bug-detective-2026-12-16` (2026-12-16; merged as PR #47 `b28a7e6` the same day):** PR01 (`/send` verifies the token, fails closed with 503 when `AUTH0_*` is unset), PR02 (4xx logged, not sent to Sentry), PR03, PR04 (with `Access-Control-Expose-Headers`), PR06 in code, PR07, PR08, PR09, PR10, and the `api-keys-list` half of PR11. **Still to do by hand:** `wrangler secret delete SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` on `sender-worker` and `--env dev` (PR06's unbinding); confirm a real sign-in still provisions a key after the deploy (PR01 refuses every request if the token's `iss` or `aud` is not the configured one). **Not done:** PR05 (needs the receiver's codes), the receiver-signature half of PR11 (the receiver lives in another repo), the Sentry `RequestData` filter test and the tier-copy note.
 
 **Open, from the reviewers' reading of the code (not reproduced; entries below marked above as fixed are kept for the record):**
 
-### PR01: `/send` signs for any JWT-shaped token
+### ✅ PR01 — done (2026-12-17): `/send` signs for any JWT-shaped token
+**Status:** Done. `handleSend` runs `verifyJwt` (tenant and custom-domain issuers, audience required) before signing; merged in PR #47 (`b28a7e6`) and deployed. Checked in production: an unsigned token answers 401 `INVALID_AUTH`, so `AUTH0_*` is bound. **One check left:** a real sign-in that provisions a key; `api_keys` had no new row between 2026-12-16 19:00Z and the check.
 **Priority:** P2 | `workers/sender-worker/src/types.ts` (`z.string().jwt()`), `src/index.ts` (no `Origin` passes)
 The sender checks a token's shape only, and accepts requests with no `Origin`. The HMAC proves "came through the sender", not "a signed-in user". Confirmed 2026-12-11: an unsigned token was signed and forwarded, and refused only at Auth0. **Fix:** verify the JWT (`workers/lib/auth.ts` `verifyJwt`, issuer and audience) before signing, or record this as accepted.
 
-### PR02: caller-producible 4xx are all reported to Sentry, unsampled
+### ✅ PR02 — done (2026-12-17): caller-producible 4xx are all reported to Sentry, unsampled
+**Status:** Done. `reported()` returns before `Sentry.captureMessage` for any status below 500 and still writes the log line; merged in PR #47 and deployed.
 **Priority:** P2 | `src/index.ts` `failure()` → `Sentry.captureMessage`
 Every 400/401/403 goes to the Sentry project the receiver alerts from, and the sender has no rate limiter. A loop of bad requests can burn the shared quota. **Fix:** stop reporting caller-producible 4xx (the log lines now carry them) or sample them.
 
-### PR03: a JSON body that is not an object throws
+### ✅ PR03 — done (2026-12-17): a JSON body that is not an object throws
+**Status:** Done. `parseJsonBody` refuses null, scalars and arrays; merged in PR #47 and deployed. Production answers a `null` body with 400 `JSON_PARSE_ERROR`.
 **Priority:** P3 | `src/index.ts` `parseJsonBody`
 `null`, a number or a string passes `request.json()` and throws on the property read: a platform 500 with no CORS headers, and an unhandled exception in Sentry. **Fix:** refuse a non-object body with `JSON_PARSE_ERROR`.
 
-### PR04: the receiver's `Retry-After` is dropped
+### ✅ PR04 — done (2026-12-17): the receiver's `Retry-After` is dropped
+**Status:** Done. `forwardToReceiver` copies the header and CORS exposes it; merged in PR #47 and deployed by CI.
 **Priority:** P3 | `src/index.ts` `forwardToReceiver` rebuilds the response with `Content-Type` only, though the sender's own descriptions point at the header. **Fix:** copy it through and expose it in CORS.
 
-### PR05: smaller sender contract gaps — **Done 2026-12-17**
-**Priority:** P4 | `src/types.ts`
-✅ **Done 2026-12-17** (`b9efbc5`; not deployed until pushed to `main`, which ships `sender-worker` through CI) — `key_service_failed` now says a 4xx repeats and a 503 is transient. Descriptions added for the receiver reasons and codes `/send` can reach (`rate_limit_user_provider_accounts`, `nonce_store_failed`, `key_cleanup_failed_no_request_id`; `DEPENDENCY_UNAVAILABLE`/`REFUSED`, `INVALID_SIGNATURE`/`TIMESTAMP`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `MISSING_AUTH_HEADERS`); the judge-config, key-binding and provider-account codes are left out because `/send` forwards only `provision_api_key`. The receiver's body is read in its own `try`: a failure there answers 502 `receiver_response_unreadable`, not `receiver_unreachable`. The receiver-side half is filed in observability-toolkit as `SENDER-RECEIVER-SIGNATURE-CONTRACT`.
-
-Was: The `key_service_failed` description says a retry cannot help, also on the receiver's retryable 503; several receiver codes have no description; any `TypeError` while reading the receiver's answer is reported as "nothing was provisioned", including one after a key was minted.
-
-### PR06: an unused service-role key is bound to the sender
+### ✅ PR06 — done (2026-12-17): an unused service-role key is bound to the sender
+**Status:** Done. Removed from the code in PR #47 and unbound under [BD07](#bd07-unbind-the-senders-unused-supabase-secrets-the-manual-half-of-pr06); `wrangler secret list` shows neither secret on production or dev. The `wrangler.toml` comment still tells the reader to delete them.
 **Priority:** P3 | `src/types.ts`, `wrangler.toml`
 `SUPABASE_SERVICE_ROLE_KEY` and `SUPABASE_URL` are declared required and bound on production and dev (confirmed by `wrangler secret list`), but no code reads them: an RLS-bypassing key in an internet-facing Worker for nothing. **Fix:** remove from `Env`, tests and docs, then unbind.
 
-### PR07: reconcile reads `api_keys` unpaginated
+### ✅ PR07 — done (2026-12-17): reconcile reads `api_keys` unpaginated
+**Status:** Done. `readAllKeyRows` pages the whole table (keyset paging since [BD03](#bd03-reconciles-paged-read-is-not-a-snapshot)); production `api-keys-set-status` v17. Run a dry-run reconcile before the first non-dry run: the keyset path has only run in local tests.
 **Priority:** P2 | `supabase/functions/api-keys-set-status/handler.ts` `reconcile`
 Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys row"). Now reported, not prevented. **Fix:** page with `.range()`, or look up only the listed hashes.
 
-### PR08: two overlapping rotates of one key both succeed
+### ✅ PR08 — done (2026-12-17): two overlapping rotates of one key both succeed
+**Status:** Done. The revoke of the old key is conditional on it still being active, and the loser gets 409 (the moved-bindings case remains as [BD04](#bd04-two-overlapping-rotates-can-leave-two-live-keys-when-bindings-have-moved)). Merged in PR #47; `api-keys-rotate`, `api-keys-revoke` and `provider-accounts` deployed to dev, then production (v47, v40, v5), with the new strings read back from the bundles and unauthenticated calls answering 401. No authenticated rotate or revoke has been run since.
 **Priority:** P3 | `api-keys-rotate/handler.ts`: the old key is revoked with no status guard and no row-count check, so two calls mint two live keys and bypass the org limit. **Fix:** revoke `.eq("status","active").select("id")` and roll back on zero rows.
 
-### PR09: set-status can un-revoke a row
+### ✅ PR09 — done (2026-12-17): set-status can un-revoke a row
+**Status:** Done. The update is conditional on the status just read and answers 409 on zero rows; the deployed `api-keys-set-status` on production and dev contains it.
 **Priority:** P3 | `api-keys-set-status/handler.ts`: the update is unconditional, so a revoke landing mid-call is overwritten, and `syncKvStatus` can put the KV record back. `api_key_access` still refuses the key. **Fix:** `.eq("status", row.status)` and 409 on zero rows.
 
-### PR10: revoke answers "Key not found" for a database failure
+### ✅ PR10 — done (2026-12-17): revoke answers "Key not found" for a database failure
+**Status:** Done. Only `PGRST116` answers 404; any other read failure answers 503. Merged in PR #47; `api-keys-rotate`, `api-keys-revoke` and `provider-accounts` deployed to dev, then production (v47, v40, v5), with the new strings read back from the bundles and unauthenticated calls answering 401. No authenticated rotate or revoke has been run since.
 **Priority:** P3 | `api-keys-revoke/handler.ts`: any error from `.single()` is 404. **Fix:** 404 only on `PGRST116`, 503 otherwise.
 
 ### ✅ PR11 — done (2026-12-18): test gaps closed
@@ -792,7 +798,7 @@ Past 1,000 rows a non-dry-run reconcile would switch live keys off ("no api_keys
 - `api-keys-list` handler tests: added in `fix/bug-detective-2026-12-16` / PR #47, now merged.
 - Sender `RequestData` Sentry filter: `cacf596` replaced the mocked SDK with the real client posting to a test DSN; the envelope is read and checked for PII.
 - Tier-copy note: `api-key-rotate.ts` now carries a comment explaining that the tier is copied from the old key intentionally (a rotation must never downgrade); `api-keys-rotate.test.ts` has a dedicated test for this behaviour (`copies the tier from the old key, not from the org's current plan`, 2026-12-18).
-- Receiver-signature half: deferred to observability-toolkit `SENDER-RECEIVER-SIGNATURE-CONTRACT` (receiver lives in another repo).
+- Sender-to-receiver signature: one shared vector (secret, timestamp, body, expected hex) asserted by `workers/sender-worker/src/index.test.ts` and by the receiver's `signature-contract.test.ts` in observability-toolkit (2026-12-17). The code list is published too: the receiver's `error-codes.json`, copied to `workers/sender-worker/src/receiver-error-codes.json`, where a test requires a description or a bare-list entry for each code and reason.
 
 
 ## Bug-detective follow-ups 2026-12-16 (BD01–BD07)

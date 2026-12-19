@@ -237,3 +237,9 @@ Found by a mock review of the `sender-worker` and `stripe-webhook` suites, then 
 ### Open
 
 Filed in `docs/BACKLOG.md` as SW01–SW05.
+
+## Provisioning pipeline review 2026-12-11 (PR01–PR11)
+
+| ID | Title | Description |
+|----|-------|-------------|
+| PR05 | Done 2026-12-17 — smaller sender contract gaps | **Priority:** P4 \| `src/types.ts` ✅ **Done 2026-12-17** (`b9efbc5`; not deployed until pushed to `main`, which ships `sender-worker` through CI) — `key_service_failed` now says a 4xx repeats and a 503 is transient. Descriptions added for the receiver reasons and codes `/send` can reach (`rate_limit_user_provider_accounts`, `nonce_store_failed`, `key_cleanup_failed_no_request_id`; `DEPENDENCY_UNAVAILABLE`/`REFUSED`, `INVALID_SIGNATURE`/`TIMESTAMP`, `PAYLOAD_TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `MISSING_AUTH_HEADERS`); the judge-config, key-binding and provider-account codes are left out because `/send` forwards only `provision_api_key`. The receiver's body is read in its own `try`: a failure there answers 502 `receiver_response_unreadable`, not `receiver_unreachable`. The receiver-side half is filed in observability-toolkit as `SENDER-RECEIVER-SIGNATURE-CONTRACT`. Was: The `key_service_failed` description says a retry cannot help, also on the receiver's retryable 503; several receiver codes have no description; any `TypeError` while reading the receiver's answer is reported as "nothing was provisioned", including one after a key was minted. |

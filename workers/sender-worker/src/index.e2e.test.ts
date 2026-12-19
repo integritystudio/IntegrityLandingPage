@@ -19,12 +19,47 @@ import { CORS_EXPOSE_HEADERS, ERROR_CODE, ERROR_DESCRIPTIONS, HEADER_NAMES, REAS
 // answers the JWKS request itself; every other outbound call still reaches fetchMock.
 let signedJwt = "";
 
+// The production Sentry client posts to the DSN bound in vitest.e2e.config.mts. Nothing in the
+// SDK is mocked: what the tests read is the envelope that would leave the Worker.
+const SENTRY_E2E_HOST = "sentry.test";
+const sentryEnvelopes: string[] = [];
+
+interface SentryEvent {
+  message?: string;
+  level?: string;
+  environment?: string;
+  tags?: Record<string, string>;
+  exception?: { values?: Array<{ value?: string }> };
+}
+
+/** An envelope is newline-delimited JSON: its header, then an (item header, payload) pair per item. */
+function sentryEvents(): SentryEvent[] {
+  return sentryEnvelopes.flatMap((envelope) => {
+    const lines = envelope.split("\n").filter((line) => line !== "");
+    const events: SentryEvent[] = [];
+    for (let at = 1; at + 1 < lines.length; at += 2) {
+      if ((JSON.parse(lines[at]!) as { type?: string }).type !== "event") continue;
+      const event = JSON.parse(lines[at + 1]!) as SentryEvent;
+      // This SDK version carries a captured message as the value of a synthetic exception.
+      events.push({ ...event, message: event.message ?? event.exception?.values?.[0]?.value });
+    }
+    return events;
+  });
+}
+
 // Activate fetchMock once for the suite; reset mocks after each test
 beforeAll(async () => {
   fetchMock.activate();
   const fixture = await createAuth0JwtFixture();
   signedJwt = await fixture.sign({ sub: "user123" });
-  vi.stubGlobal("fetch", fixture.wrap(globalThis.fetch));
+  const withJwks = fixture.wrap(globalThis.fetch);
+  vi.stubGlobal("fetch", (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = new URL(input instanceof Request ? input.url : String(input));
+    if (url.host !== SENTRY_E2E_HOST) return withJwks(input, init);
+    const body = init?.body;
+    sentryEnvelopes.push(typeof body === "string" ? body : new TextDecoder().decode(body as Uint8Array));
+    return new Response("{}", { status: 200 });
+  }) as typeof fetch);
   validSendPayload.jwt = signedJwt;
 });
 afterEach(() => fetchMock.assertNoPendingInterceptors());
@@ -243,6 +278,40 @@ describe("POST /send — the receiver's answer", () => {
 // proves the sender's signature is one a receiver accepts. These cases prove the stub is not
 // vacuous: they hit the RECEIVER binding directly with a request /send would never produce.
 // Without them a stub that accepted everything would pass the whole suite.
+// TS43: what reaches Sentry, with the platform's own ExecutionContext doing the flush.
+describe("POST /send — Sentry reporting", () => {
+  const post = async (body: unknown) => {
+    const res = await SELF.fetch("https://worker.test/send", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    await res.text();
+    return res.status;
+  };
+
+  // The sender's own server faults (5xx) reach Sentry, by type, with nothing from the body.
+  // A 4xx is the caller's doing and anyone can send unlimited ones, so it is logged, never
+  // reported (PR02). The 5xx goes last, so its arrival is what shows the others sent nothing.
+  it("reports its own 5xx failures to Sentry by type, and neither 4xx nor the receiver's", async () => {
+    sentryEnvelopes.length = 0;
+
+    expect(await post({ ...validSendPayload, email: "not-an-email" })).toBe(400);
+    expect(await post({ ...validSendPayload, name: "scenario:rate-limited" })).toBe(429);
+    expect(await post({ ...validSendPayload, name: "scenario:throws" })).toBeGreaterThanOrEqual(500);
+
+    await vi.waitFor(() => expect(sentryEvents().length).toBeGreaterThan(0));
+    const events = sentryEvents();
+    expect(events.map(({ message }) => message)).toEqual([expect.stringMatching(/^sender\.(send_failed|receiver_unreachable)$/)]);
+    expect(events[0]).toMatchObject({ level: "error", environment: "dev", tags: { code: ERROR_CODE.INTERNAL_ERROR } });
+    // Nothing from the request body or headers may ride along (the RequestData integration is off).
+    const wire = JSON.stringify(events);
+    for (const secret of ["not-an-email", "scenario:throws", validSendPayload.email, validSendPayload.jwt]) {
+      expect(wire).not.toContain(secret);
+    }
+  });
+});
+
 describe("RECEIVER stub — rejects what /send must never send", () => {
   const KEY_ID = "v2";
   const SECRET = "e2e-rotated-secret-v2";
