@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { orgCustomerIdempotencyKey } from '../../lib/billing';
 import { SubscriptionSchema, type Subscription } from './stripe-schemas';
 
 /**
@@ -105,5 +107,114 @@ export function createSubscriptionLister(
       startingAfter = subscriptions[subscriptions.length - 1].id;
     }
     return { ok: false, error: `Stripe subscription list exceeded ${MAX_SUBSCRIPTION_LIST_PAGES} pages` };
+  };
+}
+
+const CustomerSchema = z.object({ id: z.string().min(1) }).passthrough();
+
+/** Stripe's error body, as far as a log line needs it: identifiers and its own message. */
+const StripeErrorSchema = z.object({
+  error: z.object({ type: z.string().optional(), code: z.string().optional(), message: z.string().optional() }),
+});
+
+const ERROR_MESSAGE_MAX_CHARS = 200;
+
+/** `metadata.source` on a subscription this Worker created, to tell it from a Checkout one. */
+export const STARTER_SUBSCRIPTION_SOURCE = 'stripe-webhook:starter-customers';
+
+export type CustomerCreation = { ok: true; customerId: string } | { ok: false; error: string };
+
+/** The two writes that put an org that started on the starter plan into Stripe. */
+export interface StarterBillingWriter {
+  /** The org's customer, the same one api-gateway's checkout would create. */
+  createCustomer(orgId: string): Promise<CustomerCreation>;
+  /** A subscription to `priceId` for that customer, naming the org in its metadata. */
+  createSubscription(orgId: string, customerId: string, priceId: string): Promise<SubscriptionRead>;
+}
+
+/** `HTTP 403 (invalid_request_error: …)`: Stripe says which permission a restricted key lacks. */
+async function describeFailure(response: Response): Promise<string> {
+  const parsed = StripeErrorSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) return `HTTP ${response.status}`;
+  const { type, code, message } = parsed.data.error;
+  const detail = [code ?? type, message?.slice(0, ERROR_MESSAGE_MAX_CHARS)].filter(Boolean).join(': ');
+  return detail ? `HTTP ${response.status} (${detail})` : `HTTP ${response.status}`;
+}
+
+/**
+ * A writer over Stripe's REST API. The secret key needs write access to Customers and
+ * Subscriptions, which the readers above do not.
+ *
+ * Both writes carry an idempotency key per org, so a run that repeats one within Stripe's
+ * 24 hours (an overlapping cron tick, or a link that failed after the write) gets the first
+ * answer back instead of a second object. Stripe replays a stored 5xx under the same key
+ * for those 24 hours too; such an org is retried, and alerted, until the key expires.
+ *
+ * A failure is returned, not thrown, as the readers do.
+ */
+export function createStarterBillingWriter(
+  secretKey: string,
+  fetchImpl: typeof fetch = (input, init) => fetch(input, init),
+): StarterBillingWriter {
+  async function post(
+    path: string,
+    params: Record<string, string>,
+    idempotencyKey: string,
+    what: string,
+  ): Promise<{ ok: true; body: unknown } | { ok: false; error: string }> {
+    let response: Response;
+    try {
+      response = await fetchImpl(`${STRIPE_API_BASE}/${path}`, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${secretKey}`,
+          'stripe-version': STRIPE_API_VERSION,
+          'content-type': 'application/x-www-form-urlencoded',
+          'idempotency-key': idempotencyKey,
+        },
+        body: new URLSearchParams(params).toString(),
+      });
+    } catch (e) {
+      return { ok: false, error: `${what} failed: ${e instanceof Error ? e.message : String(e)}` };
+    }
+    if (!response.ok) return { ok: false, error: `${what} failed: ${await describeFailure(response)}` };
+    return { ok: true, body: await response.json().catch(() => null) };
+  }
+
+  return {
+    async createCustomer(orgId) {
+      const what = `Stripe customer creation for org ${orgId}`;
+      // The body api-gateway's `ensureStripeCustomer` sends: see orgCustomerIdempotencyKey.
+      const created = await post('customers', { 'metadata[org_id]': orgId }, orgCustomerIdempotencyKey(orgId), what);
+      if (!created.ok) return created;
+      const parsed = CustomerSchema.safeParse(created.body);
+      if (!parsed.success) return { ok: false, error: `${what} returned no customer id` };
+      return { ok: true, customerId: parsed.data.id };
+    },
+
+    async createSubscription(orgId, customerId, priceId) {
+      const what = `Stripe subscription creation for org ${orgId}`;
+      const created = await post(
+        'subscriptions',
+        {
+          customer: customerId,
+          'items[0][price]': priceId,
+          'metadata[org_id]': orgId,
+          'metadata[source]': STARTER_SUBSCRIPTION_SOURCE,
+          // The customer has no payment method. A free price needs none and is active at
+          // once; a price that charges is refused here (402) instead of leaving every new
+          // org with an `incomplete` subscription.
+          payment_behavior: 'error_if_incomplete',
+        },
+        `org-starter-subscription:${orgId}`,
+        what,
+      );
+      if (!created.ok) return created;
+      const parsed = SubscriptionSchema.safeParse(created.body);
+      if (!parsed.success) {
+        return { ok: false, error: `${what} returned an invalid subscription: ${parsed.error.issues.map((i) => i.message).join('; ')}` };
+      }
+      return { ok: true, subscription: parsed.data };
+    },
   };
 }

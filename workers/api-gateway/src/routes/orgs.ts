@@ -4,7 +4,7 @@ import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase
 import { safeParseJson } from '../../../lib/http/request';
 import { parseApiKey } from '../../../lib/api-keys';
 import type { Organization, OrgRole, OrgMembership, Entitlement, ApiKeyTier } from '../../../lib/types';
-import { effectivePlan, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
+import { effectivePlan, orgCustomerIdempotencyKey, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
 import { resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
 import { dependencyUnavailable, requireBearer, supabaseFailure } from '../lib/coded-errors';
@@ -446,7 +446,7 @@ async function ensureStripeCustomer(
 
   const created = await stripe.customers.create(
     { metadata: { org_id: orgId } },
-    { idempotencyKey: `org-customer:${orgId}` },
+    { idempotencyKey: orgCustomerIdempotencyKey(orgId) },
   );
   const link = await sb.update<{ id: string; stripe_customer_id: string | null }>(
     'organizations',

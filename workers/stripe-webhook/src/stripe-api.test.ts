@@ -1,5 +1,13 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createSubscriptionLister, createSubscriptionReader, MAX_SUBSCRIPTION_LIST_PAGES, STRIPE_API_VERSION } from './stripe-api';
+import {
+  createStarterBillingWriter,
+  createSubscriptionLister,
+  createSubscriptionReader,
+  MAX_SUBSCRIPTION_LIST_PAGES,
+  STARTER_SUBSCRIPTION_SOURCE,
+  STRIPE_API_VERSION,
+} from './stripe-api';
+import { orgCustomerIdempotencyKey } from '../../lib/billing';
 
 const SUBSCRIPTION = { id: 'sub_1', customer: 'cus_1', status: 'active', items: { data: [{ price: { id: 'price_1' } }] } };
 
@@ -68,5 +76,81 @@ describe('createSubscriptionLister', () => {
     const fetchImpl = vi.fn().mockImplementation(async () => Response.json({ data: [sub(`sub_${n++}`)], has_more: true }));
     const result = await createSubscriptionLister('sk', fetchImpl)();
     expect(result).toEqual({ ok: false, error: `Stripe subscription list exceeded ${MAX_SUBSCRIPTION_LIST_PAGES} pages` });
+  });
+});
+
+describe('createStarterBillingWriter', () => {
+  const ORG = '11111111-1111-4111-8111-111111111111';
+  const sentParams = (init: unknown) => Object.fromEntries(new URLSearchParams((init as { body: string }).body));
+
+  it('creates the customer with the body and idempotency key api-gateway\'s checkout sends', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json({ id: 'cus_1', object: 'customer' }));
+
+    expect(await createStarterBillingWriter('sk_test_1', fetchImpl).createCustomer(ORG)).toEqual({ ok: true, customerId: 'cus_1' });
+
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.stripe.com/v1/customers');
+    expect(init).toMatchObject({
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer sk_test_1',
+        'stripe-version': STRIPE_API_VERSION,
+        'content-type': 'application/x-www-form-urlencoded',
+        'idempotency-key': orgCustomerIdempotencyKey(ORG),
+      },
+    });
+    // Exactly this: Stripe refuses a repeated idempotency key whose parameters differ.
+    expect(sentParams(init)).toEqual({ 'metadata[org_id]': ORG });
+  });
+
+  it('creates the subscription on the given price, naming the org and refusing an unpaid start', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(Response.json({ ...SUBSCRIPTION, metadata: { org_id: ORG } }));
+
+    const result = await createStarterBillingWriter('sk_test_1', fetchImpl).createSubscription(ORG, 'cus_1', 'price_starter');
+
+    expect(result).toMatchObject({ ok: true, subscription: { id: 'sub_1', status: 'active' } });
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.stripe.com/v1/subscriptions');
+    expect(init.headers['idempotency-key']).toBe(`org-starter-subscription:${ORG}`);
+    expect(sentParams(init)).toEqual({
+      customer: 'cus_1',
+      'items[0][price]': 'price_starter',
+      'metadata[org_id]': ORG,
+      'metadata[source]': STARTER_SUBSCRIPTION_SOURCE,
+      payment_behavior: 'error_if_incomplete',
+    });
+  });
+
+  it('reports Stripe\'s own error code and message for a refused write', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      Response.json({ error: { type: 'invalid_request_error', code: 'resource_missing', message: 'No such price' } }, { status: 400 }),
+    );
+    expect(await createStarterBillingWriter('sk', fetchImpl).createSubscription(ORG, 'cus_1', 'price_gone')).toEqual({
+      ok: false,
+      error: `Stripe subscription creation for org ${ORG} failed: HTTP 400 (resource_missing: No such price)`,
+    });
+  });
+
+  it('reports the status alone when the error body is not Stripe\'s', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('bad gateway', { status: 502 }));
+    expect(await createStarterBillingWriter('sk', fetchImpl).createCustomer(ORG)).toEqual({
+      ok: false,
+      error: `Stripe customer creation for org ${ORG} failed: HTTP 502`,
+    });
+  });
+
+  it('returns an error when the request throws', async () => {
+    const fetchImpl = vi.fn().mockRejectedValue(new Error('network down'));
+    expect(await createStarterBillingWriter('sk', fetchImpl).createCustomer(ORG)).toEqual({
+      ok: false,
+      error: `Stripe customer creation for org ${ORG} failed: network down`,
+    });
+  });
+
+  it('returns an error for a 2xx body with no customer id or that is not a subscription', async () => {
+    const fetchImpl = vi.fn().mockImplementation(async () => Response.json({ object: 'list' }));
+    const writer = createStarterBillingWriter('sk', fetchImpl);
+    expect(await writer.createCustomer(ORG)).toEqual({ ok: false, error: `Stripe customer creation for org ${ORG} returned no customer id` });
+    expect((await writer.createSubscription(ORG, 'cus_1', 'price_starter')).ok).toBe(false);
   });
 });

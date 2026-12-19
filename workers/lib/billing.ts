@@ -83,6 +83,19 @@ export const PLAN_MIN_SEATS: Partial<Record<ApiKeyTier, number>> = { enterprise:
 export const UNPAID_PLAN: ApiKeyTier = 'starter';
 
 /**
+ * The Stripe idempotency key for creating an org's customer. Two Workers create one:
+ * api-gateway before a checkout, and stripe-webhook for an org that starts on the starter
+ * plan. Both send this key, so whichever asks second within Stripe's 24 hours gets the
+ * first one's customer instead of a second customer for the org.
+ *
+ * Stripe refuses a repeated key whose parameters differ, so both must also send the same
+ * body: `metadata.org_id` and nothing else. Change the two call sites together.
+ */
+export function orgCustomerIdempotencyKey(orgId: string): string {
+  return `org-customer:${orgId}`;
+}
+
+/**
  * The plan an org's quota and entitlements follow: its `current_plan` while the org is
  * entitled, otherwise `UNPAID_PLAN`.
  *

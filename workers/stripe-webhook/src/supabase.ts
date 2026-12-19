@@ -1,5 +1,5 @@
 import { createSupabaseClient } from '../../lib/supabase';
-import { isTerminalSubscriptionStatus, TERMINAL_SUBSCRIPTION_STATUSES } from '../../lib/billing';
+import { isTerminalSubscriptionStatus, TERMINAL_SUBSCRIPTION_STATUSES, UNPAID_PLAN } from '../../lib/billing';
 import type { BillingStatus, ApiKeyTier } from '../../lib/types';
 import { ApiKeyTierSchema } from '../../lib/types/schemas';
 import { DEAD_LETTER_INITIAL_RETRY_DELAY_MS, DEAD_LETTER_MAX_RETRIES } from '../../constants';
@@ -69,6 +69,11 @@ export interface OrgBillingRow extends Record<string, unknown> {
 
 /** Values per PostgREST `in` list: 100 Stripe or UUID ids keep a URL under 4 KiB. */
 const ORG_IN_LIST_CHUNK = 100;
+
+/** `current_plan` values that mean the starter plan: its key, and `free`, the legacy alias and column default. */
+const STARTER_PLAN_VALUES = [UNPAID_PLAN, 'free'];
+/** Org types that hold billing. A parent organization sits above them and is never billed itself. */
+const BILLABLE_ORG_TYPES = ['personal', 'team'];
 
 type OkVoid = { ok: true };
 type Err = { ok: false; error: string };
@@ -492,12 +497,54 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     return { ok: true, orgs };
   }
 
+  /** The Stripe price backing `plan`, or null when its `plans` row is missing or has none. */
+  async function loadPlanPriceId(plan: ApiKeyTier): Promise<{ ok: true; priceId: string | null } | Err> {
+    const result = await sb.query<{ stripe_price_id: string | null }>('plans', {
+      select: 'stripe_price_id',
+      filters: [{ column: 'key', operator: 'eq', value: plan }],
+      limit: 1,
+      single: true,
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    return { ok: true, priceId: result.data?.stripe_price_id ?? null };
+  }
+
+  /**
+   * Orgs on the starter plan that Stripe does not know: no customer, so no checkout was
+   * ever opened for them, and `inactive`, which is all an org without a customer can be
+   * (`organizations_billing_status_requires_customer`). Created within the given bounds,
+   * oldest first, at most `limit`.
+   */
+  async function listStarterOrgsWithoutCustomer(
+    createdFrom: string,
+    createdUntil: string,
+    limit: number,
+  ): Promise<{ ok: true; orgIds: string[] } | Err> {
+    const result = await sb.query<{ id: string }>('organizations', {
+      select: 'id',
+      filters: [
+        { column: 'stripe_customer_id', operator: 'is', value: null },
+        { column: 'billing_status', operator: 'eq', value: 'inactive' },
+        { column: 'current_plan', operator: 'in', value: STARTER_PLAN_VALUES },
+        { column: 'type', operator: 'in', value: BILLABLE_ORG_TYPES },
+        { column: 'created_at', operator: 'gte', value: createdFrom },
+        { column: 'created_at', operator: 'lte', value: createdUntil },
+      ],
+      order: { column: 'created_at', ascending: true },
+      limit,
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    return { ok: true, orgIds: result.data.map((org) => org.id) };
+  }
+
   return {
     linkStripeCustomerIfUnlinked,
     upsertSubscription,
     updateOrgBillingStatus,
     findOrgByStripeCustomerId,
     loadPriceToPlan,
+    loadPlanPriceId,
+    listStarterOrgsWithoutCustomer,
     isEventProcessed,
     claimEvent,
     addDeadLetter,

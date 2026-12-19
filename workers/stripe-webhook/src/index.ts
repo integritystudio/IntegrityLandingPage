@@ -7,14 +7,21 @@ import { handleSubscriptionUpdated, handleSubscriptionDeleted } from './handlers
 import { handleInvoicePaid, handleInvoicePaymentActionRequired, handleInvoicePaymentFailed } from './handlers/invoice';
 import { handleChargeDispute, handleChargeRefunded, handleCheckoutSessionUnpaid, handleCustomerDeleted } from './handlers/lifecycle';
 import type { ApiKeyTier, StripeEvent, HandlerResult } from '../../lib/types';
-import { createSubscriptionLister, createSubscriptionReader, type SubscriptionReader } from './stripe-api';
+import { createStarterBillingWriter, createSubscriptionLister, createSubscriptionReader, type SubscriptionReader } from './stripe-api';
 import { alert } from './alert';
 import { reconcileWithStripe } from './stripe-reconcile';
+import { syncStarterCustomers } from './starter-customers';
 import { HANDLED_EVENT_TYPES } from './events';
 import { GITHUB_MARKETPLACE_PATH, handleGithubMarketplaceWebhook } from './github-marketplace';
 
 /** The daily schedule in wrangler.toml that compares Stripe with `organizations` (S5). */
 export const STRIPE_RECONCILE_CRON = '30 6 * * *';
+
+/**
+ * The schedule in wrangler.toml that gives new starter orgs a Stripe customer. Every 15
+ * minutes, five after the dead-letter retry, so each runs in an invocation of its own.
+ */
+export const STARTER_CUSTOMER_CRON = '5,20,35,50 * * * *';
 
 export interface Env {
   STRIPE_WEBHOOK_SECRET: string;
@@ -35,6 +42,12 @@ export interface Env {
   SENTRY_DSN?: string;
   /** Read by the Sentry SDK itself; set per environment in wrangler.toml. */
   SENTRY_ENVIRONMENT?: string;
+  /**
+   * Var. An ISO-8601 time: starter orgs created from then on get a Stripe customer on the
+   * starter price (starter-customers.ts). Unset: that schedule does nothing. An early
+   * enough time also covers the orgs that already exist.
+   */
+  STARTER_CUSTOMERS_SINCE?: string;
 }
 
 /** Attaches the request, body included: a webhook body is a customer's billing record. */
@@ -336,6 +349,31 @@ async function runStripeReconciliation(env: Env): Promise<void> {
   console.log(`Stripe reconciliation: ${report.checkedSubscriptions} subscriptions, ${report.checkedOrgs} orgs, ${report.drifts.length} drifts`);
 }
 
+/**
+ * Every 15 minutes: give starter orgs created since STARTER_CUSTOMERS_SINCE a Stripe
+ * customer on the starter price (starter-customers.ts). Off until that var is set. Once
+ * it is, a run that cannot work is an ALERT, not a skip: the operator asked for it.
+ */
+async function runStarterCustomerSync(env: Env): Promise<void> {
+  if (!env.STARTER_CUSTOMERS_SINCE) {
+    console.log('STARTER_CUSTOMERS_SINCE unset: starter orgs get no Stripe customer');
+    return;
+  }
+  const since = new Date(env.STARTER_CUSTOMERS_SINCE);
+  if (Number.isNaN(since.getTime())) {
+    alert('stripe_starter_customer_failed', { step: 'config', error: 'STARTER_CUSTOMERS_SINCE is not an ISO-8601 time' });
+    return;
+  }
+  if (!env.STRIPE_SECRET_KEY) {
+    alert('stripe_starter_customer_failed', { step: 'config', error: 'STRIPE_SECRET_KEY is unbound' });
+    return;
+  }
+  const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
+  const report = await syncStarterCustomers(createStarterBillingWriter(env.STRIPE_SECRET_KEY), db, since);
+  if (report.failure) alert('stripe_starter_customer_failed', { ...report.failure });
+  console.log(`Starter customers: ${report.created} created of ${report.candidates} orgs found`);
+}
+
 export default Sentry.withSentry(sentryOptions, {
   async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -366,6 +404,10 @@ export default Sentry.withSentry(sentryOptions, {
   async scheduled(event: ScheduledController, env: Env, _ctx: ExecutionContext): Promise<void> {
     if (event.cron === STRIPE_RECONCILE_CRON) {
       await runStripeReconciliation(env);
+      return;
+    }
+    if (event.cron === STARTER_CUSTOMER_CRON) {
+      await runStarterCustomerSync(env);
       return;
     }
     await runReconciliation(env);

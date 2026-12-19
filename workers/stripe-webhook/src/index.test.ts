@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { verifyStripeSignature } from './verify';
-import worker, { STRIPE_RECONCILE_CRON, type Env } from './index';
+import worker, { STARTER_CUSTOMER_CRON, STRIPE_RECONCILE_CRON, type Env } from './index';
 import { HANDLED_EVENT_TYPES } from './events';
 import { REPLAY_WINDOW_MS } from '../../constants';
 import { hmacSignHex } from '../../lib/crypto';
@@ -934,5 +934,76 @@ describe('scheduled: daily Stripe reconciliation (S5)', () => {
     await runCron();
 
     expect(w.supabase.find('GET', 'webhook_dead_letters')).toBeDefined();
+  });
+});
+
+describe('scheduled: starter customers', () => {
+  const STARTER_ENV: Env = { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1', STARTER_CUSTOMERS_SINCE: '2026-12-19T00:00:00Z' };
+
+  /** One starter org with no customer; `organizations` answers its id to every read. */
+  const starterWorld = (stripe: (...args: unknown[]) => Promise<Response>) =>
+    world({ 'GET plans': okRows([{ stripe_price_id: 'price_starter' }]) }, stripe);
+
+  const stripeCreates = async (...args: unknown[]): Promise<Response> =>
+    String(args[0]).endsWith('/customers')
+      ? Response.json({ id: 'cus_new' })
+      : Response.json({ id: 'sub_new', customer: 'cus_new', status: 'active' });
+
+  it('does nothing while STARTER_CUSTOMERS_SINCE is unset', async () => {
+    const w = world();
+
+    await runCron({ ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, STARTER_CUSTOMER_CRON);
+
+    expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('STARTER_CUSTOMERS_SINCE unset'));
+    expect(w.supabase.requests).toEqual([]);
+    expect(w.stripeFetch).not.toHaveBeenCalled();
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('alerts on a STARTER_CUSTOMERS_SINCE that is not a time', async () => {
+    const w = world();
+
+    await runCron({ ...STARTER_ENV, STARTER_CUSTOMERS_SINCE: 'true' }, STARTER_CUSTOMER_CRON);
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_starter_customer_failed .*"step":"config".*ISO-8601/));
+    expect(w.supabase.requests).toEqual([]);
+    expect(w.stripeFetch).not.toHaveBeenCalled();
+  });
+
+  it('alerts when it is switched on with STRIPE_SECRET_KEY unbound', async () => {
+    const w = world();
+
+    await runCron({ ...STARTER_ENV, STRIPE_SECRET_KEY: undefined }, STARTER_CUSTOMER_CRON);
+
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_starter_customer_failed .*STRIPE_SECRET_KEY is unbound/));
+    expect(w.supabase.requests).toEqual([]);
+  });
+
+  it('creates the customer and subscription in Stripe and links the customer, and drains no dead letter', async () => {
+    const w = starterWorld(stripeCreates);
+
+    await runCron(STARTER_ENV, STARTER_CUSTOMER_CRON);
+
+    expect(w.stripeFetch.mock.calls.map(([url]) => String(url))).toEqual([
+      'https://api.stripe.com/v1/customers',
+      'https://api.stripe.com/v1/subscriptions',
+    ]);
+    expect(w.stripeFetch.mock.calls[0][1]).toMatchObject({ method: 'POST', headers: { authorization: 'Bearer sk_test_1' } });
+    expect(firstRow(w.supabase.find('PATCH', 'organizations'))).toEqual({ stripe_customer_id: 'cus_new' });
+    expect(w.trail()).toEqual(['GET plans', 'GET organizations', 'PATCH organizations']);
+    expect(logSpy).toHaveBeenCalledWith('Starter customers: 1 created of 1 orgs found');
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  it('alerts with the org and the step when Stripe refuses', async () => {
+    const w = starterWorld(async () => new Response('{}', { status: 403 }));
+
+    await runCron(STARTER_ENV, STARTER_CUSTOMER_CRON);
+
+    expect(errorSpy).toHaveBeenCalledWith(
+      expect.stringMatching(new RegExp(`^ALERT stripe_starter_customer_failed .*"step":"create_customer".*HTTP 403.*"orgId":"${ORG_ID}"`)),
+    );
+    expect(w.supabase.find('PATCH', 'organizations')).toBeUndefined();
+    expect(logSpy).toHaveBeenCalledWith('Starter customers: 0 created of 1 orgs found');
   });
 });
