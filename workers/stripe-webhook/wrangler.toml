@@ -27,6 +27,15 @@ preview_urls = false
 # Stripe webhook secret (set via: wrangler secret put STRIPE_WEBHOOK_SECRET)
 # Retrieve from Stripe Dashboard > Developers > Webhooks > Signing secret
 
+# GitHub Marketplace listing webhook secret, for POST /github-marketplace
+# (src/github-marketplace.ts). Unset, that route answers 503 and `/health` reports
+# `githubMarketplaceConfigured: false`. Production's value is Doppler prd
+# GITHUB_MARKETPLACE_WEBHOOK_SECRET, the one entered on the listing's webhook page:
+#   doppler secrets get GITHUB_MARKETPLACE_WEBHOOK_SECRET --project integrity-studio --config prd --plain \
+#     | tr -d '\n' | npx wrangler secret put GITHUB_MARKETPLACE_WEBHOOK_SECRET
+# The listing has one webhook and no test mode, so dev gets no deliveries; give
+# stripe-webhook-dev its own value, never prd's.
+
 # Supabase credentials (set via environment variables or wrangler secrets)
 # SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY must be configured
 
