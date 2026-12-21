@@ -968,3 +968,20 @@ Rows written under the old encoding can collide with new ones for ids containing
 **Priority:** P3 | `supabase/tests/api-key-*/fixture.sql`
 They run real Postgres and roles but not the migration chain, so they can drift from production. **Fix:** build the fixture from `supabase/migrations`.
 **Done:** `pg-harness.sh` `FROM_MIGRATIONS=1` builds the schema from `_lib/supabase-platform.sql` plus every earlier migration; fixtures are seeds only. Converted the five key suites and `provider-accounts`, `revoke-public-execute`, `drop-billing-rpcs`; all 17 suites pass and each converted suite fails on an empty migration. The real schema corrected four expectations (reader reach before the PUBLIC revoke, authenticated's resolvers, `quota_version` default 1, a signed-in subject for the organizations policy). The other nine suites were converted after (`FROM_MIGRATIONS` removed; every suite builds from the migrations), correcting judge-reader J2e, auth0-read-policies C2/C4/A2e and organization-hierarchy's policy follow-up.
+
+## Workers simplify review 2026-12-21 (WS01–WS05)
+
+Left open by the `/simplify` pass over `workers/` on branch `refactor/workers-simplify`. Each needs a decision or a change outside a behaviour-preserving cleanup, so they were filed rather than applied. That pass's fixes landed in `f5d454c`, `dd82847`, `a5383d7` and `1a7b551`: shared membership and caller helpers, handlers taking the router's caller and org row, lib helpers returning typed failures, and the KV rate-limit writes moved to `waitUntil`.
+
+### WS01: the Supabase client's failure carries its HTTP status only inside the message text
+**Priority:** P3 | `workers/lib/supabase.ts` `extractHttpError`; `workers/api-gateway/src/lib/dependency-span.ts` `supabaseErrorType`
+
+`extractHttpError` returns `` { ok: false, error: `HTTP ${status}: ${body}` } ``, and the gateway gets the status back by regex (`HTTP_STATUS_IN_ERROR = /^HTTP (\d{3})\b/`). Every decision that depends on the status reads it that way:
+- `isSupabaseRefusal` (`coded-errors.ts`) splits a 503 into `gateway_supabase_refused` and `gateway_supabase_unavailable`.
+- `isDependencyFailure` (`routes/provision.ts`) also checks for a 5xx prefix and the `_OTHER` transport sentinel.
+- `quota.ts` labels its `plan_unreadable` fail-open and its dependency span with it.
+- `verifyApiKey` passes the raw text through as `dependencyError` so that `verifyGatewayApiKey` can parse it.
+
+A transport failure has no status, so it reads as `_OTHER` only because the message happens not to start with `HTTP`. If the message format changes, every refusal silently reads as "down": it gets retried with `Retry-After` instead of paging an operator.
+
+**Fix:** add `status?: number` to the client's `ErrResult`, unset for a transport failure, and have `supabaseErrorType`, `isSupabaseRefusal` and `isDependencyFailure` read it. `VerifyApiKeyResult` then carries `dependencyStatus` instead of `dependencyError`. Keep `error`'s text unchanged, because logs and span attributes quote it. `refusal-codes.test.ts` pins every code these paths produce, so it is the regression check.
