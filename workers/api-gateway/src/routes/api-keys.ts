@@ -1,4 +1,4 @@
-import { ok, created, forbidden, notFound, badRequest, serviceUnavailable } from '../../../lib/http';
+import { ok, created, forbidden, notFound, badRequest, serviceUnavailable, HTTP_STATUS } from '../../../lib/http';
 import { generateApiKey, hashApiKeySecret } from '../../../lib/api-keys';
 import { safeParseJson, isJsonRequest } from '../../../lib/http/request';
 import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/types/request-bodies';
@@ -152,7 +152,6 @@ export async function handleCreateApiKey(
 
 /** Statuses on which Supabase refused this Worker's service key at the function (§ 2, Dependency refused us). */
 const REVOCATION_KEY_REFUSED = new Set([401, 403]);
-const STATUS_NOT_FOUND = 404;
 
 /**
  * Whether a non-2xx from `api-keys-revoke` means the dependency refused us (an operator must
@@ -166,7 +165,7 @@ const STATUS_NOT_FOUND = 404;
  */
 function revocationRefusedUs(status: number, bodyText: string): boolean {
   if (REVOCATION_KEY_REFUSED.has(status)) return true;
-  if (status !== STATUS_NOT_FOUND) return false;
+  if (status !== HTTP_STATUS.NOT_FOUND) return false;
   return !isFunctionErrorEnvelope(bodyText);
 }
 

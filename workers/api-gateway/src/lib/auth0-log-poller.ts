@@ -1,5 +1,6 @@
 import { Auth0LogSchema, type Auth0LogRow } from '../../../lib/types';
 import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
+import { HTTP_STATUS } from '../../../lib/http/status';
 import { insertAuth0LogRows, toAuth0LogRow, type Auth0LogStoreEnv } from './auth0-log-store';
 
 /**
@@ -34,8 +35,6 @@ export const CHECKPOINT_KEY = `${KV_PREFIX}checkpoint`;
 export const TOKEN_KEY = `${KV_PREFIX}mgmt_token`;
 /** Re-mint this long before the token's own expiry. */
 const TOKEN_EXPIRY_MARGIN_SECONDS = 300;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_UNAUTHORIZED = 401;
 
 export interface Auth0LogPollerEnv extends Auth0LogStoreEnv {
   /** Tenant domain, e.g. `tenant.us.auth0.com` — the same AUTH0_DOMAIN JWTs verify against. */
@@ -69,13 +68,13 @@ export async function pollAuth0Logs(env: Auth0LogPollerEnv): Promise<PollResult>
     pages += 1;
 
     if (!page.ok) {
-      if (page.status === HTTP_BAD_REQUEST && checkpoint) {
+      if (page.status === HTTP_STATUS.BAD_REQUEST && checkpoint) {
         console.error(`${LOG_PREFIX} checkpoint ${checkpoint} rejected (${page.reason}); restarting from the newest page`);
         await kv.delete(CHECKPOINT_KEY);
         checkpoint = null;
         continue;
       }
-      if (page.status === HTTP_UNAUTHORIZED) await kv.delete(TOKEN_KEY);
+      if (page.status === HTTP_STATUS.UNAUTHORIZED) await kv.delete(TOKEN_KEY);
       return fail(page.reason);
     }
 

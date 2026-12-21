@@ -5,6 +5,7 @@
 import { createSupabaseClient } from '../../../lib/supabase';
 import { effectivePlan } from '../../../lib/billing';
 import { MS_PER_SECOND } from '../../../lib/constants';
+import { HTTP_STATUS, RETRY_AFTER_HEADER } from '../../../lib/http/status';
 import { QUOTA_MINUTE_WINDOW_SECONDS } from '../durable-objects/quota';
 import { UNITS_PER_REQUEST, USAGE_METRIC_REQUESTS } from './usage-ledger';
 import { recordQuotaFailOpen } from './quota-fail-open';
@@ -285,10 +286,10 @@ export async function enforceOrgQuota(
       response: new Response(
         JSON.stringify({ error: { message: 'Too Many Requests', code: GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED, reason: quota.reason } }),
         {
-          status: 429,
+          status: HTTP_STATUS.TOO_MANY_REQUESTS,
           headers: {
             'Content-Type': 'application/json',
-            'Retry-After': String(retryAfter),
+            [RETRY_AFTER_HEADER]: String(retryAfter),
             ...rateLimitHeaders,
           },
         },

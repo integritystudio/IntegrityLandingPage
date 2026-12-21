@@ -19,6 +19,7 @@
  */
 
 import { MS_PER_MINUTE, MS_PER_SECOND, SECONDS_PER_MINUTE } from '../../../lib/constants';
+import { HTTP_STATUS } from '../../../lib/http/status';
 
 /** Length of the per-minute quota window. */
 export const QUOTA_MINUTE_WINDOW_SECONDS = SECONDS_PER_MINUTE;
@@ -139,7 +140,7 @@ export class QuotaDurableObject implements DurableObject {
       return this.handleRelease(request);
     }
 
-    return new Response('Not found', { status: 404 });
+    return new Response('Not found', { status: HTTP_STATUS.NOT_FOUND });
   }
 
   private async handleCheckAndReserve(request: Request): Promise<Response> {
@@ -154,7 +155,7 @@ export class QuotaDurableObject implements DurableObject {
       if (!orgId || !metricKey || units == null || units <= 0 || !requestId || !planKey || quotaVersion === undefined) {
         return new Response(
           JSON.stringify({ error: 'Missing required fields' }),
-          { status: 400, headers: { 'Content-Type': 'application/json' } },
+          { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': 'application/json' } },
         );
       }
 
@@ -232,7 +233,7 @@ export class QuotaDurableObject implements DurableObject {
             monthlyLimit: this.quota.monthlyLimit,
             minuteWindowResetsIn: this.minuteWindowResetsIn(now),
           }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
+          { status: HTTP_STATUS.OK, headers: { 'Content-Type': 'application/json' } },
         );
       }
 
@@ -256,7 +257,7 @@ export class QuotaDurableObject implements DurableObject {
           minuteWindowResetsIn: this.minuteWindowResetsIn(now),
         };
         return new Response(JSON.stringify(response), {
-          status: 429,
+          status: HTTP_STATUS.TOO_MANY_REQUESTS,
           headers: { 'Content-Type': 'application/json' },
         });
       }
@@ -273,7 +274,7 @@ export class QuotaDurableObject implements DurableObject {
           minuteWindowResetsIn: this.minuteWindowResetsIn(now),
         };
         return new Response(JSON.stringify(response), {
-          status: 429,
+          status: HTTP_STATUS.TOO_MANY_REQUESTS,
           headers: { 'Content-Type': 'application/json' },
         });
       }
@@ -298,14 +299,14 @@ export class QuotaDurableObject implements DurableObject {
       };
 
       return new Response(JSON.stringify(response), {
-        status: 200,
+        status: HTTP_STATUS.OK,
         headers: { 'Content-Type': 'application/json' },
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       return new Response(
         JSON.stringify({ error: message }),
-        { status: 400, headers: { 'Content-Type': 'application/json' } },
+        { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': 'application/json' } },
       );
     }
   }
@@ -344,9 +345,9 @@ export class QuotaDurableObject implements DurableObject {
     try {
       body = (await request.json()) as QuotaReleaseRequest;
     } catch {
-      return Response.json({ error: 'Malformed JSON' }, { status: 400 });
+      return Response.json({ error: 'Malformed JSON' }, { status: HTTP_STATUS.BAD_REQUEST });
     }
-    if (!body?.orgId || !body.requestId) return Response.json({ error: 'Missing required fields' }, { status: 400 });
+    if (!body?.orgId || !body.requestId) return Response.json({ error: 'Missing required fields' }, { status: HTTP_STATUS.BAD_REQUEST });
 
     const reservation = this.quota?.orgId === body.orgId ? this.quota.reservations?.[body.requestId] : undefined;
     const reservedAt = this.quota?.seenRequestIds[body.requestId];
@@ -397,7 +398,7 @@ export class QuotaDurableObject implements DurableObject {
     if (!this.quota) {
       return new Response(
         JSON.stringify({ status: 'uninitialized' }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
+        { status: HTTP_STATUS.OK, headers: { 'Content-Type': 'application/json' } },
       );
     }
 
@@ -416,7 +417,7 @@ export class QuotaDurableObject implements DurableObject {
         monthlyUsed: this.quota.monthlyUsed,
         minuteWindowExpiresIn: QUOTA_MINUTE_WINDOW_MS - (Date.now() - this.quota.minuteUsedAt),
       }),
-      { status: 200, headers: { 'Content-Type': 'application/json' } },
+      { status: HTTP_STATUS.OK, headers: { 'Content-Type': 'application/json' } },
     );
   }
 

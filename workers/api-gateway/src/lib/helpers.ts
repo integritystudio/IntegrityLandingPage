@@ -1,4 +1,4 @@
-import { unauthorized, errorResponse, serviceUnavailable, forbidden, notFound } from '../../../lib/http';
+import { unauthorized, errorResponse, serviceUnavailable, forbidden, notFound, HTTP_STATUS, RETRY_AFTER_HEADER } from '../../../lib/http';
 import { checkIdentityRateLimit } from './rate-limit';
 import { auth0JwtKey, auth0IssuerFor } from '../../../lib/auth';
 import type { JwtVerificationKey } from '../../../lib/auth';
@@ -12,7 +12,6 @@ import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from './coded-errors';
 
-const STATUS_TOO_MANY_REQUESTS = 429;
 
 export interface AuditLogEntry {
   organization_id?: string;
@@ -241,10 +240,10 @@ export async function resolveJwtRateLimited(
     return {
       ok: false,
       error: errorResponse(
-        STATUS_TOO_MANY_REQUESTS,
+        HTTP_STATUS.TOO_MANY_REQUESTS,
         'Too many requests',
         { retry_after_seconds: limit.retryAfterSeconds },
-        { headers: { 'Retry-After': retryAfter } },
+        { headers: { [RETRY_AFTER_HEADER]: retryAfter } },
         GATEWAY_ERROR_CODE.IDENTITY_RATE_LIMITED,
       ),
     };

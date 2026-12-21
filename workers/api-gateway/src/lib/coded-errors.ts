@@ -12,12 +12,10 @@ import { verifyApiKey, type VerifyApiKeyResult } from '../../../lib/api-keys';
 import { zodValidationError } from '../../../lib/validation';
 import type { SupabaseClient } from '../../../lib/supabase';
 import type { ZodError } from 'zod';
-import { errorResponse, serviceUnavailable } from '../../../lib/http';
+import { errorResponse, serviceUnavailable, HTTP_STATUS, RETRY_AFTER_HEADER } from '../../../lib/http';
 import { GATEWAY_ERROR_CODE, type GatewayErrorCode } from '../error-codes';
 import { supabaseErrorType } from './dependency-span';
 
-const STATUS_SERVICE_UNAVAILABLE = 503;
-const RETRY_AFTER_HEADER = 'Retry-After';
 
 /**
  * The `Retry-After` of a dependency that is down (docs/reliability/error-and-limit-handling.md in
@@ -47,7 +45,7 @@ export function dependencyRetryHeaders(): Record<string, string> {
 
 /** `serviceUnavailable` for a dependency that is down: the same body, with the fixed `Retry-After`. */
 export function dependencyUnavailable(message: string, code: DependencyDownCode): Response {
-  return errorResponse(STATUS_SERVICE_UNAVAILABLE, message, undefined, { headers: dependencyRetryHeaders() }, code);
+  return errorResponse(HTTP_STATUS.SERVICE_UNAVAILABLE, message, undefined, { headers: dependencyRetryHeaders() }, code);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -147,7 +145,7 @@ export async function verifyGatewayApiKey(
 ): Promise<VerifyApiKeyResult> {
   const result = await verifyApiKey(token, hmacSecret, sb);
   if (result.ok) return result;
-  const code = result.error.status !== STATUS_SERVICE_UNAVAILABLE
+  const code = result.error.status !== HTTP_STATUS.SERVICE_UNAVAILABLE
     ? GATEWAY_ERROR_CODE.API_KEY_INVALID
     : isSupabaseRefusal(result.dependencyError)
       ? GATEWAY_ERROR_CODE.SUPABASE_REFUSED

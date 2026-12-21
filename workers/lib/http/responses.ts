@@ -1,3 +1,5 @@
+import { CONTENT_TYPES, HTTP_STATUS } from './status';
+
 export type JsonValue =
   | string
   | number
@@ -8,11 +10,6 @@ export type JsonValue =
 
 export type JsonObject = Record<string, JsonValue>;
 
-const CONTENT_TYPES = {
-  json: 'application/json; charset=utf-8',
-  text: 'text/plain; charset=utf-8',
-  html: 'text/html; charset=utf-8',
-} as const;
 
 function withContentType(init: ResponseInit, contentType: string): Headers {
   const headers = new Headers(init.headers);
@@ -23,28 +20,28 @@ function withContentType(init: ResponseInit, contentType: string): Headers {
 export function json(data: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(data), {
     ...init,
-    headers: withContentType(init, CONTENT_TYPES.json),
+    headers: withContentType(init, CONTENT_TYPES.JSON),
   });
 }
 
 export function text(body: string, init: ResponseInit = {}): Response {
-  return new Response(body, { ...init, headers: withContentType(init, CONTENT_TYPES.text) });
+  return new Response(body, { ...init, headers: withContentType(init, CONTENT_TYPES.TEXT) });
 }
 
 export function html(body: string, init: ResponseInit = {}): Response {
-  return new Response(body, { ...init, headers: withContentType(init, CONTENT_TYPES.html) });
+  return new Response(body, { ...init, headers: withContentType(init, CONTENT_TYPES.HTML) });
 }
 
 export function ok(data: unknown, init: ResponseInit = {}): Response {
-  return json(data, { ...init, status: 200 });
+  return json(data, { ...init, status: HTTP_STATUS.OK });
 }
 
 export function created(data: unknown, init: ResponseInit = {}): Response {
-  return json(data, { ...init, status: 201 });
+  return json(data, { ...init, status: HTTP_STATUS.CREATED });
 }
 
 export function noContent(init: ResponseInit = {}): Response {
-  return new Response(null, { ...init, status: 204 });
+  return new Response(null, { ...init, status: HTTP_STATUS.NO_CONTENT });
 }
 
 /**

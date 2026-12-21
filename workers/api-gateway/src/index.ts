@@ -1,4 +1,4 @@
-import { ok, notFound, noContent, serverError, serviceUnavailable, buildCors } from '../../lib/http';
+import { ok, notFound, noContent, serverError, serviceUnavailable, buildCors, HTTP_STATUS, RETRY_AFTER_HEADER } from '../../lib/http';
 import { handleMe } from './routes/me';
 import { handleGetTeam, handleJoinTeam } from './routes/team';
 import { handleListOrgs, handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from './routes/orgs';
@@ -123,7 +123,7 @@ const CORS_ALLOW_HEADERS = 'Authorization, Content-Type';
  * IETF draft fields and the legacy X-RateLimit-* names kept for backward compatibility.
  */
 const CORS_EXPOSE_HEADERS =
-  'RateLimit-Policy, RateLimit, Retry-After, X-RateLimit-Remaining-Minute, X-RateLimit-Remaining-Monthly';
+  `RateLimit-Policy, RateLimit, ${RETRY_AFTER_HEADER}, X-RateLimit-Remaining-Minute, X-RateLimit-Remaining-Monthly`;
 
 // Emitted at most once per isolate so production logs are not flooded.
 let auth0Warned = false;
@@ -360,10 +360,10 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       return withSecurityHeaders(new Response(
         JSON.stringify({ error: { message: 'Too Many Requests', code: GATEWAY_ERROR_CODE.ORG_RATE_LIMITED } }),
         {
-          status: 429,
+          status: HTTP_STATUS.TOO_MANY_REQUESTS,
           headers: {
             'Content-Type': 'application/json',
-            'Retry-After': String(orgRateLimit.retryAfterSeconds),
+            [RETRY_AFTER_HEADER]: String(orgRateLimit.retryAfterSeconds),
             ...orgRateLimitRefusalHeaders(orgRateLimit.retryAfterSeconds),
           },
         },
