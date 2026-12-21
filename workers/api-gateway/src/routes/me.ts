@@ -1,5 +1,6 @@
 import { notFound, ok } from '../../../lib/http';
 import { createSupabaseClient } from '../../../lib/supabase';
+import { ACTIVE_MEMBERSHIP } from '../../../lib/types';
 import { resolveJwtRateLimited, type UserTokenOptions } from '../lib/helpers';
 import { supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
@@ -32,7 +33,6 @@ type SupabaseClient = ReturnType<typeof createSupabaseClient>;
 type OrgPlanResult = { ok: true; plan: string | null } | { ok: false; error: string };
 
 const USER_SELECT = 'id, auth0_id, email, name, created_at, default_organization_id';
-const ACTIVE_MEMBERSHIP = 'active';
 /** The plan of a user with no organization — the same answer `plan_to_api_key_tier` gives an unknown plan. */
 const DEFAULT_TIER = 'starter';
 

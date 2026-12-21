@@ -1,6 +1,6 @@
 import { createSupabaseClient } from '../../lib/supabase';
 import { isTerminalSubscriptionStatus, TERMINAL_SUBSCRIPTION_STATUSES, UNPAID_PLAN } from '../../lib/billing';
-import type { BillingStatus, ApiKeyTier } from '../../lib/types';
+import type { BillingStatus, ApiKeyTier, OrgType } from '../../lib/types';
 import { ApiKeyTierSchema } from '../../lib/types/schemas';
 import { DEAD_LETTER_INITIAL_RETRY_DELAY_MS, DEAD_LETTER_MAX_RETRIES } from '../../constants';
 
@@ -73,7 +73,7 @@ const ORG_IN_LIST_CHUNK = 100;
 /** `current_plan` values that mean the starter plan: its key, and `free`, the legacy alias and column default. */
 const STARTER_PLAN_VALUES = [UNPAID_PLAN, 'free'];
 /** Org types that hold billing. A parent organization sits above them and is never billed itself. */
-const BILLABLE_ORG_TYPES = ['personal', 'team'];
+const BILLABLE_ORG_TYPES: readonly OrgType[] = ['personal', 'team'];
 
 type OkVoid = { ok: true };
 type Err = { ok: false; error: string };
