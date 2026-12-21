@@ -6,7 +6,7 @@ import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { PLAN_SELECT, type PlanRow } from '../../../lib/entitlements';
 import { effectivePlan } from '../../../lib/billing';
-import { ACTIVE_MEMBERSHIP, type ApiKeyTier, type BillingStatus, type OrgMembership } from '../../../lib/types';
+import { ACTIVE_MEMBERSHIP, type ApiKeyTier, type BillingStatus, type OrgMembership, type OrgRole, type Organization } from '../../../lib/types';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
@@ -117,17 +117,10 @@ interface PreVerifyTokenOptions extends UserTokenOptions {
   supabaseUrl: string;
   serviceRoleKey: string;
   /**
-   * When set, verifies the caller belongs to this org before returning ok.
-   * Prevents an authenticated credential from a different org from spending this org's
-   * quota and polluting its usage ledger (UA08).
-   *
-   * API keys: verified by comparing the key's stored organization_id (cheap, no extra DB call).
-   * JWTs: verified by querying organization_memberships (one extra DB call). Fails open on
-   * DB errors — the route handlers re-check membership and still refuse an unauthorized caller
-   * (403, or 503 on the CR53 org routes when their own query fails too), but only after quota
-   * has already been consumed in that failure mode.
+   * The org the route names. The caller must belong to it before any quota is spent (UA08):
+   * an API key by its stored `organization_id`, a JWT by an active membership.
    */
-  orgId?: string;
+  orgId: string;
 }
 
 /**
@@ -151,57 +144,96 @@ export function requireHmacSecret(
 }
 
 /**
- * Verify the bearer token is authentic before consuming any quota.
- * Prevents unauthenticated callers from exhausting an org's quota via a
- * garbage token that passes the presence-only `requireBearerToken` check.
+ * Authenticate an `/v1/orgs/:id/*` caller and check it belongs to the org, before any quota is
+ * spent: a garbage token, or a credential of another org, never reaches the quota DO (UA08).
+ * Fails closed: a user or membership read that fails answers 503 here.
  *
- * - API keys (matching `int_live_…` format): verified via HMAC + DB lookup.
- * - JWTs: verified cryptographically (no DB call).
- *
- * Returns `{ ok: false; error }` for missing, invalid, or expired tokens.
+ * The answer is the resolved caller, which the router hands to the route handler in its
+ * {@link OrgRequestContext}, so no handler repeats this work.
  */
 export async function preVerifyToken(
   request: Request,
   opts: PreVerifyTokenOptions,
-): Promise<{ ok: true } | { ok: false; error: Response }> {
-  const tokenResult = await requireBearer(request);
-  if (!tokenResult.ok) return tokenResult;
-  const { token } = tokenResult;
-
-  if (parseApiKey(token).ok) {
-    const secret = requireHmacSecret(opts.hmacSecret);
-    if (!secret.ok) return secret;
-    const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-    const result = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
-    if (!result.ok) return result;
-    // UA08: refuse a cross-org API key before the quota DO is touched.
-    // The key row already carries organization_id — no extra DB call.
-    if (opts.orgId !== undefined && result.organizationId !== opts.orgId) {
+): Promise<{ ok: true; caller: OrgCaller } | { ok: false; error: Response }> {
+  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
+  const caller = await resolveKeyOrJwt(request, opts, sb);
+  if (!caller.ok) return caller;
+  if (caller.type === 'api_key') {
+    // The key row already carries organization_id: no extra read.
+    if (caller.organizationId !== opts.orgId) {
       return { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
     }
-    return { ok: true };
+    return { ok: true, caller };
   }
+  const member = await requireActiveMembership(sb, caller.userId, opts.orgId, 'auth', MEMBERSHIP_UNAVAILABLE_MESSAGE, 'role');
+  if (!member.ok) return member;
+  return { ok: true, caller: { ...caller, role: member.membership.role } };
+}
 
-  const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
-  if (!jwtResult.ok) return jwtResult;
+/** An `/v1/orgs/:id/*` caller as the router resolved it: an org API key, or a member's JWT with their role. */
+export type OrgCaller =
+  | { type: 'jwt'; sub: string; userId: string; keyId: null; role: OrgRole }
+  | { type: 'api_key'; userId: string; organizationId: string; keyId: string };
 
-  // UA08: for JWT callers, verify org membership before the quota DO is touched.
-  // Fails closed: a user or membership read that fails answers 503 here, so no handler,
-  // present or future, is relied on to repeat the check during a database outage.
-  if (opts.orgId !== undefined) {
-    const sub = jwtResult.payload.sub;
-    if (!sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
-    const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-    const user = await lookUpUser(sub, sb);
-    if (user.outcome === 'unavailable') return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, user.error) };
-    if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
-    // Only existence matters here, so the read selects one column.
-    const membership = await requireActiveMembership(sb, user.userId, opts.orgId, 'auth', MEMBERSHIP_UNAVAILABLE_MESSAGE, 'user_id');
-    if (!membership.ok) return membership;
+/** The `organizations` columns the org routes and the quota check read, in the one request the router makes. */
+export const ORG_CONTEXT_SELECT = 'id, slug, name, billing_status, current_plan, quota_version, stripe_customer_id';
+export type OrgContextRow = Organization & { stripe_customer_id: string | null };
+
+/** The router's read of the org row, telling "no such org" apart from a read that failed. */
+export type OrgRowRead =
+  | { status: 'found'; org: OrgContextRow }
+  | { status: 'missing' }
+  | { status: 'failed'; error: string };
+
+/**
+ * What the router resolved for an `/v1/orgs/:id/*` request before dispatching it: the org, the
+ * authenticated caller (already checked to belong to it), and the org row. Handlers take it
+ * instead of re-verifying the token and re-reading the membership and the org.
+ */
+export interface OrgRequestContext {
+  orgId: string;
+  caller: OrgCaller;
+  org: OrgRowRead;
+}
+
+/** Read the org row once for the request. */
+export async function readOrgRow(sb: SupabaseClient, orgId: string): Promise<OrgRowRead> {
+  const result = await sb.query<OrgContextRow>('organizations', {
+    select: ORG_CONTEXT_SELECT,
+    filters: [{ column: 'id', operator: 'eq', value: orgId }],
+    limit: 1,
+  });
+  if (!result.ok) return { status: 'failed', error: result.error };
+  return result.data.length > 0 ? { status: 'found', org: result.data[0] } : { status: 'missing' };
+}
+
+/**
+ * The org row a handler needs, or its refusal: 503 when the read failed, a dependency outage
+ * and never "not found", which a caller takes as final; 404 `ORG_NOT_FOUND` when no row matched.
+ */
+export function requireOrgRow(ctx: Pick<OrgRequestContext, 'orgId' | 'org'>): LoadResult<OrgContextRow> {
+  const { org } = ctx;
+  if (org.status === 'found') return { ok: true, data: org.org };
+  if (org.status === 'failed') {
+    console.error('[orgs] organizations lookup failed for org', ctx.orgId, org.error);
+    return { ok: false, error: supabaseFailure('Organization query failed', org.error) };
   }
+  return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
+}
 
-  return { ok: true };
+/**
+ * The caller's JWT identity, for a route only a signed-in member may use. An API key is refused
+ * with a reason, 403 `USER_SESSION_REQUIRED`, rather than a JWT-shaped 401 ([[CR22]]).
+ */
+export function requireUserSession(
+  caller: OrgCaller,
+  operation: string,
+): { ok: true; caller: Extract<OrgCaller, { type: 'jwt' }> } | { ok: false; error: Response } {
+  if (caller.type === 'jwt') return { ok: true, caller };
+  return {
+    ok: false,
+    error: forbidden(`${operation} requires a user session; API keys are not accepted`, undefined, GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED),
+  };
 }
 
 /**
@@ -416,6 +448,14 @@ export async function loadPlan(sb: SupabaseClient, planKey: string | null | unde
     return null;
   }
   return result.data;
+}
+
+/** `loadPlan` for an org row already in hand, resolved through `effectivePlan` (CR37). */
+export function loadPlanForOrg(
+  sb: SupabaseClient,
+  org: { current_plan?: ApiKeyTier | null; billing_status?: BillingStatus | null } | null,
+): Promise<PlanRow | null> {
+  return loadPlan(sb, effectivePlan(org?.current_plan, org?.billing_status));
 }
 
 /**

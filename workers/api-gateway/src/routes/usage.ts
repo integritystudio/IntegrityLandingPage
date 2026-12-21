@@ -1,16 +1,15 @@
 import { ok } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Entitlement, UsageBucket as UsageBucketBase } from '../../../lib/types';
-import type { EntitlementMap } from '../../../lib/entitlements';
-import { assertCallerOrgAccess, buildEntitlementMap, loadOrgPlan, resolveKeyOrJwt, type UserTokenOptions, type LoadResult } from '../lib/helpers';
+import type { EntitlementMap, PlanRow } from '../../../lib/entitlements';
+import { buildEntitlementMap, loadOrgPlan, loadPlanForOrg, type LoadResult, type OrgRequestContext, type OrgRowRead } from '../lib/helpers';
 import { getQuotaStatus, type QuotaStatusResponse } from '../lib/quota';
 import { supabaseFailure } from '../lib/coded-errors';
 
 // SupabaseRow requires an index signature; UsageBucketBase does not include one.
 type UsageBucket = UsageBucketBase & Record<string, unknown>;
 
-interface UsageHandlerOptions extends UserTokenOptions {
-  hmacSecret?: string;
+interface UsageHandlerOptions {
   supabaseUrl: string;
   serviceRoleKey: string;
 }
@@ -77,12 +76,17 @@ export async function loadUsageSummary(sb: SupabaseClient, orgId: string): Promi
 }
 
 /** An org's plan projection overlaid with its explicit `entitlements` rows (UA01). */
-export async function loadEntitlements(sb: SupabaseClient, orgId: string): Promise<LoadResult<EntitlementsPayload>> {
+export async function loadEntitlements(
+  sb: SupabaseClient,
+  orgId: string,
+  /** The org row the router already read for a customer request; the staff twin reads its own. */
+  org?: OrgRowRead,
+): Promise<LoadResult<EntitlementsPayload>> {
   const [result, plan] = await Promise.all([
     sb.query<Entitlement>('entitlements', {
       filters: [{ column: 'organization_id', operator: 'eq', value: orgId }],
     }),
-    loadOrgPlan(sb, orgId),
+    org ? planForRead(sb, orgId, org) : loadOrgPlan(sb, orgId),
   ]);
 
   if (!result.ok) {
@@ -90,6 +94,13 @@ export async function loadEntitlements(sb: SupabaseClient, orgId: string): Promi
   }
 
   return { ok: true, data: { org_id: orgId, entitlements: buildEntitlementMap(result.data, plan) } };
+}
+
+/** `loadOrgPlan`'s answer for a row already read: null for a missing org or a failed read (logged). */
+function planForRead(sb: SupabaseClient, orgId: string, read: OrgRowRead): Promise<PlanRow | null> {
+  if (read.status === 'found') return loadPlanForOrg(sb, read.org);
+  if (read.status === 'failed') console.error('[entitlements] organization lookup failed for', orgId, read.error);
+  return Promise.resolve(null);
 }
 
 /**
@@ -107,52 +118,21 @@ export async function loadQuotaStatus(doNamespace: DurableObjectNamespace, orgId
   }
 }
 
-export async function handleUsageSummary(
-  request: Request,
-  orgId: string,
-  opts: UsageHandlerOptions,
-): Promise<Response> {
+// The router has authenticated the caller (an API key of this org, or a member's JWT) and read
+// the org row; these handlers take what it resolved (OrgRequestContext).
+
+export async function handleUsageSummary(ctx: OrgRequestContext, opts: UsageHandlerOptions): Promise<Response> {
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-
-  const auth = await resolveKeyOrJwt(request, opts, sb);
-  if (!auth.ok) return auth.error;
-
-  const access = await assertCallerOrgAccess(auth, orgId, sb, 'usage');
-  if (!access.ok) return access.error;
-
-  const summary = await loadUsageSummary(sb, orgId);
+  const summary = await loadUsageSummary(sb, ctx.orgId);
   return summary.ok ? ok(summary.data) : summary.error;
 }
 
-export async function handleOrgEntitlements(
-  request: Request,
-  orgId: string,
-  opts: UsageHandlerOptions,
-): Promise<Response> {
+export async function handleOrgEntitlements(ctx: OrgRequestContext, opts: UsageHandlerOptions): Promise<Response> {
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-
-  const auth = await resolveKeyOrJwt(request, opts, sb);
-  if (!auth.ok) return auth.error;
-
-  const access = await assertCallerOrgAccess(auth, orgId, sb, 'usage');
-  if (!access.ok) return access.error;
-
-  const entitlements = await loadEntitlements(sb, orgId);
+  const entitlements = await loadEntitlements(sb, ctx.orgId, ctx.org);
   return entitlements.ok ? ok(entitlements.data) : entitlements.error;
 }
 
-export async function handleQuotaStatus(
-  request: Request,
-  orgId: string,
-  opts: QuotaStatusHandlerOptions,
-): Promise<Response> {
-  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-
-  const auth = await resolveKeyOrJwt(request, opts, sb);
-  if (!auth.ok) return auth.error;
-
-  const access = await assertCallerOrgAccess(auth, orgId, sb, 'usage');
-  if (!access.ok) return access.error;
-
-  return ok(await loadQuotaStatus(opts.doNamespace, orgId));
+export async function handleQuotaStatus(ctx: OrgRequestContext, opts: QuotaStatusHandlerOptions): Promise<Response> {
+  return ok(await loadQuotaStatus(opts.doNamespace, ctx.orgId));
 }

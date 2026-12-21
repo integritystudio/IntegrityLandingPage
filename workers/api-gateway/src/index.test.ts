@@ -39,7 +39,7 @@ function preCheckRead(input: RequestInfo | URL, init?: RequestInit): Response | 
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   if ((init?.method ?? 'GET') !== 'GET') return undefined;
   if (url.includes('/rest/v1/users')) return Response.json([{ id: PRE_CHECK_USER_ID, email: 'user@example.com' }]);
-  if (url.includes('/rest/v1/organization_memberships') && url.includes('select=user_id')) return Response.json([{ user_id: PRE_CHECK_USER_ID }]);
+  if (url.includes('/rest/v1/organization_memberships') && url.includes('select=role')) return Response.json([{ role: 'owner' }]);
   return undefined;
 }
 
@@ -312,7 +312,7 @@ describe('api-gateway', () => {
 
       // JWT passes, quota passes → route executes → Supabase unreachable in test → 500 or similar
       expect([200, 401, 403, 404, 500, 503]).toContain(res.status);
-      expect(quotaLib.enforceOrgQuota).toHaveBeenCalledWith('org-123', expect.any(Object), { chargeMonthly: true });
+      expect(quotaLib.enforceOrgQuota).toHaveBeenCalledWith('org-123', expect.any(Object), expect.objectContaining({ chargeMonthly: true }));
     });
 
     it('allows through (fail-open) when quota DO is unavailable', async () => {
@@ -401,7 +401,7 @@ describe('usage ledger on org routes', () => {
     );
     await Promise.all(pending);
 
-    expect(enforce).toHaveBeenCalledWith('org-123', expect.anything(), { chargeMonthly: true });
+    expect(enforce).toHaveBeenCalledWith('org-123', expect.anything(), expect.objectContaining({ chargeMonthly: true }));
     expect(captured).toHaveLength(1);
     const [row] = captured;
     expect(row.organization_id).toBe('org-123');
@@ -429,7 +429,7 @@ describe('usage ledger on org routes', () => {
     );
     await Promise.all(pending);
 
-    expect(enforce).toHaveBeenCalledWith('org-123', expect.anything(), { chargeMonthly: false });
+    expect(enforce).toHaveBeenCalledWith('org-123', expect.anything(), expect.objectContaining({ chargeMonthly: false }));
     expect(captured).toHaveLength(0);
   });
 

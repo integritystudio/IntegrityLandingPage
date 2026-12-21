@@ -10,8 +10,7 @@ import {
   ADMIN_STAFF_ONLY,
   ADMIN_ORG_SELECT,
 } from './admin';
-import { handleOrgBillingStatus } from './orgs';
-import { handleUsageSummary, handleOrgEntitlements, handleQuotaStatus } from './usage';
+import { handleOrgBillingStatus, handleUsageSummary, handleOrgEntitlements, handleQuotaStatus } from '../test-support/routed';
 import {
   createSupabaseFetchStub,
   createdRows,

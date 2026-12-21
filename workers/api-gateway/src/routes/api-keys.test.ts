@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
-import { handleCreateApiKey, handleRevokeApiKey } from './api-keys';
+import { handleCreateApiKey, handleRevokeApiKey } from '../test-support/routed';
 import { hashApiKeySecret, parseApiKey, API_KEY_REGEX } from '../../../lib/api-keys';
 import { MS_PER_DAY } from '../../../lib/constants';
 import {

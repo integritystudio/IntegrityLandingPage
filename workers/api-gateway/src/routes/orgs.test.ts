@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeAll, type Mock } from 'vitest';
 import Stripe from 'stripe';
-import { handleListOrgs, handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from './orgs';
+import * as orgRoutes from './orgs';
+import { handleListOrgs } from './orgs';
+import { ORG_CONTEXT_SELECT, type OrgRequestContext } from '../lib/helpers';
+import { handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from '../test-support/routed';
 import type { Entitlement, Organization, OrgMembership, OrgRole } from '../../../lib/types';
 import {
   createSupabaseFetchStub,
@@ -21,9 +24,6 @@ const OTHER_ORG_ID = 'org-id-2';
 const AUTH0_SUB = 'auth0|test-subject';
 const USER_ID = 'user-id-1';
 const RETURN_URL = 'https://app.integritystudio.ai/#/billing';
-const API_KEY_TOKEN = 'int_live_abc12345_0123456789abcdef';
-// An obtk_ key is still a key: billing routes owe it the same 403, not a JWT-shaped 401.
-const OBTOOL_KEY_TOKEN = `obtk_${'a3b04102'}${'f'.repeat(56)}`;
 
 const makeOrg = (overrides: Partial<Organization> = {}): Organization => ({
   id: ORG_ID,
@@ -249,7 +249,7 @@ describe('GET /v1/orgs/:orgId/billing-status', () => {
     expect(body.role).toBe('owner');
 
     const params = stub.find('GET', 'organizations')!.url.searchParams;
-    expect(params.get('select')).toBe('id, billing_status, current_plan, quota_version, stripe_customer_id');
+    expect(params.get('select')).toBe(ORG_CONTEXT_SELECT);
     expect(params.get('id')).toBe(`eq.${ORG_ID}`);
   });
 
@@ -340,6 +340,7 @@ function billingGates(
   operation: string,
   makeRequest: (token?: string) => Request,
   callHandler: (req: Request) => Promise<Response>,
+  callWithContext: (ctx: OrgRequestContext) => Promise<Response>,
 ): void {
   const expectForbidden = async (res: Response, message: string) => {
     expect(res.status).toBe(403);
@@ -354,14 +355,15 @@ function billingGates(
     expect(stub.requests).toHaveLength(0);
   });
 
-  // Widening parseApiKey (UA07) fixed the obtk_ row: it used to miss the key
-  // check, fall through to resolveJwt and get "Invalid JWT format" instead.
-  it.each([
-    ['a legacy key', API_KEY_TOKEN],
-    ['an obtk_ key', OBTOOL_KEY_TOKEN],
-  ])('returns 403 for %s rather than an opaque 401', async (_label, token) => {
+  // The router resolved the caller as an org API key (either format, UA07): the route says
+  // keys cannot do this, rather than answering a JWT-shaped 401, and touches nothing.
+  it('returns 403 for an API key rather than an opaque 401', async () => {
     const stub = stubSupabase({});
-    const res = await callHandler(makeRequest(token));
+    const res = await callWithContext({
+      orgId: ORG_ID,
+      caller: { type: 'api_key', userId: USER_ID, organizationId: ORG_ID, keyId: 'key-1' },
+      org: { status: 'found', org: { ...makeOrg(), stripe_customer_id: 'cus_123' } },
+    });
     await expectForbidden(res, `${operation} requires a user session; API keys are not accepted`);
     expect(stub.requests).toHaveLength(0);
   });
@@ -388,6 +390,7 @@ describe('POST /v1/orgs/:id/billing-portal', () => {
       ? authedRequest(`/v1/orgs/${ORG_ID}/billing-portal`, token, 'POST')
       : new Request(`https://api.test/v1/orgs/${ORG_ID}/billing-portal`, { method: 'POST' }),
     (req) => handleBillingPortal(req, ORG_ID, makePortalOpts()),
+    (ctx) => orgRoutes.handleBillingPortal(ctx, makePortalOpts()),
   );
 
   it('returns 404 when org has no stripe_customer_id', async () => {
@@ -548,6 +551,7 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
         body: JSON.stringify({ plan: 'growth' }),
       }),
     (req) => handleCreateCheckoutSession(req, ORG_ID, makeCheckoutOpts()),
+    (ctx) => orgRoutes.handleCreateCheckoutSession(checkoutRequest('unused'), ctx, makeCheckoutOpts()),
   );
 
   it('returns 400 when plan is missing', async () => {

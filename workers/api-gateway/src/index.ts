@@ -18,9 +18,9 @@ import { handleAuth0Logs } from './routes/auth0-logs';
 import { handleProvision, PROVISION_ROUTE } from './routes/provision';
 import { pollAuth0Logs } from './lib/auth0-log-poller';
 import { QuotaDurableObject } from './durable-objects/quota';
-import { enforceOrgQuota } from './lib/quota';
+import { enforceOrgQuota, readOrgRowTraced } from './lib/quota';
 import { contextTracer } from './lib/dependency-span';
-import { preVerifyToken } from './lib/helpers';
+import { preVerifyToken, type OrgRequestContext } from './lib/helpers';
 import { checkOrgRateLimit, orgRateLimitRefusalHeaders } from './lib/rate-limit';
 import { meteredRoute, recordMeteredRequest } from './lib/usage-ledger';
 import { chargesMonthlyQuota, matchAdminOrgRoute, matchOrgRoute } from './lib/org-routes';
@@ -323,10 +323,9 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const subPath = orgMatch[2] ?? '';
     const startedAt = Date.now();
 
-    // Verify the bearer token is authentic before consuming any quota.
-    // An invalid or missing token returns 401 without touching the quota DO,
-    // preventing unauthenticated callers from exhausting an org's quota.
-    // UA08: pass orgId so cross-org credentials are refused before quota is consumed.
+    // Authenticate the caller and check it belongs to the org before consuming any quota (UA08):
+    // a missing or invalid token, or another org's credential, never reaches the quota DO.
+    // The resolved caller is handed to the handler below.
     const preAuth = await preVerifyToken(request, { ...machineRouteOpts, orgId });
     if (!preAuth.ok) return preAuth.error;
 
@@ -371,8 +370,13 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // CR58: usage and quota reads still take this check, for the per-minute limit and
     // so the DO applies any month rollover or plan change before /quota/status reads it.
     const chargeMonthly = chargesMonthlyQuota(request.method, subPath);
-    const quota = await enforceOrgQuota(orgId, quotaOpts, { chargeMonthly, tracer: contextTracer(ctx) });
+    const tracer = contextTracer(ctx);
+    // One read of the org row serves the quota check and the handler.
+    const org = await readOrgRowTraced(quotaOpts, orgId, tracer);
+    const quota = await enforceOrgQuota(orgId, quotaOpts, { chargeMonthly, tracer, org });
     if (!quota.ok) return quota.response;
+    // What the router resolved, so no handler re-verifies the token or re-reads the membership or the org.
+    const orgCtx: OrgRequestContext = { orgId, caller: preAuth.caller, org };
 
     // UA01: the quota DO reserved one unit for this request; write the same unit
     // to `usage_events` (→ `usage_buckets_daily` via trigger) so what is enforced
@@ -399,37 +403,37 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
 
     switch (route) {
       case 'dashboard':
-        return withRateLimitHeaders(await handleOrgDashboard(request, orgId, routeOpts));
+        return withRateLimitHeaders(await handleOrgDashboard(orgCtx, routeOpts));
       case 'billingStatus':
-        return withRateLimitHeaders(await handleOrgBillingStatus(request, orgId, routeOpts));
+        return withRateLimitHeaders(await handleOrgBillingStatus(orgCtx, routeOpts));
       case 'usageSummary':
-        return withRateLimitHeaders(await handleUsageSummary(request, orgId, machineRouteOpts));
+        return withRateLimitHeaders(await handleUsageSummary(orgCtx, routeOpts));
       case 'entitlements':
-        return withRateLimitHeaders(await handleOrgEntitlements(request, orgId, machineRouteOpts));
+        return withRateLimitHeaders(await handleOrgEntitlements(orgCtx, routeOpts));
       case 'quotaStatus':
-        return withRateLimitHeaders(await handleQuotaStatus(request, orgId, { ...machineRouteOpts, doNamespace: env.QUOTA_DO }));
+        return withRateLimitHeaders(await handleQuotaStatus(orgCtx, { ...routeOpts, doNamespace: env.QUOTA_DO }));
       case 'billingPortal':
-        return withRateLimitHeaders(await handleBillingPortal(request, orgId, {
+        return withRateLimitHeaders(await handleBillingPortal(orgCtx, {
           ...routeOpts,
           stripeSecretKey: env.STRIPE_SECRET_KEY,
           returnUrl: `${env.APP_URL ?? APP_URL_FALLBACK}/#/billing`,
           waitUntil,
         }));
       case 'checkoutSession':
-        return withRateLimitHeaders(await handleCreateCheckoutSession(request, orgId, {
+        return withRateLimitHeaders(await handleCreateCheckoutSession(request, orgCtx, {
           ...routeOpts,
           stripeSecretKey: env.STRIPE_SECRET_KEY,
           appBaseUrl: env.APP_URL ?? APP_URL_FALLBACK,
           waitUntil,
         }));
       case 'createApiKey':
-        return withRateLimitHeaders(await handleCreateApiKey(request, orgId, machineRouteOpts));
+        return withRateLimitHeaders(await handleCreateApiKey(request, orgCtx, machineRouteOpts));
       case undefined:
         break;
     }
 
     if (revokeKeyId !== undefined) {
-      return withRateLimitHeaders(await handleRevokeApiKey(request, orgId, revokeKeyId, machineRouteOpts));
+      return withRateLimitHeaders(await handleRevokeApiKey(orgCtx, revokeKeyId, machineRouteOpts));
     }
   }
 

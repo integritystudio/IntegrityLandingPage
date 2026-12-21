@@ -4,11 +4,11 @@ import { safeParseJson, isJsonRequest } from '../../../lib/http/request';
 import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/types/request-bodies';
 import { createSupabaseClient } from '../../../lib/supabase';
 import type { ApiKey, OrgRole } from '../../../lib/types';
-import { requireActiveMembership, resolveJwt, resolveUserId, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
+import { requireUserSession, writeAuditLog, requireHmacSecret, type OrgCaller, type OrgRequestContext } from '../lib/helpers';
 import { codedValidationError, dependencyUnavailable, supabaseFailure, SUPABASE_KEY_REFUSED_STATUSES } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
-interface ApiKeysHandlerOptions extends UserTokenOptions {
+interface ApiKeysHandlerOptions {
   hmacSecret?: string;
   supabaseUrl: string;
   serviceRoleKey: string;
@@ -17,27 +17,30 @@ interface ApiKeysHandlerOptions extends UserTokenOptions {
 /** Roles that may create or revoke org API keys (viewers and billing-only roles excluded). */
 const API_KEY_ROLES: OrgRole[] = ['owner', 'admin', 'member'];
 
+/**
+ * A signed-in member with a key-managing role. The router has authenticated the caller and
+ * checked membership; an API key cannot mint or revoke keys.
+ */
+function authorizeKeyManagement(caller: OrgCaller): ReturnType<typeof requireUserSession> {
+  const session = requireUserSession(caller, 'Managing API keys');
+  if (!session.ok) return session;
+  if (!API_KEY_ROLES.includes(session.caller.role)) {
+    return { ok: false, error: forbidden('Insufficient role to manage API keys', undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT) };
+  }
+  return session;
+}
+
 export async function handleCreateApiKey(
   request: Request,
-  orgId: string,
+  ctx: OrgRequestContext,
   opts: ApiKeysHandlerOptions,
 ): Promise<Response> {
-  const auth = await resolveJwt(request, auth0VerifyParams(opts));
+  const { orgId } = ctx;
+  const auth = authorizeKeyManagement(ctx.caller);
   if (!auth.ok) return auth.error;
+  const user = auth.caller;
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-
-  // organization_memberships.user_id is the internal uuid, not the Auth0 sub, so the
-  // user row has to be resolved before membership can be checked.
-  const user = await resolveUserId(auth.sub, sb);
-  if (!user.ok) return user.error;
-
-  const membershipResult = await requireActiveMembership(sb, user.userId, orgId, 'api-keys');
-  if (!membershipResult.ok) return membershipResult.error;
-
-  if (!API_KEY_ROLES.includes(membershipResult.membership.role)) {
-    return forbidden('Insufficient role to manage API keys', undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT);
-  }
 
   // The body is optional: a bodiless request mints a key named 'Default' with no expiry.
   let body: CreateApiKeyBody = {};
@@ -129,25 +132,16 @@ function isFunctionErrorEnvelope(bodyText: string): boolean {
 }
 
 export async function handleRevokeApiKey(
-  request: Request,
-  orgId: string,
+  ctx: OrgRequestContext,
   keyId: string,
   opts: ApiKeysHandlerOptions,
 ): Promise<Response> {
-  const auth = await resolveJwt(request, auth0VerifyParams(opts));
+  const { orgId } = ctx;
+  const auth = authorizeKeyManagement(ctx.caller);
   if (!auth.ok) return auth.error;
+  const user = auth.caller;
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-
-  const user = await resolveUserId(auth.sub, sb);
-  if (!user.ok) return user.error;
-
-  const membershipResult = await requireActiveMembership(sb, user.userId, orgId, 'api-keys');
-  if (!membershipResult.ok) return membershipResult.error;
-
-  if (!API_KEY_ROLES.includes(membershipResult.membership.role)) {
-    return forbidden('Insufficient role to manage API keys', undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT);
-  }
 
   const keyResult = await sb.query<ApiKey>('api_keys', {
     filters: [
@@ -203,7 +197,7 @@ export async function handleRevokeApiKey(
     target_type: 'api_key',
     target_id: keyId,
     new_values: { status: 'revoked', revoked_at: revokedAt },
-    metadata: { actor_auth0_id: auth.sub },
+    metadata: { actor_auth0_id: user.sub },
   });
 
   return ok({ id: keyId, status: 'revoked', revoked_at: revokedAt });

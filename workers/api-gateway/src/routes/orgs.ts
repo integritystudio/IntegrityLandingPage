@@ -2,12 +2,11 @@ import Stripe from 'stripe';
 import { ok, badRequest, conflict, forbidden, notFound, serverError, serviceUnavailable } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import { safeParseJson } from '../../../lib/http/request';
-import { parseApiKey } from '../../../lib/api-keys';
 import { ACTIVE_MEMBERSHIP, type Organization, type OrgRole, type OrgMembership, type Entitlement, type ApiKeyTier } from '../../../lib/types';
 import { effectivePlan, orgCustomerIdempotencyKey, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
-import { requireActiveMembership, resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
-import { dependencyUnavailable, requireBearer, supabaseFailure } from '../lib/coded-errors';
+import { readOrgRow, requireOrgRow, requireUserSession, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, resolveUserId, type OrgCaller, type OrgContextRow, type OrgRequestContext, type UserTokenOptions, type LoadResult } from '../lib/helpers';
+import { dependencyUnavailable, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface OrgsHandlerOptions extends UserTokenOptions {
@@ -26,8 +25,6 @@ export interface BillingStatusPayload {
   has_billing_account: boolean;
 }
 
-const BILLING_STATUS_SELECT = 'id, billing_status, current_plan, quota_version, stripe_customer_id';
-
 interface BillingPortalHandlerOptions extends OrgsHandlerOptions {
   stripeSecretKey: string;
   returnUrl: string;
@@ -45,47 +42,22 @@ interface CheckoutSessionHandlerOptions extends OrgsHandlerOptions {
 const BILLING_ROLES: OrgRole[] = ['owner', 'billing_admin'];
 
 /**
- * Shared auth gate for the billing routes: each requires a user session holding a
- * billing-capable role on the target org, and each must reject API keys explicitly.
- * `preVerifyToken` in index.ts accepts key-shaped tokens, so without the parseApiKey
- * check a key-authenticated caller falls through to `resolveJwt` and gets an opaque
- * 401 instead of "keys can't do this" ([[CR22]]).
+ * Shared gate for the billing routes: each requires a user session holding a billing-capable
+ * role on the org. The router has already authenticated the caller and checked membership;
+ * an API key is refused here with a reason rather than a JWT-shaped 401 ([[CR22]]).
  *
- * `operation` is interpolated into the two 403 messages so each route keeps its own
- * wording — 'Billing portal' reproduces the strings `handleBillingPortal` returned
- * before this was extracted, which orgs.test.ts asserts on verbatim.
+ * `operation` is interpolated into the two 403 messages so each route keeps its own wording.
  */
-async function authorizeBillingRequest(
-  request: Request,
-  orgId: string,
-  opts: OrgsHandlerOptions,
-  sb: SupabaseClient,
+function authorizeBillingRequest(
+  caller: OrgCaller,
   operation: string,
-): Promise<{ ok: true; sub: string } | { ok: false; error: Response }> {
-  const tokenResult = await requireBearer(request);
-  if (!tokenResult.ok) return { ok: false, error: tokenResult.error };
-  if (parseApiKey(tokenResult.token).ok) {
-    return {
-      ok: false,
-      error: forbidden(`${operation} requires a user session; API keys are not accepted`, undefined, GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED),
-    };
-  }
-
-  const auth = await resolveJwt(request, auth0VerifyParams(opts));
-  if (!auth.ok) return { ok: false, error: auth.error };
-
-  const user = await resolveUserId(auth.sub, sb);
-  if (!user.ok) return { ok: false, error: user.error };
-
-  const member = await requireActiveMembership(sb, user.userId, orgId, 'orgs');
-  if (!member.ok) return member;
-  const { membership } = member;
-
-  if (!BILLING_ROLES.includes(membership.role)) {
+): { ok: true; sub: string } | { ok: false; error: Response } {
+  const session = requireUserSession(caller, operation);
+  if (!session.ok) return session;
+  if (!BILLING_ROLES.includes(session.caller.role)) {
     return { ok: false, error: forbidden(`${operation} requires owner or billing_admin role`, undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT) };
   }
-
-  return { ok: true, sub: auth.sub };
+  return { ok: true, sub: session.caller.sub };
 }
 
 async function loadUserMemberships(
@@ -142,56 +114,25 @@ export async function handleListOrgs(
   return ok({ organizations: orgsResult.data });
 }
 
-/**
- * The answer to an `organizations` read that failed: a dependency outage (503), never
- * "not found", which a caller takes as final.
- */
-function organizationsQueryFailed(orgId: string, error: string): Response {
-  console.error('[orgs] organizations lookup failed for org', orgId, error);
-  return supabaseFailure('Organization query failed', error);
-}
-
-/** One `organizations` row by id: 503 when the read fails, 404 `ORG_NOT_FOUND` when none matches. */
-async function loadOrgRow<T extends Record<string, unknown>>(
-  sb: SupabaseClient,
-  orgId: string,
-  select: string,
-): Promise<LoadResult<T>> {
-  const result = await sb.query<T>('organizations', {
-    select,
-    filters: [{ column: 'id', operator: 'eq', value: orgId }],
-    limit: 1,
-  });
-  if (!result.ok) return { ok: false, error: organizationsQueryFailed(orgId, result.error) };
-  if (result.data.length === 0) {
-    return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
-  }
-  return { ok: true, data: result.data[0] };
-}
-
 /** The injected test double, or a fetch-based client for the configured key. */
 function stripeClient(opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Stripe {
   return opts._stripeOverride ?? new Stripe(opts.stripeSecretKey, { httpClient: Stripe.createFetchHttpClient() });
 }
 
 export async function handleOrgDashboard(
-  request: Request,
-  orgId: string,
+  ctx: OrgRequestContext,
   opts: OrgsHandlerOptions,
 ): Promise<Response> {
-  const auth = await resolveJwt(request, auth0VerifyParams(opts));
-  if (!auth.ok) return auth.error;
+  const { orgId } = ctx;
+  const session = requireUserSession(ctx.caller, 'The dashboard');
+  if (!session.ok) return session.error;
+  const orgResult = requireOrgRow(ctx);
+  if (!orgResult.ok) return orgResult.error;
+  // The row the router read carries the Stripe customer id, which never leaves the Worker.
+  const { id, slug, name, billing_status, current_plan, quota_version } = orgResult.data;
+  const org: Organization = { id, slug, name, billing_status, current_plan, quota_version };
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-  const user = await resolveUserId(auth.sub, sb);
-  if (!user.ok) return user.error;
-  const member = await requireActiveMembership(sb, user.userId, orgId, 'orgs');
-  if (!member.ok) return member.error;
-  const { membership } = member;
-
-  const orgResult = await loadOrgRow<Organization>(sb, orgId, 'id, slug, name, billing_status, current_plan, quota_version');
-  if (!orgResult.ok) return orgResult.error;
-  const org = orgResult.data;
 
   const [entResult, plan] = await Promise.all([
     sb.query<Entitlement>('entitlements', {
@@ -204,7 +145,7 @@ export async function handleOrgDashboard(
 
   return ok({
     org,
-    role: membership.role,
+    role: session.caller.role,
     entitlements,
   });
 }
@@ -218,9 +159,11 @@ export async function loadBillingStatus(
   sb: SupabaseClient,
   orgId: string,
   role: OrgRole | null,
+  /** The row the router already read for a customer request; the staff twin reads its own. */
+  row?: OrgContextRow,
 ): Promise<LoadResult<BillingStatusPayload>> {
   // The caller's membership (or staff check) came first, so no row here is a race with a delete.
-  const orgResult = await loadOrgRow<Organization & { stripe_customer_id: string | null }>(sb, orgId, BILLING_STATUS_SELECT);
+  const orgResult = row ? { ok: true as const, data: row } : requireOrgRow({ orgId, org: await readOrgRow(sb, orgId) });
   if (!orgResult.ok) return orgResult;
   const org = orgResult.data;
 
@@ -250,45 +193,38 @@ export async function loadBillingStatus(
 }
 
 export async function handleOrgBillingStatus(
-  request: Request,
-  orgId: string,
+  ctx: OrgRequestContext,
   opts: OrgsHandlerOptions,
 ): Promise<Response> {
-  const auth = await resolveJwt(request, auth0VerifyParams(opts));
-  if (!auth.ok) return auth.error;
+  const session = requireUserSession(ctx.caller, 'Billing status');
+  if (!session.ok) return session.error;
+  const orgResult = requireOrgRow(ctx);
+  if (!orgResult.ok) return orgResult.error;
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-  const user = await resolveUserId(auth.sub, sb);
-  if (!user.ok) return user.error;
-  const member = await requireActiveMembership(sb, user.userId, orgId, 'orgs');
-  if (!member.ok) return member.error;
-  const { membership } = member;
-
-  const billing = await loadBillingStatus(sb, orgId, membership.role);
+  const billing = await loadBillingStatus(sb, ctx.orgId, session.caller.role, orgResult.data);
   return billing.ok ? ok(billing.data) : billing.error;
 }
 
 /**
  * POST /v1/orgs/:id/billing-portal
  * Creates a Stripe Customer Portal session and returns the session URL.
- * Requires a user session — an Auth0 JWT, verified against the tenant's JWKS by the
- * shared `resolveJwt` — with owner or billing_admin role.
- * API keys are rejected with 403 — the shared `preVerifyToken` gate accepts
- * them, so without this check a key-authenticated caller would fall through to
- * `resolveJwt` and get an opaque 401 instead of "keys can't do this".
+ * Requires a user session (the router's verified Auth0 JWT) with owner or billing_admin
+ * role. The router accepts org API keys too, so a key-authenticated caller is refused here
+ * with 403 "keys can't do this" (`authorizeBillingRequest`).
  */
 export async function handleBillingPortal(
-  request: Request,
-  orgId: string,
+  ctx: OrgRequestContext,
   opts: BillingPortalHandlerOptions,
 ): Promise<Response> {
-  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-  const auth = await authorizeBillingRequest(request, orgId, opts, sb, 'Billing portal');
+  const { orgId } = ctx;
+  const auth = authorizeBillingRequest(ctx.caller, 'Billing portal');
   if (!auth.ok) return auth.error;
   const unconfigured = stripeUnconfigured('billing-portal', opts);
   if (unconfigured) return unconfigured;
 
-  const orgResult = await loadOrgRow<{ id: string; stripe_customer_id: string | null }>(sb, orgId, 'id, stripe_customer_id');
+  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
+  const orgResult = requireOrgRow(ctx);
   if (!orgResult.ok) return orgResult.error;
   const org = orgResult.data;
   if (!org.stripe_customer_id) {
@@ -486,11 +422,12 @@ async function expireOtherOpenSessions(stripe: Stripe, customerId: string, keepS
  */
 export async function handleCreateCheckoutSession(
   request: Request,
-  orgId: string,
+  ctx: OrgRequestContext,
   opts: CheckoutSessionHandlerOptions,
 ): Promise<Response> {
+  const { orgId } = ctx;
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-  const auth = await authorizeBillingRequest(request, orgId, opts, sb, 'Checkout');
+  const auth = authorizeBillingRequest(ctx.caller, 'Checkout');
   if (!auth.ok) return auth.error;
   const unconfigured = stripeUnconfigured('checkout-session', opts);
   if (unconfigured) return unconfigured;
@@ -505,11 +442,7 @@ export async function handleCreateCheckoutSession(
   // Checked against the known tiers before it reaches a query filter (CR44).
   if (!ApiKeyTierSchema.safeParse(plan).success) return badRequest(`Unknown plan: ${plan}`, undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
 
-  const orgResult = await loadOrgRow<{ id: string; stripe_customer_id: string | null; billing_status: string }>(
-    sb,
-    orgId,
-    'id, stripe_customer_id, billing_status',
-  );
+  const orgResult = requireOrgRow(ctx);
   if (!orgResult.ok) return orgResult.error;
 
   /**

@@ -11,6 +11,7 @@ import { UNITS_PER_REQUEST, USAGE_METRIC_REQUESTS } from './usage-ledger';
 import { recordQuotaFailOpen } from './quota-fail-open';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { inDependencySpan, recordDependencyFailure, supabaseErrorType, type DependencyTracer } from './dependency-span';
+import { readOrgRow, type OrgRowRead } from './helpers';
 
 /** Names of the spans around the two dependency calls (step 3). */
 export const QUOTA_SPAN = { PLAN_LOOKUP: 'supabase.organizations_plan', RESERVE: 'quota_do.check_and_reserve' } as const;
@@ -199,33 +200,49 @@ export function buildRateLimitHeader(
  * rate limit is the second limit behind it.
  * `chargeMonthly: false` (CR58) counts the request toward the minute window only.
  */
+/**
+ * The org row for a request, read once inside the plan-lookup span. The router reads it here
+ * and hands the same answer to `enforceOrgQuota` and to the route handler.
+ */
+export function readOrgRowTraced(
+  opts: Pick<OrgQuotaMiddlewareOptions, 'supabaseUrl' | 'serviceRoleKey'>,
+  orgId: string,
+  tracer?: DependencyTracer,
+): Promise<OrgRowRead> {
+  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
+  return inDependencySpan(tracer, QUOTA_SPAN.PLAN_LOOKUP, async (span) => {
+    const read = await readOrgRow(sb, orgId);
+    if (read.status === 'failed') recordDependencyFailure(span, supabaseErrorType(read.error));
+    return read;
+  });
+}
+
 export async function enforceOrgQuota(
   orgId: string,
   opts: OrgQuotaMiddlewareOptions,
-  { chargeMonthly = true, tracer }: { chargeMonthly?: boolean; tracer?: DependencyTracer | undefined } = {},
+  {
+    chargeMonthly = true,
+    tracer,
+    org: orgRead,
+  }: {
+    chargeMonthly?: boolean;
+    tracer?: DependencyTracer | undefined;
+    /** The org row the router already read; absent, it is read here. */
+    org?: OrgRowRead;
+  } = {},
 ): Promise<{ ok: true; rateLimitHeaders: Record<string, string> } | { ok: false; response: Response }> {
-  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-
-  const orgResult = await inDependencySpan(tracer, QUOTA_SPAN.PLAN_LOOKUP, async (span) => {
-    const result = await sb.query<OrgPlanRow>('organizations', {
-      select: 'current_plan, quota_version, billing_status',
-      filters: [{ column: 'id', operator: 'eq', value: orgId }],
-      limit: 1,
-    });
-    if (!result.ok) recordDependencyFailure(span, supabaseErrorType(result.error));
-    return result;
-  });
+  const read = orgRead ?? await readOrgRowTraced(opts, orgId, tracer);
 
   // Step 5: a plan that cannot be read is not the unpaid plan. Counting under it
   // would switch an org the object holds at quota_version 0 to starter limits and
   // answer a paying org 429 during a Supabase outage. Send no reservation, admit
   // the request, and say so; the edge rate limit still bounds the rate.
-  if (!orgResult.ok) {
-    recordQuotaFailOpen({ orgId, reason: 'plan_unreadable', errorType: supabaseErrorType(orgResult.error), rateLimitKvBound: opts.rateLimitKvBound === true });
+  if (read.status === 'failed') {
+    recordQuotaFailOpen({ orgId, reason: 'plan_unreadable', errorType: supabaseErrorType(read.error), rateLimitKvBound: opts.rateLimitKvBound === true });
     return { ok: true, rateLimitHeaders: {} };
   }
   // An org with no row keeps the unpaid plan.
-  const org = orgResult.data.length > 0 ? orgResult.data[0] : null;
+  const org = read.status === 'found' ? read.org : null;
 
   // CR37: a stored paid plan counts only while billing is in good standing.
   const planKey = effectivePlan(org?.current_plan, org?.billing_status);
