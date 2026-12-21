@@ -114,8 +114,6 @@ const ME_TEAM_PATH = '/v1/me/team';
 /** The router's answer for a path no route serves. */
 const ROUTER_NOT_FOUND_MESSAGE = 'Not found';
 
-/** Every route here is GET or POST; OPTIONS is answered by the preflight branch in fetch(). */
-const CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
 /** The Flutter app sends a bearer token, and POST bodies are JSON. */
 const CORS_ALLOW_HEADERS = 'Authorization, Content-Type';
 /**
@@ -148,7 +146,6 @@ function withSecurityHeaders(res: Response): Response {
 function corsHeaders(origin: string | null, env: Env): Record<string, string> {
   return buildCors(origin, {
     allowedOriginsJson: env.ALLOWED_ORIGINS_JSON,
-    allowMethods: CORS_ALLOW_METHODS,
     allowHeaders: CORS_ALLOW_HEADERS,
     exposeHeaders: CORS_EXPOSE_HEADERS,
     disallowedOriginHeader: 'first-allowed',

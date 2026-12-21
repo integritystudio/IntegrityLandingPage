@@ -193,7 +193,6 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
 // as `…pages.dev.attacker.com` do not match) and accepts only https origins.
 export const PAGES_PREVIEW_HOST_SUFFIX = ".integritystudio-ai-c1a.pages.dev";
 
-export const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
 export const CORS_ALLOW_HEADERS = "content-type, authorization, x-session-data";
 // A browser reads only the CORS-safelisted response headers unless told otherwise; the
 // receiver's Retry-After on a 429 is not one of them (PR04).

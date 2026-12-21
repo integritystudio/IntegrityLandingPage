@@ -8,7 +8,6 @@ import {
   SENDER_REASON,
   HEADER_NAMES,
   CONTENT_TYPES,
-  CORS_ALLOW_METHODS,
   CORS_ALLOW_HEADERS,
   CORS_EXPOSE_HEADERS,
   PAGES_PREVIEW_HOST_SUFFIX,
@@ -33,7 +32,6 @@ function senderCors(origin: string | null, env: Env) {
   return buildCors(origin, {
     allowedOriginsJson: env.ALLOWED_ORIGINS_JSON,
     previewHostSuffix: PAGES_PREVIEW_HOST_SUFFIX,
-    allowMethods: CORS_ALLOW_METHODS,
     allowHeaders: CORS_ALLOW_HEADERS,
     exposeHeaders: CORS_EXPOSE_HEADERS,
   });

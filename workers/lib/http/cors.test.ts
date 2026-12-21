@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { buildCors, isOriginAllowed, parseAllowedOrigins, DEFAULT_ALLOWED_ORIGINS, type CorsPolicy } from './cors';
+import {
+  buildCors,
+  isOriginAllowed,
+  parseAllowedOrigins,
+  DEFAULT_ALLOWED_ORIGINS,
+  DEFAULT_CORS_ALLOW_METHODS,
+  type CorsPolicy,
+} from './cors';
 
 const PROD = 'https://integritystudio.ai';
 const EVIL = 'https://evil.example';
@@ -7,7 +14,6 @@ const PREVIEW_SUFFIX = '.integritystudio-ai-c1a.pages.dev';
 const PREVIEW = `https://bc710702${PREVIEW_SUFFIX}`;
 
 const policy = (overrides: Partial<CorsPolicy> = {}): CorsPolicy => ({
-  allowMethods: 'GET, POST, OPTIONS',
   allowHeaders: 'Content-Type',
   ...overrides,
 });
@@ -33,6 +39,17 @@ describe('parseAllowedOrigins', () => {
   ])('falls back to the defaults for %s', (_label, json) => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(parseAllowedOrigins(json)).toEqual([...DEFAULT_ALLOWED_ORIGINS]);
+  });
+});
+
+describe('Access-Control-Allow-Methods', () => {
+  it('defaults to GET, POST and the OPTIONS preflight', () => {
+    expect(DEFAULT_CORS_ALLOW_METHODS).toBe('GET, POST, OPTIONS');
+    expect(buildCors(PROD, policy()).headers['Access-Control-Allow-Methods']).toBe(DEFAULT_CORS_ALLOW_METHODS);
+  });
+
+  it('uses a policy that sets its own list', () => {
+    expect(buildCors(PROD, policy({ allowMethods: 'GET, OPTIONS' })).headers['Access-Control-Allow-Methods']).toBe('GET, OPTIONS');
   });
 });
 

@@ -278,7 +278,6 @@ function csrfUsedTtlSeconds(issuedAt: number): number {
 }
 
 
-const CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
 const CORS_ALLOW_HEADERS = 'Content-Type, X-CSRF-Token, X-Idempotency-Key, X-Request-ID';
 
 /**
@@ -291,7 +290,6 @@ function getCorsHeaders(request: Request, env: Env): Record<string, string> | nu
   // with the first allowed origin, never its own (shared helper, CR46).
   const { allowed, headers } = buildCors(origin, {
     allowedOriginsJson: env.ALLOWED_ORIGINS_JSON,
-    allowMethods: CORS_ALLOW_METHODS,
     allowHeaders: CORS_ALLOW_HEADERS,
     allowCredentials: true,
     exposeHeaders: RETRY_AFTER_HEADER,
