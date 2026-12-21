@@ -19,7 +19,7 @@
  */
 
 import { MS_PER_MINUTE, MS_PER_SECOND, SECONDS_PER_MINUTE } from '../../../lib/constants';
-import { HTTP_STATUS } from '../../../lib/http/status';
+import { CONTENT_TYPES, HTTP_STATUS } from '../../../lib/http/status';
 
 /** Length of the per-minute quota window. */
 export const QUOTA_MINUTE_WINDOW_SECONDS = SECONDS_PER_MINUTE;
@@ -155,7 +155,7 @@ export class QuotaDurableObject implements DurableObject {
       if (!orgId || !metricKey || units == null || units <= 0 || !requestId || !planKey || quotaVersion === undefined) {
         return new Response(
           JSON.stringify({ error: 'Missing required fields' }),
-          { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': 'application/json' } },
+          { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
         );
       }
 
@@ -233,7 +233,7 @@ export class QuotaDurableObject implements DurableObject {
             monthlyLimit: this.quota.monthlyLimit,
             minuteWindowResetsIn: this.minuteWindowResetsIn(now),
           }),
-          { status: HTTP_STATUS.OK, headers: { 'Content-Type': 'application/json' } },
+          { status: HTTP_STATUS.OK, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
         );
       }
 
@@ -258,7 +258,7 @@ export class QuotaDurableObject implements DurableObject {
         };
         return new Response(JSON.stringify(response), {
           status: HTTP_STATUS.TOO_MANY_REQUESTS,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': CONTENT_TYPES.JSON },
         });
       }
 
@@ -275,7 +275,7 @@ export class QuotaDurableObject implements DurableObject {
         };
         return new Response(JSON.stringify(response), {
           status: HTTP_STATUS.TOO_MANY_REQUESTS,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': CONTENT_TYPES.JSON },
         });
       }
 
@@ -300,13 +300,13 @@ export class QuotaDurableObject implements DurableObject {
 
       return new Response(JSON.stringify(response), {
         status: HTTP_STATUS.OK,
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': CONTENT_TYPES.JSON },
       });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       return new Response(
         JSON.stringify({ error: message }),
-        { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': 'application/json' } },
+        { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
       );
     }
   }
@@ -398,7 +398,7 @@ export class QuotaDurableObject implements DurableObject {
     if (!this.quota) {
       return new Response(
         JSON.stringify({ status: 'uninitialized' }),
-        { status: HTTP_STATUS.OK, headers: { 'Content-Type': 'application/json' } },
+        { status: HTTP_STATUS.OK, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
       );
     }
 
@@ -417,7 +417,7 @@ export class QuotaDurableObject implements DurableObject {
         monthlyUsed: this.quota.monthlyUsed,
         minuteWindowExpiresIn: QUOTA_MINUTE_WINDOW_MS - (Date.now() - this.quota.minuteUsedAt),
       }),
-      { status: HTTP_STATUS.OK, headers: { 'Content-Type': 'application/json' } },
+      { status: HTTP_STATUS.OK, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
     );
   }
 
