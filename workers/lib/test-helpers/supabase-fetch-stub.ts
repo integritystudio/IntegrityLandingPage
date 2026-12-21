@@ -11,6 +11,8 @@
  * rather than surfacing as a generic error.
  */
 
+import { POSTGREST_MAX_ROWS } from '../supabase';
+
 export const TEST_SUPABASE_URL = 'https://test.supabase.co';
 export const TEST_SERVICE_ROLE_KEY = 'test-service-role-key';
 
@@ -45,9 +47,6 @@ export interface SupabaseFetchStub {
 export function okRows(rows: unknown[]): RouteResponder {
   return () => jsonResponse(rows, 200);
 }
-
-/** PostgREST's default `max-rows`, and the value both projects run with. */
-const POSTGREST_MAX_ROWS = 1_000;
 
 /**
  * Serves `rows` the way PostgREST serves a select: it honours `limit` and `offset`, returns
