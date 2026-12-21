@@ -345,6 +345,44 @@ one-key configs, so the backfill runs on real rows. Port 55450.
 Mutation-checked: dropping `on delete cascade` fails K5b (the delete is refused), and dropping
 the `judge_org_key` revoke fails K7d.
 
+### `org-judge-config-history/`
+
+Covers `migrations/20261221020000_org_judge_config_history.sql`, with
+`20261221030000_org_judge_key_rejections.sql` applied after it: an append-only
+`org_judge_config_history` written by triggers on `org_judge_keys` and `org_judge_configs`
+(observability-toolkit review finding 7). The actor is PostgREST's `x-judge-actor` request
+header, else the row's `updated_by`. The seed is `users-tier-derivation/`'s. Port 55471.
+
+| | assertion |
+|---|---|
+| H1 | a stored key and a chosen model are `key_stored` and `model_set`, the actor from `updated_by` |
+| H2 | the header's actor outranks `updated_by` on a replaced key |
+| H3 | an update that keeps the key, and a save of the active model, record nothing |
+| H4 | a new model through the receiver's upsert is `model_set` with its key's fingerprint |
+| H5 | deleting the active key records `key_removed` and, by cascade, `model_cleared` |
+| H6 | no header, or a header that is not a uuid, records no actor |
+| H7 | a rolled-back change leaves no history |
+| H8 | deleting an org with a key and a judge raises nothing and keeps no history |
+| H9 | the service role reads and inserts only; no client role and not `judge_reader` reads it |
+| H10 | re-applying keeps every row |
+
+### `org-judge-key-rejections/`
+
+Covers `migrations/20261221030000_org_judge_key_rejections.sql`: `org_judge_keys.last_rejected_at`
+and `judge_org_key_rejected(org, provider, alias)`, which the hosted judge calls when a vendor
+refuses a stored key (observability-toolkit review finding 6). The seed is
+`users-tier-derivation/`'s plus an openai and a grok key. Port 55472.
+
+| | assertion |
+|---|---|
+| R1 | a stored key starts unrejected |
+| R2 | `judge_reader` marks the key it was refused under, and no other provider's |
+| R3 | a refusal under an alias the org no longer stores marks nothing |
+| R4 | an update that keeps the key keeps the mark; a new key clears it |
+| R5 | `judge_reader` cannot write or read the key table directly |
+| R6 | `anon` and `authenticated` cannot call the function |
+| R7 | re-applying keeps a mark |
+
 ### `edge-functions/`
 
 Behavioural tests for the Edge Functions, not the migrations — a Node/vitest package, not
