@@ -1,6 +1,6 @@
 import { hmacSignHex, hmacVerify, sha256Hex } from './crypto';
 import { hexToBytes } from './hex-utils';
-import { serviceUnavailable, unauthorized } from './http';
+import { HTTP_STATUS, type Failure } from './http';
 import type { SupabaseClient } from './supabase';
 import type { ApiKey } from './types';
 
@@ -109,13 +109,22 @@ const INVALID_API_KEY = 'Invalid API key';
  */
 const NO_ROW_HASH = '0'.repeat(64);
 
+/**
+ * Why `verifyApiKey` refused. `lookup_failed` is the one 503: the `api_keys` read failed, so
+ * nothing was learned about the key. Every other reason is a 401.
+ */
+export type VerifyApiKeyFailureReason = 'malformed' | 'invalid' | 'not_found' | 'revoked' | 'inactive' | 'expired' | 'lookup_failed';
+
 export type VerifyApiKeyResult =
   | { ok: true; apiKey: ApiKey; userId: string; organizationId: string }
   /**
    * `dependencyError` is the Supabase client's `error` text when the read failed (the 503), so a
    * caller can tell Supabase refusing the service-role key (`HTTP 401: …`) from an outage.
    */
-  | { ok: false; error: Response; dependencyError?: string };
+  | { ok: false; failure: Failure<VerifyApiKeyFailureReason>; dependencyError?: string };
+
+const keyRefused = (message: string, reason: Exclude<VerifyApiKeyFailureReason, 'lookup_failed'>): VerifyApiKeyResult =>
+  ({ ok: false, failure: { status: HTTP_STATUS.UNAUTHORIZED, message, reason } });
 
 /**
  * `hmacSecret` is consulted only for the legacy `int_live_` format; an `obtk_`
@@ -129,7 +138,7 @@ export async function verifyApiKey(
   sb: SupabaseClient,
 ): Promise<VerifyApiKeyResult> {
   const parsed = parseApiKey(token);
-  if (!parsed.ok) return { ok: false, error: unauthorized('Invalid API key format') };
+  if (!parsed.ok) return keyRefused('Invalid API key format', 'malformed');
 
   // An `obtk_` token is looked up BY its digest, which `api_keys_hash_key`
   // makes unique — no candidate row, no comparison, so no timing channel and
@@ -150,30 +159,34 @@ export async function verifyApiKey(
   // never as a bad key (401), which a caller takes as final and may act on by discarding it.
   if (!result.ok) {
     console.error('[api-keys] api_keys lookup failed', result.error);
-    return { ok: false, error: serviceUnavailable('API key could not be verified'), dependencyError: result.error };
+    return {
+      ok: false,
+      failure: { status: HTTP_STATUS.SERVICE_UNAVAILABLE, message: 'API key could not be verified', reason: 'lookup_failed' },
+      dependencyError: result.error,
+    };
   }
   const apiKey: ApiKey | undefined = result.data[0];
 
   if (parsed.format === 'legacy') {
     // The secret is checked before anything is said about the row: see INVALID_API_KEY.
     const valid = await verifyApiKeyHash(parsed.secret, apiKey?.hash ?? NO_ROW_HASH, hmacSecret);
-    if (!apiKey || !valid) return { ok: false, error: unauthorized(INVALID_API_KEY) };
+    if (!apiKey || !valid) return keyRefused(INVALID_API_KEY, 'invalid');
   } else if (!apiKey) {
     // The obtool lookup matched on the digest of the whole token, so a row here already
     // proves the caller holds the key, and no row says nothing about any key that exists.
-    return { ok: false, error: unauthorized('API key not found') };
+    return keyRefused('API key not found', 'not_found');
   }
 
   // From here the caller holds the key, and may be told what state it is in.
   if (apiKey.revoked_at !== null || apiKey.status === 'revoked') {
-    return { ok: false, error: unauthorized('API key is revoked') };
+    return keyRefused('API key is revoked', 'revoked');
   }
   if (apiKey.status !== 'active') {
-    return { ok: false, error: unauthorized(`API key is ${apiKey.status}`) };
+    return keyRefused(`API key is ${apiKey.status}`, 'inactive');
   }
 
   if (apiKey.expires_at !== null && new Date(apiKey.expires_at) < new Date()) {
-    return { ok: false, error: unauthorized('API key is expired') };
+    return keyRefused('API key is expired', 'expired');
   }
 
   return { ok: true, apiKey, userId: apiKey.user_id, organizationId: apiKey.organization_id };

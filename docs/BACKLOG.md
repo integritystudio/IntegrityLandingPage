@@ -968,3 +968,101 @@ Rows written under the old encoding can collide with new ones for ids containing
 **Priority:** P3 | `supabase/tests/api-key-*/fixture.sql`
 They run real Postgres and roles but not the migration chain, so they can drift from production. **Fix:** build the fixture from `supabase/migrations`.
 **Done:** `pg-harness.sh` `FROM_MIGRATIONS=1` builds the schema from `_lib/supabase-platform.sql` plus every earlier migration; fixtures are seeds only. Converted the five key suites and `provider-accounts`, `revoke-public-execute`, `drop-billing-rpcs`; all 17 suites pass and each converted suite fails on an empty migration. The real schema corrected four expectations (reader reach before the PUBLIC revoke, authenticated's resolvers, `quota_version` default 1, a signed-in subject for the organizations policy). The other nine suites were converted after (`FROM_MIGRATIONS` removed; every suite builds from the migrations), correcting judge-reader J2e, auth0-read-policies C2/C4/A2e and organization-hierarchy's policy follow-up.
+
+## Workers simplify review 2026-12-21 (WS01–WS06)
+
+Left open by the `/simplify` pass over `workers/` on branch `refactor/workers-simplify`. Each needs a decision or a change outside a behaviour-preserving cleanup, so they were filed rather than applied. That pass's fixes landed in `f5d454c`, `dd82847`, `a5383d7` and `1a7b551`: shared membership and caller helpers, handlers taking the router's caller and org row, lib helpers returning typed failures, and the KV rate-limit writes moved to `waitUntil`.
+
+### WS01: the Supabase client's failure carries its HTTP status only inside the message text
+**Priority:** P3 | `workers/lib/supabase.ts` `extractHttpError`; `workers/api-gateway/src/lib/dependency-span.ts` `supabaseErrorType`
+
+`extractHttpError` returns `` { ok: false, error: `HTTP ${status}: ${body}` } ``, and the gateway gets the status back by regex (`HTTP_STATUS_IN_ERROR = /^HTTP (\d{3})\b/`). Every decision that depends on the status reads it that way:
+- `isSupabaseRefusal` (`coded-errors.ts`) splits a 503 into `gateway_supabase_refused` and `gateway_supabase_unavailable`.
+- `isDependencyFailure` (`routes/provision.ts`) also checks for a 5xx prefix and the `_OTHER` transport sentinel.
+- `quota.ts` labels its `plan_unreadable` fail-open and its dependency span with it.
+- `verifyApiKey` passes the raw text through as `dependencyError` so that `verifyGatewayApiKey` can parse it.
+
+A transport failure has no status, so it reads as `_OTHER` only because the message happens not to start with `HTTP`. If the message format changes, every refusal silently reads as "down": it gets retried with `Retry-After` instead of paging an operator.
+
+**Fix:** add `status?: number` to the client's `ErrResult`, unset for a transport failure, and have `supabaseErrorType`, `isSupabaseRefusal` and `isDependencyFailure` read it. `VerifyApiKeyResult` then carries `dependencyStatus` instead of `dependencyError`. Keep `error`'s text unchanged, because logs and span attributes quote it. `refusal-codes.test.ts` pins every code these paths produce, so it is the regression check.
+
+### WS02: the quota Durable Object rewrites its whole request-id history on every save, with two storage calls
+**Priority:** P3 | `workers/api-gateway/src/durable-objects/quota.ts` `/check`, `/release`, `persistSoon`
+
+Idempotency is kept in two parallel maps on the one `quota` record, `seenRequestIds` (requestId → time) and `reservations` (requestId → units and whether monthly was charged). They share keys and lifetime, and `/check` and `/release` must add and delete both together. The costs:
+- **Expiry scan:** every `/check` walks all of `seenRequestIds` to expire entries older than `REQUEST_ID_TTL_MS` (5 minutes). The cost grows with an org's request rate rather than with the request.
+- **Whole-record writes:** each save is `storage.put('quota', this.quota)`. That serialises the counters together with up to 5 minutes of request ids, so a busy org rewrites a record that grows with its traffic.
+- **Two awaited calls per save:** `persistSoon` awaits the put and then a separate `setAlarm`.
+
+**Fix:** decide the shape first.
+1. **Merge the maps.** Fold them into one `requests: Record<id, { at, units, monthly }>`. Read `seenRequestIds` only to migrate stored state, the way `reservations` is treated as absent today.
+2. **Split the storage.** Keep the counters under `quota` and the request records under per-id keys (`req:<id>`), or under one separate key.
+3. **Expire from the alarm.** Move the expiry scan into `alarm()` instead of `/check`.
+4. **Drop the awaits.** Stop awaiting the put and the alarm: the Durable Object output gate already holds the response until unawaited writes commit. Measure this before relying on it, and keep T28's "never lose more than `PERSIST_INTERVAL_MS`" guarantee.
+
+The quota suite covers idempotency and release.
+
+### WS03: three copies of one two-tier rate limiter
+**Priority:** P4 | `workers/api-gateway/src/lib/rate-limit.ts` `checkIdentityRateLimit`, `checkOrgRateLimit`; `workers/contact-form/src/index.ts` `checkInMemoryRateLimit`, `checkRateLimit`
+
+All three run the same algorithm:
+1. Count the request in an in-memory window per isolate, and deny at the limit.
+2. Read the KV window and increment it, or start a new one when it has expired.
+3. Write the result back with a TTL of at least `MIN_KV_TTL_SECONDS`, deferred to `waitUntil` since `1a7b551`.
+4. Deny when the count from KV is over the limit.
+
+The two gateway copies differ only in the limit, the KV key prefix, the log tag and their module-level maps. Each also has its own prune function and its own `reset…` test hook. Contact-form adds a circuit breaker, `remaining`/`resetAt` in its result, a `degraded` flag and its own eviction rule. Any fix to the shared algorithm must be made three times; `1a7b551` had to, and the stored-window type exists twice under two names (`RateLimitWindow`, `RateLimitData`).
+
+**Fix:** move one factory into `workers/lib`, such as `createKvRateLimiter({ max, windowSeconds, keyPrefix, logTag, maxTracked })`. It returns `check(id, kv, waitUntil?)` and `reset()`, and each instance owns its own map. Contact-form's circuit breaker becomes an option, or a wrapper around the KV step. The TS24 memory-bound tests (`rate-limit.test.ts`) already run against both gateway limiters through one table; run them against the factory instead.
+
+While there: the header comment in `rate-limit.ts` says it "mirrors `sender-worker`'s `checkAuthRateLimit`". That function no longer exists; it went with the sender's ROPC routes in CR49.
+
+### WS04: two response-body cleanups that change what a client receives
+**Priority:** P3 | `workers/api-gateway/src/routes/ingest.ts`; `workers/contact-form/src/index.ts`
+
+Both were held back from the simplify pass because they change bytes on the wire.
+
+1. **Ingest's 422 has a different shape from every other gateway 422.** `POST /v1/ingest/events` and `/v1/ingest/otel` (`ingest.ts` lines ~49 and ~122) answer `unprocessableEntity('Validation failed', parsed.error.flatten().fieldErrors, …)`. That gives `details: { <field>: string[] }`. The gateway's other validated routes (`api-keys`, `provision`) use `codedValidationError`, which sends `details: { issues: [{ path, message }] }` with dotted paths for nested fields. **Fix:** switch ingest to `codedValidationError`. This changes `details` for ingest callers, so check the toolkit's ingest clients and the Flutter app for anything that reads `fieldErrors` first. Update the row in `docs/api-reference.md`, which documents a third shape, `{ error: "Validation failed", fieldErrors }`, that the route has not sent since errors moved under `error.details`.
+2. **Contact-form builds each response and log line by hand.** It has 17 `new Response(JSON.stringify(…), { headers: { 'Content-Type': 'application/json', … } })` calls and 15 `console.*(JSON.stringify({ level, event, …, timestamp }))` calls. **Fix:** use `json()` / `errorResponse()` from `workers/lib/http`, plus a local `log(level, event, fields)` helper. `json()` sends `Content-Type: application/json; charset=utf-8`, so any test or client matching the bare header value exactly must change with it. The body shape (`{ error: "…" }`, not the gateway's `{ error: { message, code } }`) is a separate question: leave it unless the Flutter contact service is changed with it.
+
+### WS05: dead Zod schemas in `workers/lib/types`
+**Priority:** P4 | `workers/lib/types/{audit,usage,request-bodies,schemas}.ts`, `workers/lib/types/index.ts`
+
+On 2026-12-21, these exports were referenced by no production code in any of the five packages. Only their own file, and for some the type re-exports in `lib/types/index.ts`, mention them:
+- **`audit.ts`:** `AuditLogSchema`, `UserActivitySchema`, `DeviceTypeSchema`, `UserSessionSchema`, `UserSessionsResponseSchema`, `BillingEventTypeSchema`, `BillingEventLogSchema`, and their inferred types. That is 14 of the file's 16 exports.
+- **`usage.ts`:** `UsageEventSourceSchema`, `UsageEventSchema`, `UsageEventIngestionSchema`, `IngestEventResponseSchema`, `UsageBucketSchema`, `UsageQueryResponseSchema`, `IngestOtelMetadataSchema`, `IngestOtelResponseSchema`, `UsageFlushResultSchema`, and their types.
+- **`request-bodies.ts`:** `OrgIdParamSchema`, `ApiKeyIdParamSchema`, `PaginationParamsSchema`, `StripeEventBodySchema`, and their types.
+- **`schemas.ts`:** `QuotaCheckRequestSchema`, `OrgPlanRowSchema`, `OrgQuotaMiddlewareOptionsSchema`.
+
+Not dead, though nothing outside `usage.ts` imports them: the `INGEST_*` limits and `OtelSpanSchema` feed the request schemas the ingest routes parse with, and tests pin them.
+
+**Fix:**
+1. **Re-run the census:** grep each name across `workers/` and `lib/`, excluding the defining file and `lib/types/index.ts`. Also check `observability-toolkit`, which keeps its own copies but has imported from here before.
+2. **Delete what is still unreferenced**, together with its re-export in `index.ts`. `UsageEventSourceSchema` and `OtelSpanSchema` appear in tests: keep them if a live schema composes them, else delete them with their tests.
+3. **Verify:** `npm run lint:workers` and every package's tests must pass.
+
+This was not done in the simplify pass because the census was only partly reliable: names reached through the `index.ts` barrel or used only in a test needed a judgement call for each.
+
+### WS06: a 403 for the wrong session type or role comes after the quota charge
+**Priority:** P3 | `workers/api-gateway/src/index.ts` (org branch); `src/lib/org-routes.ts`; `src/routes/orgs.ts` `authorizeBillingRequest`; `src/routes/api-keys.ts` `authorizeKeyManagement`
+
+On a `/v1/orgs/:id/*` route the router checks the caller in `preVerifyToken`: it is an API key of this org, or a member's JWT. It then reserves quota in `enforceOrgQuota` and writes the `usage_events` ledger row. Only after that does the handler check what the route itself requires:
+- **User session:** `requireUserSession` refuses an API key with 403 `USER_SESSION_REQUIRED` on dashboard, billing-status, billing-portal, checkout-session and the api-keys routes.
+- **Role:** `BILLING_ROLES` and `API_KEY_ROLES` refuse with 403 `ROLE_INSUFFICIENT`.
+
+UA08's rule, refuse before charging, holds for membership but not for these checks. Two costs follow:
+- **Charged refusals:** a refused request spends a unit of the org's month and leaves a ledger row for a request that did nothing. An integration that loops on a key against a JWT-only route drains the org's quota.
+- **Scattered rules:** the role lists are private constants in two route files. The route table cannot tell which routes refuse keys.
+
+**Fix:**
+1. **Route table:** give each `ORG_ROUTES` entry (and the revoke route) a `session: 'user' | 'any'` and an optional `roles` list.
+2. **Router:** check both right after `preVerifyToken`, before the edge rate limit and `enforceOrgQuota`. Hand the handler a caller already narrowed to the JWT branch.
+3. **Handlers:** delete `authorizeBillingRequest` and `authorizeKeyManagement`, and drop `requireUserSession` from the handlers.
+
+**Behaviour change, deliberately not taken in the `/simplify` pass:**
+- **Order:** a 403 now comes before a 429, so a caller that is both refused and over the limit sees 403.
+- **Charging:** the refused request no longer spends quota or writes a ledger row.
+- **Tests:** the refusal-code tests keep their bodies, but tests that count DO calls or ledger writes on these refusals change.
+- **Test adapter:** `src/test-support/routed.ts` skips the quota and ledger steps, which is why no test caught this. Have the route tests go through `worker.fetch` with a stubbed `QUOTA_DO`, or share the router's pre-dispatch steps with the adapter, so the fix is pinned where it happens.
+
+**Related, same layer:** the router could also turn a `failed` or `missing` org-row read into 503/404 once, before the quota. Today each handler decides with `requireOrgRow`, entitlements answers 200 with no plan, and a missing org is charged before its 404. Decide both together, since both move a refusal ahead of the charge.

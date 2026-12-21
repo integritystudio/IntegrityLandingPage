@@ -17,6 +17,19 @@ function withContentType(init: ResponseInit, contentType: string): Headers {
   return headers;
 }
 
+/** V-22: sent on every API response: no MIME sniffing, and no caching of per-caller data. */
+export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
+  'X-Content-Type-Options': 'nosniff',
+  'Cache-Control': 'no-store',
+};
+
+/** A copy of `res` with each of `extra` set, overriding a header of the same name. The body is moved, not read. */
+export function withHeaders(res: Response, extra: Readonly<Record<string, string>>): Response {
+  const headers = new Headers(res.headers);
+  for (const [name, value] of Object.entries(extra)) headers.set(name, value);
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 export function json(data: unknown, init: ResponseInit = {}): Response {
   return new Response(JSON.stringify(data), {
     ...init,

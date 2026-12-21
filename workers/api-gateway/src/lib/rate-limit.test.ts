@@ -311,3 +311,46 @@ describe.each(LIMITERS)('TS24: $name memory bounds', ({ check, max, windowMs, ca
     expect((await check('live', {})).allowed).toBe(true);
   }, CAP_TEST_TIMEOUT_MS);
 });
+
+// ---------------------------------------------------------------------------
+// The KV write is off the request path when the caller hands in waitUntil
+// ---------------------------------------------------------------------------
+
+describe.each([
+  { name: 'checkIdentityRateLimit', check: checkIdentityRateLimit, max: IDENTITY_RATE_LIMIT_MAX, key: `gw_id_rl:${IDENTITY}`, windowMs: IDENTITY_RATE_LIMIT_WINDOW_SECONDS * 1000 },
+  { name: 'checkOrgRateLimit', check: checkOrgRateLimit, max: ORG_RATE_LIMIT_MAX, key: `gw_org_rl:${IDENTITY}`, windowMs: ORG_RATE_LIMIT_WINDOW_SECONDS * 1000 },
+])('$name KV write', ({ check, max, key, windowMs }) => {
+  beforeEach(() => {
+    resetOrgRateLimit();
+  });
+
+  it('answers before the write settles, and hands the write to waitUntil', async () => {
+    let settle!: () => void;
+    const put = vi.fn(() => new Promise<void>((resolve) => { settle = resolve; }));
+    const kv = makeKv({ put: put as unknown as KVNamespace['put'] });
+    const deferred: Promise<unknown>[] = [];
+
+    // Resolves although the put is still pending: the verdict came from the read.
+    const result = await check(IDENTITY, { RATE_LIMIT_KV: kv }, (p) => { deferred.push(p); });
+
+    expect(result.allowed).toBe(true);
+    expect(put).toHaveBeenCalledWith(key, expect.stringContaining('"count":1'), expect.any(Object));
+    expect(deferred).toHaveLength(1);
+    settle();
+    await deferred[0];
+  });
+
+  it('still denies from the read when the write fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const kv = makeKv({
+      get: (async () => ({ count: max + 5, resetAt: Date.now() + windowMs })) as unknown as KVNamespace['get'],
+      put: vi.fn().mockRejectedValue(new Error('KV write down')) as unknown as KVNamespace['put'],
+    });
+    const deferred: Promise<unknown>[] = [];
+
+    expect((await check(IDENTITY, { RATE_LIMIT_KV: kv }, (p) => { deferred.push(p); })).allowed).toBe(false);
+    // The deferred write swallows its own failure, so waitUntil is never handed a rejection.
+    await expect(deferred[0]).resolves.toBeUndefined();
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('KV write failed'));
+  });
+});

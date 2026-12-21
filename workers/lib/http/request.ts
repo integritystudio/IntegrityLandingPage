@@ -1,4 +1,6 @@
-import { badRequest, methodNotAllowed, unauthorized } from './errors';
+import { badRequest, methodNotAllowed } from './errors';
+import { HTTP_STATUS } from './status';
+import type { Failure } from './failure';
 
 export function isJsonRequest(request: Request): boolean {
   return (request.headers.get('content-type') ?? '').toLowerCase().includes('application/json');
@@ -11,19 +13,19 @@ export function isJsonRequest(request: Request): boolean {
  */
 export async function safeParseJson(
   request: Request,
-): Promise<{ ok: true; data: unknown } | { ok: false; error: Response }> {
+): Promise<{ ok: true; data: unknown } | { ok: false; failure: Failure<'body_not_json'> }> {
   try {
     return { ok: true, data: await request.json() };
   } catch {
-    return { ok: false, error: badRequest('Request body must be valid JSON') };
+    return { ok: false, failure: { status: HTTP_STATUS.BAD_REQUEST, message: 'Request body must be valid JSON', reason: 'body_not_json' } };
   }
 }
 
 export async function requireJson<T>(
   request: Request,
-): Promise<{ ok: true; data: T } | { ok: false; error: Response }> {
+): Promise<{ ok: true; data: T } | { ok: false; failure: Failure<'content_type' | 'body_not_json'> }> {
   if (!isJsonRequest(request)) {
-    return { ok: false, error: badRequest('Expected content-type: application/json') };
+    return { ok: false, failure: { status: HTTP_STATUS.BAD_REQUEST, message: 'Expected content-type: application/json', reason: 'content_type' } };
   }
   const result = await safeParseJson(request);
   if (!result.ok) return result;
@@ -37,9 +39,11 @@ export function getBearerToken(request: Request): string | null {
 
 export function requireBearerToken(
   request: Request,
-): { ok: true; token: string } | { ok: false; error: Response } {
+): { ok: true; token: string } | { ok: false; failure: Failure<'bearer_missing'> } {
   const token = getBearerToken(request);
-  if (!token) return { ok: false, error: unauthorized('Missing or invalid Bearer token') };
+  if (!token) {
+    return { ok: false, failure: { status: HTTP_STATUS.UNAUTHORIZED, message: 'Missing or invalid Bearer token', reason: 'bearer_missing' } };
+  }
   return { ok: true, token };
 }
 

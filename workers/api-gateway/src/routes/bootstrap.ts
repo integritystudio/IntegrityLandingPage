@@ -1,10 +1,11 @@
 import { ok, notFound } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
-import type { Organization, OrgRole, OrgMembership, Entitlement, UsageBucket, BootstrapResponse } from '../../../lib/types';
+import { ACTIVE_MEMBERSHIP, type Organization, type OrgRole, type OrgMembership, type Entitlement, type UsageBucket, type BootstrapResponse } from '../../../lib/types';
 import { effectivePlan } from '../../../lib/billing';
 import { resolveJwtRateLimited, resolveUserId, buildEntitlementMap, loadPlan, type UserTokenOptions } from '../lib/helpers';
 import { supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
+import { usageMonthStart } from './usage';
 
 export interface BootstrapHandlerOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -36,7 +37,7 @@ async function loadOrgContext(
     select: 'organization_id, role',
     filters: [
       { column: 'user_id', operator: 'eq', value: userId },
-      { column: 'status', operator: 'eq', value: 'active' },
+      { column: 'status', operator: 'eq', value: ACTIVE_MEMBERSHIP },
     ],
   });
 
@@ -105,15 +106,7 @@ async function loadOrgContext(
 }
 
 async function loadUsageSnapshot(orgId: string, sb: SupabaseClient): Promise<UsageSnapshot> {
-  const now = new Date();
-  // YYYY-MM-DD of the first day of the current calendar month, in UTC.
-  // Built by formatting the UTC parts rather than via `new Date(y, m, 1).toISOString()`:
-  // that constructor reads its arguments as *local* time, so in any zone ahead of UTC local
-  // midnight on the 1st is still the previous month in UTC — it renders as the 30th/31st and
-  // this filter then sweeps that day's buckets into the month-to-date total. Workers run in
-  // UTC, so the old form happened to be correct in production while being wrong on any
-  // developer machine east of UTC. Pinned by a test that runs under Asia/Tokyo.
-  const monthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
+  const monthStart = usageMonthStart(new Date());
 
   // usage_buckets_daily holds pre-aggregated daily totals per metric_key.
   // Summing total_quantity across all rows for the current month gives MTD units.

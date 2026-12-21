@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
-import { handleUsageSummary, handleOrgEntitlements, handleQuotaStatus } from './usage';
+import { handleUsageSummary, handleOrgEntitlements, handleQuotaStatus } from '../test-support/routed';
+import { ORG_CONTEXT_SELECT } from '../lib/helpers';
 import { hashApiKeySecret } from '../../../lib/api-keys';
 import {
   createSupabaseFetchStub,
@@ -272,7 +273,8 @@ describe('GET /v1/orgs/:orgId/entitlements', () => {
     expect(body.entitlements.alerts).toBe(false);
 
     expect(stub.find('GET', 'entitlements')!.url.searchParams.get('organization_id')).toBe(`eq.${ORG_ID}`);
-    expect(stub.find('GET', 'organizations')!.url.searchParams.get('select')).toBe('current_plan, billing_status');
+    // The router's one read of the org row; the handler reads the plan from it.
+    expect(stub.find('GET', 'organizations')!.url.searchParams.get('select')).toBe(ORG_CONTEXT_SELECT);
     expect(stub.find('GET', 'plans')!.url.searchParams.get('key')).toBe('eq.growth');
   });
 
@@ -419,9 +421,9 @@ describe('GET /v1/orgs/:orgId/quota/status', () => {
     expect(body.monthlyLimit).toBe(500000);
     expect(body.monthlyUsed).toBe(12345);
     expect(body.minuteWindowExpiresIn).toBe(45000);
-    // Quota lives in the DO, so the only database round-trips are resolving the JWT
-    // subject to users.id and the membership check.
-    expect(stub.requests).toHaveLength(2);
+    // Quota lives in the DO, so the only database round-trips are the router's: resolving
+    // the JWT subject to users.id, the membership check and the org row. The handler adds none.
+    expect(stub.requests).toHaveLength(3);
   });
 
   it('returns uninitialized status when DO is unavailable', async () => {

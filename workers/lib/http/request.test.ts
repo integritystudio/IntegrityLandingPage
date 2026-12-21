@@ -50,7 +50,7 @@ describe('safeParseJson()', () => {
     const r = makeRequest('http://t/', { method: 'POST', body: 'not json' });
     const result = await safeParseJson(r);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.status).toBe(400);
+    if (!result.ok) expect(result.failure.status).toBe(400);
   });
 });
 
@@ -59,7 +59,7 @@ describe('requireJson()', () => {
     const r = makeRequest('http://t/', { method: 'POST', headers: { 'content-type': 'text/plain' }, body: '{}' });
     const result = await requireJson(r);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.status).toBe(400);
+    if (!result.ok) expect(result.failure.status).toBe(400);
   });
 
   it('returns ok: true for valid JSON with correct content-type', async () => {
@@ -99,7 +99,7 @@ describe('requireBearerToken()', () => {
   it('returns ok: false + 401 when absent', () => {
     const result = requireBearerToken(makeRequest('http://t/'));
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.status).toBe(401);
+    if (!result.ok) expect(result.failure.status).toBe(401);
   });
 });
 

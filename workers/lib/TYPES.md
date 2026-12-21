@@ -9,7 +9,7 @@
 
 The split dates from 2026-09-27 (TS09, `4df6d71`): seventeen domain and response schemas that no request parsed were deleted, together with `types.zod.ts` and `types/provisioning.ts`, because a schema nothing parses is documentation that drifts — and this file had drifted twice. **Do not re-add a schema for a shape that is only typed.** When a new payload needs validation, add the schema next to the code that parses it and list it here.
 
-Everything is exported from `workers/lib/index.ts`; workers import it by relative path (no path alias is configured).
+Workers import each module by its own relative path (no path alias is configured). There is no barrel: `lib/index.ts` was deleted 2026-12-21 because nothing imported it.
 
 ## File Organization
 
@@ -22,9 +22,7 @@ Everything is exported from `workers/lib/index.ts`; workers import it by relativ
 | `types/audit.ts` | Audit log, user activity and session, billing event log schemas |
 | `types/auth0.ts` | Auth0 log-stream entry and ingest request/response schemas |
 | `types/supabase.ts` | The Supabase client's query, insert, update and RPC option and result schemas |
-| `types/handler-options.ts` | Route handler options (`BaseRouteOptions`, `MachineRouteOptions`), `Env`, `AuthResult` |
 | `crypto.ts` | Shared HMAC-SHA256 primitives (sign, signHex, verify) |
-| `index.ts` | Barrel for all of the above |
 
 **Removed 2026-09-27 (TS09):** `types.zod.ts` (never imported by any module), `types/provisioning.ts`, and from `types/schemas.ts` the `Organization`, `OrgMembership`, `Entitlement`, `BootstrapResponse`, `StripeEvent`, `JwtPayload`, `UserRow`, `ApiKey`, `CreateApiKeyResponse`, `RevokeApiKeyResponse`, `MeResponse`, `ListOrgsResponse`, `OrgDashboardResponse`, `OrgBillingStatusResponse`, `UsageSummaryResponse` and `OrgEntitlementsResponse` schemas, plus the `OrgRole`, `OrgMembershipStatus` and `ApiKeyStatus` enum schemas. Their TypeScript types survive in `types/index.ts`.
 
@@ -147,23 +145,12 @@ type AuthResult =
 
 ## Import Examples
 
-### From workers/lib/index.ts (barrel export)
+### By module path
 ```typescript
 // Workers import the shared package by relative path (no path alias is configured).
-import {
-  // Types
-  type JwtPayload,
-  type UserRow,
-  type Organization,
-  type Env,
-  type AuthResult,
-  // Schemas
-  ApiKeyTierSchema,
-  BillingStatusSchema,
-  CreateApiKeyBodySchema,
-  QuotaCheckResponseSchema,
-  EnvSchema,
-} from '../../lib';
+import type { Organization, UserRow } from '../../lib/types';
+import { ApiKeyTierSchema, QuotaCheckResponseSchema } from '../../lib/types/schemas';
+import { CreateApiKeyBodySchema } from '../../lib/types/request-bodies';
 ```
 
 ### Validation in request handlers
@@ -192,16 +179,16 @@ const { name, expires_at } = result.data;
 
 To use these schemas in existing route handlers:
 
-1. Import schema from `workers/lib/index.ts`
+1. Import the schema from its module (`workers/lib/types/…`)
 2. Replace inline type assertions with `.parse()` or `.safeParse()`
-3. Update error handling to use `zodValidationError()` from `workers/lib/validation`
+3. On a refusal, build the response from `zodValidationFailure()` (`workers/lib/validation`) with `failureResponse()` (`workers/lib/http`)
 4. Add type annotations to function parameters using exported types
 
 ## Crypto Utilities
 
 ### `workers/lib/crypto.ts`
 
-Shared HMAC-SHA256 primitives used by the workers that sign or verify inter-service messages, API keys, and Stripe webhooks. JWTs are not among them: `auth.ts` verifies asymmetric (RS256/ES256) signatures with WebCrypto against Auth0's JWKS and imports nothing from this module. Exported from `workers/lib/index.ts`.
+Shared HMAC-SHA256 primitives used by the workers that sign or verify inter-service messages, API keys, and Stripe webhooks. JWTs are not among them: `auth.ts` verifies asymmetric (RS256/ES256) signatures with WebCrypto against Auth0's JWKS and imports nothing from this module.
 
 ```typescript
 // Sign a message, returns raw bytes

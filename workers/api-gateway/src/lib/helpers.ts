@@ -6,11 +6,12 @@ import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { PLAN_SELECT, type PlanRow } from '../../../lib/entitlements';
 import { effectivePlan } from '../../../lib/billing';
-import type { ApiKeyTier, BillingStatus } from '../../../lib/types';
+import { ACTIVE_MEMBERSHIP, type OrgMembership, type OrgRole, type Organization } from '../../../lib/types';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from './coded-errors';
+import type { WaitUntil } from './wait-until';
 
 
 export interface AuditLogEntry {
@@ -74,6 +75,8 @@ export interface UserTokenOptions {
    * so an unbound namespace weakens the limit rather than disabling it.
    */
   rateLimitKv?: KVNamespace;
+  /** `ctx.waitUntil`: the throttle's KV write finishes after the response instead of before it. */
+  waitUntil?: WaitUntil;
 }
 
 /**
@@ -112,22 +115,15 @@ export function issuerHost(issuer: string): string {
   return new URL(issuer).host;
 }
 
-interface PreVerifyTokenOptions extends UserTokenOptions {
+export interface PreVerifyTokenOptions extends UserTokenOptions {
   hmacSecret?: string;
   supabaseUrl: string;
   serviceRoleKey: string;
   /**
-   * When set, verifies the caller belongs to this org before returning ok.
-   * Prevents an authenticated credential from a different org from spending this org's
-   * quota and polluting its usage ledger (UA08).
-   *
-   * API keys: verified by comparing the key's stored organization_id (cheap, no extra DB call).
-   * JWTs: verified by querying organization_memberships (one extra DB call). Fails open on
-   * DB errors — the route handlers re-check membership and still refuse an unauthorized caller
-   * (403, or 503 on the CR53 org routes when their own query fails too), but only after quota
-   * has already been consumed in that failure mode.
+   * The org the route names. The caller must belong to it before any quota is spent (UA08):
+   * an API key by its stored `organization_id`, a JWT by an active membership.
    */
-  orgId?: string;
+  orgId: string;
 }
 
 /**
@@ -151,70 +147,174 @@ export function requireHmacSecret(
 }
 
 /**
- * Verify the bearer token is authentic before consuming any quota.
- * Prevents unauthenticated callers from exhausting an org's quota via a
- * garbage token that passes the presence-only `requireBearerToken` check.
+ * Authenticate an `/v1/orgs/:id/*` caller and check it belongs to the org, before any quota is
+ * spent: a garbage token, or a credential of another org, never reaches the quota DO (UA08).
+ * Fails closed: a user or membership read that fails answers 503 here.
  *
- * - API keys (matching `int_live_…` format): verified via HMAC + DB lookup.
- * - JWTs: verified cryptographically (no DB call).
- *
- * Returns `{ ok: false; error }` for missing, invalid, or expired tokens.
+ * The answer is the resolved caller, which the router hands to the route handler in its
+ * {@link OrgRequestContext}, so no handler repeats this work.
  */
 export async function preVerifyToken(
   request: Request,
   opts: PreVerifyTokenOptions,
-): Promise<{ ok: true } | { ok: false; error: Response }> {
-  const tokenResult = await requireBearer(request);
+): Promise<{ ok: true; caller: OrgCaller } | { ok: false; error: Response }> {
+  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
+  const resolved = await resolveKeyOrJwt(request, opts, sb);
+  if (!resolved.ok) return resolved;
+  return authorizeOrgCaller(resolved.caller, opts.orgId, sb, 'auth', MEMBERSHIP_UNAVAILABLE_MESSAGE);
+}
+
+/** An `/v1/orgs/:id/*` caller as the router resolved it: an org API key, or a member's JWT with their role. */
+export type OrgCaller =
+  | Extract<ResolvedCaller, { type: 'api_key' }>
+  | (Extract<ResolvedCaller, { type: 'jwt' }> & { role: OrgRole });
+
+/** The `organizations` columns the org routes and the quota check read, in the one request the router makes. */
+export const ORG_CONTEXT_SELECT = 'id, slug, name, billing_status, current_plan, quota_version, stripe_customer_id';
+export type OrgContextRow = Organization & { stripe_customer_id: string | null };
+
+/** The router's read of the org row, telling "no such org" apart from a read that failed. */
+export type OrgRowRead =
+  | { status: 'found'; org: OrgContextRow }
+  | { status: 'missing' }
+  | { status: 'failed'; error: string };
+
+/**
+ * What the router resolved for an `/v1/orgs/:id/*` request before dispatching it: the org, the
+ * authenticated caller (already checked to belong to it), and the org row. Handlers take it
+ * instead of re-verifying the token and re-reading the membership and the org.
+ */
+export interface OrgRequestContext {
+  orgId: string;
+  caller: OrgCaller;
+  org: OrgRowRead;
+}
+
+/** Read the org row once for the request. */
+export async function readOrgRow(sb: SupabaseClient, orgId: string): Promise<OrgRowRead> {
+  const result = await sb.query<OrgContextRow>('organizations', {
+    select: ORG_CONTEXT_SELECT,
+    filters: [{ column: 'id', operator: 'eq', value: orgId }],
+    limit: 1,
+  });
+  if (!result.ok) return { status: 'failed', error: result.error };
+  return result.data.length > 0 ? { status: 'found', org: result.data[0] } : { status: 'missing' };
+}
+
+/**
+ * The org row a handler needs, or its refusal: 503 when the read failed, a dependency outage
+ * and never "not found", which a caller takes as final; 404 `ORG_NOT_FOUND` when no row matched.
+ */
+export function requireOrgRow(ctx: Pick<OrgRequestContext, 'orgId' | 'org'>): LoadResult<OrgContextRow> {
+  const { org } = ctx;
+  if (org.status === 'found') return { ok: true, data: org.org };
+  if (org.status === 'failed') {
+    console.error('[orgs] organizations lookup failed for org', ctx.orgId, org.error);
+    return { ok: false, error: supabaseFailure('Organization query failed', org.error) };
+  }
+  return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
+}
+
+/**
+ * The caller's JWT identity, for a route only a signed-in member may use. An API key is refused
+ * with a reason, 403 `USER_SESSION_REQUIRED`, rather than a JWT-shaped 401 ([[CR22]]).
+ */
+export function requireUserSession(
+  caller: OrgCaller,
+  operation: string,
+): { ok: true; caller: Extract<OrgCaller, { type: 'jwt' }> } | { ok: false; error: Response } {
+  if (caller.type === 'jwt') return { ok: true, caller };
+  return {
+    ok: false,
+    error: forbidden(`${operation} requires a user session; API keys are not accepted`, undefined, GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED),
+  };
+}
+
+/**
+ * The caller's role in `orgId`, from an active membership: 503 when the read fails, because "not a
+ * member" is final to a caller and a dependency outage is not; 403 `NOT_ORG_MEMBER` when no row matches.
+ */
+async function requireActiveMembership(
+  sb: SupabaseClient,
+  userId: string,
+  orgId: string,
+  logTag: string,
+  unavailableMessage: string,
+): Promise<{ ok: true; role: OrgRole } | { ok: false; error: Response }> {
+  const result = await sb.query<Pick<OrgMembership, 'role'>>('organization_memberships', {
+    select: 'role',
+    filters: [
+      { column: 'user_id', operator: 'eq', value: userId },
+      { column: 'organization_id', operator: 'eq', value: orgId },
+      { column: 'status', operator: 'eq', value: ACTIVE_MEMBERSHIP },
+    ],
+    limit: 1,
+  });
+  if (!result.ok) {
+    console.error(`[${logTag}] membership lookup failed for org`, orgId, result.error);
+    return { ok: false, error: supabaseFailure(unavailableMessage, result.error) };
+  }
+  if (result.data.length === 0) {
+    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
+  }
+  return { ok: true, role: result.data[0].role };
+}
+
+/** A caller authenticated by an org API key or by an Auth0 JWT, resolved to a `users.id`. */
+export type ResolvedCaller =
+  | { type: 'jwt'; sub: string; userId: string; keyId: null }
+  | { type: 'api_key'; userId: string; organizationId: string; keyId: string };
+
+/**
+ * Authenticate a route that takes either an API key or a JWT (ingest, usage). The JWT `sub` is
+ * resolved to the internal `users.id` here, so both branches expose a UUID and no membership
+ * filter or `usage_events.user_id` write can be handed an Auth0 sub by mistake.
+ */
+export async function resolveKeyOrJwt(
+  request: Request,
+  opts: UserTokenOptions & { hmacSecret?: string },
+  sb: SupabaseClient,
+): Promise<{ ok: true; caller: ResolvedCaller } | { ok: false; error: Response }> {
+  const tokenResult = requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
   const { token } = tokenResult;
 
   if (parseApiKey(token).ok) {
     const secret = requireHmacSecret(opts.hmacSecret);
     if (!secret.ok) return secret;
-    const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-    const result = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
-    if (!result.ok) return result;
-    // UA08: refuse a cross-org API key before the quota DO is touched.
-    // The key row already carries organization_id — no extra DB call.
-    if (opts.orgId !== undefined && result.organizationId !== opts.orgId) {
-      return { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
-    }
-    return { ok: true };
+    const keyResult = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
+    if (!keyResult.ok) return keyResult;
+    return { ok: true, caller: { type: 'api_key', userId: keyResult.userId, organizationId: keyResult.organizationId, keyId: keyResult.apiKey.id } };
   }
 
   const { key, issuerUrl, audience } = auth0VerifyParams(opts);
   const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
   if (!jwtResult.ok) return jwtResult;
+  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
+  const user = await resolveUserId(jwtResult.payload.sub, sb);
+  if (!user.ok) return user;
+  return { ok: true, caller: { type: 'jwt', sub: jwtResult.payload.sub, userId: user.userId, keyId: null } };
+}
 
-  // UA08: for JWT callers, verify org membership before the quota DO is touched.
-  // Fails closed: a user or membership read that fails answers 503 here, so no handler,
-  // present or future, is relied on to repeat the check during a database outage.
-  if (opts.orgId !== undefined) {
-    const sub = jwtResult.payload.sub;
-    if (!sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
-    const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-    const user = await lookUpUser(sub, sb);
-    if (user.outcome === 'unavailable') return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, user.error) };
-    if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
-    const membership = await sb.query<{ user_id: string }>('organization_memberships', {
-      select: 'user_id',
-      filters: [
-        { column: 'user_id', operator: 'eq', value: user.userId },
-        { column: 'organization_id', operator: 'eq', value: opts.orgId },
-        { column: 'status', operator: 'eq', value: 'active' },
-      ],
-      limit: 1,
-    });
-    if (!membership.ok) {
-      console.error('[auth] membership lookup failed for org', opts.orgId, membership.error);
-      return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, membership.error) };
-    }
-    if (membership.data.length === 0) {
-      return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
-    }
+/**
+ * Whether `caller` may act for `orgId`, and with what role: an API key must belong to it (the key
+ * row already carries `organization_id`, so no read); a JWT caller must hold an active membership,
+ * whose role it then carries. The one copy of this rule, for the router's pre-check and for ingest.
+ */
+export async function authorizeOrgCaller(
+  caller: ResolvedCaller,
+  orgId: string,
+  sb: SupabaseClient,
+  logTag: string,
+  unavailableMessage = 'Membership query failed',
+): Promise<{ ok: true; caller: OrgCaller } | { ok: false; error: Response }> {
+  if (caller.type === 'api_key') {
+    return caller.organizationId === orgId
+      ? { ok: true, caller }
+      : { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
   }
-
-  return { ok: true };
+  const member = await requireActiveMembership(sb, caller.userId, orgId, logTag, unavailableMessage);
+  return member.ok ? { ok: true, caller: { ...caller, role: member.role } } : member;
 }
 
 /**
@@ -233,7 +333,7 @@ export async function resolveJwtRateLimited(
   const auth = await resolveJwt(request, auth0VerifyParams(opts));
   if (!auth.ok) return auth;
 
-  const limit = await checkIdentityRateLimit(auth.sub, { RATE_LIMIT_KV: opts.rateLimitKv });
+  const limit = await checkIdentityRateLimit(auth.sub, { RATE_LIMIT_KV: opts.rateLimitKv }, opts.waitUntil);
   if (!limit.allowed) {
     // The wait in the header too, not only in the body: the seconds to the window's end (§ 3).
     const retryAfter = String(limit.retryAfterSeconds);
@@ -256,7 +356,7 @@ export async function resolveJwt(
   request: Request,
   params: { key: JwtVerificationKey; issuerUrl: readonly string[]; audience?: string },
 ): Promise<({ ok: true } & ResolvedJwt) | { ok: false; error: Response }> {
-  const tokenResult = await requireBearer(request);
+  const tokenResult = requireBearer(request);
   if (!tokenResult.ok) return tokenResult;
   const jwtResult = await verifyGatewayJwt(tokenResult.token, params.key, {
     issuerUrl: params.issuerUrl,
@@ -349,21 +449,13 @@ export async function loadPlan(sb: SupabaseClient, planKey: string | null | unde
 }
 
 /**
- * `loadPlan` for an org that has not been fetched yet: one read for its plan and billing
- * status, resolved through `effectivePlan` (CR37).
- * A missing org row also resolves to null: every caller has already passed a
- * membership check that 403s/404s an unknown org, so "no row" here is a race with
- * a delete, not a state worth failing the response over.
+ * The plan for an org row already read, resolved through `effectivePlan` (CR37). A missing org
+ * or a failed read resolves to null (the failure logged): every caller has already passed a
+ * membership or staff check, so "no row" is a race with a delete, and a plan-less answer is
+ * better than failing the response over it.
  */
-export async function loadOrgPlan(sb: SupabaseClient, orgId: string): Promise<PlanRow | null> {
-  const org = await sb.query<{ current_plan: ApiKeyTier | null; billing_status: BillingStatus | null }>('organizations', {
-    select: 'current_plan, billing_status',
-    filters: [{ column: 'id', operator: 'eq', value: orgId }],
-    single: true,
-  });
-  if (!org.ok) {
-    console.error('[entitlements] organization lookup failed for', orgId, org.error);
-    return null;
-  }
-  return loadPlan(sb, effectivePlan(org.data?.current_plan, org.data?.billing_status));
+export function loadPlanForOrgRead(sb: SupabaseClient, orgId: string, read: OrgRowRead): Promise<PlanRow | null> {
+  if (read.status === 'found') return loadPlan(sb, effectivePlan(read.org.current_plan, read.org.billing_status));
+  if (read.status === 'failed') console.error('[entitlements] organization lookup failed for', orgId, read.error);
+  return Promise.resolve(null);
 }

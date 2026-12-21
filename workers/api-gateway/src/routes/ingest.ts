@@ -1,17 +1,12 @@
-import { forbidden, unauthorized, unprocessableEntity, json, HTTP_STATUS } from '../../../lib/http';
+import { unauthorized, unprocessableEntity, json, withHeaders, HTTP_STATUS } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
-import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
-import type { OrgMembership } from '../../../lib/types';
-import { IngestEventRequestSchema, IngestOtelRequestSchema, type IngestEventRequest } from '../../../lib/types/usage';
-import { auth0VerifyParams, resolveUserId, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
-import { enforceOrgQuota } from '../lib/quota';
-import { parseJsonBody, requireBearer, verifyGatewayApiKey, verifyGatewayJwt, supabaseFailure } from '../lib/coded-errors';
+import { createSupabaseClient } from '../../../lib/supabase';
+import { IngestEventRequestSchema, IngestOtelRequestSchema } from '../../../lib/types/usage';
+import { authorizeOrgCaller, resolveKeyOrJwt, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
+import { enforceOrgQuota, readOrgRowTraced } from '../lib/quota';
+import type { OrgRowRead } from '../lib/helpers';
+import { parseJsonBody, requireBearer, verifyGatewayApiKey, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
-
-type IngestAuth =
-  | { ok: true; type: 'jwt'; sub: string; userId: string; keyId: null }
-  | { ok: true; type: 'api_key'; userId: string; organizationId: string; keyId: string }
-  | { ok: false; error: Response };
 
 interface IngestHandlerOptions extends UserTokenOptions {
   hmacSecret?: string;
@@ -28,76 +23,26 @@ type QuotaReservation =
   | { ok: true; rateLimitHeaders: Record<string, string> }
   | { ok: false; response: Response };
 
-/** Reserve one request of the org's quota; a 429 comes back as `response`. */
-async function reserveQuota(orgId: string, opts: IngestHandlerOptions): Promise<QuotaReservation> {
-  if (!opts.doNamespace) return { ok: true, rateLimitHeaders: {} };
+/**
+ * Reserve one request of the org's quota; a 429 comes back as `response`. `org` is the org row's
+ * read, started by the caller so it can overlap other work; null only without a quota namespace.
+ */
+async function reserveQuota(
+  orgId: string,
+  opts: IngestHandlerOptions,
+  org: Promise<OrgRowRead> | null,
+): Promise<QuotaReservation> {
+  if (!opts.doNamespace || !org) return { ok: true, rateLimitHeaders: {} };
   return enforceOrgQuota(orgId, {
     doNamespace: opts.doNamespace,
     supabaseUrl: opts.supabaseUrl,
     serviceRoleKey: opts.serviceRoleKey,
-  });
+  }, { org: await org });
 }
 
-async function resolveAuth(
-  request: Request,
-  opts: IngestHandlerOptions,
-  sb: SupabaseClient,
-): Promise<IngestAuth> {
-  const tokenResult = await requireBearer(request);
-  if (!tokenResult.ok) return tokenResult;
-
-  const { token } = tokenResult;
-
-  const parsedKey = parseApiKey(token);
-  if (parsedKey.ok) {
-    const secret = requireHmacSecret(opts.hmacSecret);
-    if (!secret.ok) return secret;
-    const keyResult = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
-    if (!keyResult.ok) return keyResult;
-    return { ok: true, type: 'api_key', userId: keyResult.userId, organizationId: keyResult.organizationId, keyId: keyResult.apiKey.id };
-  }
-
-  const { key, issuerUrl, audience } = auth0VerifyParams(opts);
-  const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
-  if (!jwtResult.ok) return jwtResult;
-  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
-  // usage_events.user_id is a uuid FK, so the sub must be translated before it is written.
-  const user = await resolveUserId(jwtResult.payload.sub, sb);
-  if (!user.ok) return user;
-  return { ok: true, type: 'jwt', sub: jwtResult.payload.sub, userId: user.userId, keyId: null };
-}
-
-async function assertOrgAccess(
-  auth: IngestAuth & { ok: true },
-  orgId: string,
-  sb: SupabaseClient,
-): Promise<{ ok: true } | { ok: false; error: Response }> {
-  if (auth.type === 'api_key') {
-    return auth.organizationId === orgId
-      ? { ok: true }
-      : { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
-  }
-
-  const result = await sb.query<OrgMembership>('organization_memberships', {
-    select: 'organization_id, user_id, role, status',
-    filters: [
-      { column: 'user_id', operator: 'eq', value: auth.userId },
-      { column: 'organization_id', operator: 'eq', value: orgId },
-      { column: 'status', operator: 'eq', value: 'active' },
-    ],
-    limit: 1,
-  });
-
-  // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
-  if (!result.ok) {
-    console.error('[ingest] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
-  }
-  if (result.data.length === 0) {
-    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
-  }
-
-  return { ok: true };
+/** Start the org row read the quota check needs, when there is a quota to check. */
+function startOrgRead(orgId: string, opts: IngestHandlerOptions): Promise<OrgRowRead> | null {
+  return opts.doNamespace ? readOrgRowTraced(opts, orgId) : null;
 }
 
 export async function handleIngestEvent(
@@ -106,8 +51,9 @@ export async function handleIngestEvent(
 ): Promise<Response> {
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
 
-  const auth = await resolveAuth(request, opts, sb);
-  if (!auth.ok) return auth.error;
+  const resolved = await resolveKeyOrJwt(request, opts, sb);
+  if (!resolved.ok) return resolved.error;
+  const auth = resolved.caller;
 
   const bodyResult = await parseJsonBody(request);
   if (!bodyResult.ok) return bodyResult.error;
@@ -119,12 +65,17 @@ export async function handleIngestEvent(
   }
 
   const body = parsed.data;
-  const access = await assertOrgAccess(auth, body.org_id, sb);
-  if (!access.ok) return access.error;
-
-  // Membership before quota, so a caller cannot spend an org's quota it does not belong
-  // to (the UA08 ordering). Before CR42 this route reserved no quota at all.
-  const quota = await reserveQuota(body.org_id, opts);
+  // The org row read and the membership check overlap: neither depends on the other, and the
+  // read spends nothing. The quota is still reserved only after access passes, so a caller
+  // cannot spend an org's quota it does not belong to (the UA08 ordering). Before CR42 this
+  // route reserved no quota at all.
+  const orgRead = startOrgRead(body.org_id, opts);
+  const access = await authorizeOrgCaller(auth, body.org_id, sb, 'ingest');
+  if (!access.ok) {
+    void orgRead?.catch(() => undefined);
+    return access.error;
+  }
+  const quota = await reserveQuota(body.org_id, opts, orgRead);
   if (!quota.ok) return quota.response;
 
   const requestId = crypto.randomUUID();
@@ -149,7 +100,7 @@ export async function handleIngestEvent(
     return supabaseFailure('Failed to store usage event', insertResult.error);
   }
 
-  return applyRateLimitHeaders(
+  return withHeaders(
     json({ ok: true, request_id: requestId }, { status: HTTP_STATUS.ACCEPTED }),
     quota.rateLimitHeaders,
   );
@@ -169,7 +120,7 @@ export async function handleIngestOtel(
   request: Request,
   opts: IngestHandlerOptions,
 ): Promise<Response> {
-  const tokenResult = await requireBearer(request);
+  const tokenResult = requireBearer(request);
   if (!tokenResult.ok) return tokenResult.error;
 
   const parsedKey = parseApiKey(tokenResult.token);
@@ -193,7 +144,7 @@ export async function handleIngestOtel(
   const { spans } = parsed.data;
   const orgId = keyResult.organizationId;
 
-  const quota = await reserveQuota(orgId, opts);
+  const quota = await reserveQuota(orgId, opts, startOrgRead(orgId, opts));
   if (!quota.ok) return quota.response;
 
   const requestId = crypto.randomUUID();
@@ -218,17 +169,8 @@ export async function handleIngestOtel(
     return supabaseFailure('Failed to store OTEL spans', insertResult.error);
   }
 
-  return applyRateLimitHeaders(
+  return withHeaders(
     json({ ok: true, request_id: requestId, span_count: spans.length }, { status: HTTP_STATUS.ACCEPTED }),
     quota.rateLimitHeaders,
   );
-}
-
-function applyRateLimitHeaders(response: Response, headers: Record<string, string>): Response {
-  const entries = Object.entries(headers);
-  if (entries.length === 0) return response;
-  const merged = new Headers(response.headers);
-  entries.forEach(([k, v]) => merged.set(k, v));
-  // Precondition: response body must be unconsumed. Safe here since json() creates fresh Response.
-  return new Response(response.clone().body, { status: response.status, headers: merged });
 }

@@ -43,14 +43,12 @@ const ORG_ROW = { id: ORG, name: 'Acme', slug: 'acme', billing_status: 'active',
 const memberRow = (role = 'owner', organization_id = ORG) => ({ organization_id, user_id: USER, role, status: 'active' });
 
 /**
- * Every lookup a passing request makes, answered as a member and owner of ORG. The
- * membership pre-check (`select=user_id`) and the handlers' own membership reads differ
- * only in their `select`, so each case can fail one without the other.
+ * Every lookup a passing request makes, answered as a member and owner of ORG. An org route
+ * reads the user, the membership and the org once, in the router; its handler reads none of them.
  */
 const DEFAULTS: Record<string, Reply> = {
   'GET users': rows([USER_ROW]),
-  'GET organization_memberships': (url) =>
-    url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([memberRow()]),
+  'GET organization_memberships': rows([memberRow()]),
   'GET organizations': rows([ORG_ROW]),
   'GET entitlements': rows([]),
   'GET usage_buckets_daily': rows([]),
@@ -203,10 +201,7 @@ const RETRY_AFTER_BY_CODE: Partial<Record<GatewayErrorCode, string>> = {
 const bearer = () => userToken;
 const orgPath = (sub: string) => `/v1/orgs/${ORG}${sub}`;
 const keyRow = (key: () => { row: Record<string, unknown> }) => () => ({ 'GET api_keys': rows([key().row]) });
-/** The pre-check reads the user once, then the handler reads it again: fail only the second. */
-const userGoneAfterPreCheck: Reply = (_url, call) => (call === 1 ? rows([USER_ROW]) : rows([]));
-const role = (r: string): Reply => (url) =>
-  url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([memberRow(r)]);
+const role = (r: string): Reply => rows([memberRow(r)]);
 const orgRow = (extra: Record<string, unknown>) => rows([{ ...ORG_ROW, ...extra }]);
 const teamJoin = (userinfo: Reply, extra: Record<string, Reply> = {}) => () => ({ [`GET ${USERINFO}`]: userinfo, ...extra });
 const verified = (email = 'ada@acme.test') => rows({ email, email_verified: true });
@@ -273,16 +268,11 @@ const CASES: Case[] = [
   { name: 'org route: plan quota spent', status: 429, code: GATEWAY_ERROR_CODE.ORG_QUOTA_EXCEEDED, path: orgPath('/dashboard'), token: bearer, env: () => ({ QUOTA_DO: quotaDo(429, MINUTE_LIMITED) }) },
 
   // GET /v1/orgs/:id/dashboard and /billing-status
-  { name: 'dashboard: users re-read finds no row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
-  {
-    name: 'dashboard: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer,
-    db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }),
-  },
-  {
-    name: 'dashboard: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer,
-    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
-  },
-  { name: 'dashboard: membership is for another org', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([memberRow('owner', OTHER_ORG)])) }) },
+  // The membership read filters on organization_id, as PostgREST would: the other org's row never matches.
+  { name: 'dashboard: membership is for another org', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organization_memberships': (url) => rows([memberRow('owner', OTHER_ORG)].filter((m) => url.searchParams.get('organization_id') === `eq.${m.organization_id}`)) }) },
+  // The router resolved the caller as a key; a member-only route says so instead of a JWT-shaped 401.
+  { name: 'dashboard: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, path: orgPath('/dashboard'), token: () => orgKey.token, db: keyRow(() => orgKey) },
+  { name: 'create key: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, method: 'POST', path: orgPath('/api-keys'), token: () => orgKey.token, db: keyRow(() => orgKey) },
   { name: 'dashboard: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
   // A failed read is a dependency outage (503); only an answered read with no row is a 404.
   { name: 'dashboard: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': fail() }) },
@@ -292,15 +282,6 @@ const CASES: Case[] = [
   // GET /v1/orgs/:id/usage/summary, /entitlements
   { name: 'usage/summary: buckets read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET usage_buckets_daily': fail() }) },
   { name: 'entitlements: entitlements read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/entitlements'), token: bearer, db: () => ({ 'GET entitlements': fail() }) },
-  {
-    name: 'usage/summary: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer,
-    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
-  },
-  {
-    name: 'usage/summary: handler membership read finds none', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/usage/summary'), token: bearer,
-    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([])) }),
-  },
-  { name: 'usage/summary: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/usage/summary'), token: bearer, db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }) },
 
   // POST /v1/orgs/:id/billing-portal
   { name: 'billing-portal: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, method: 'POST', path: orgPath('/billing-portal'), token: () => orgKey.token, db: keyRow(() => orgKey) },
@@ -366,34 +347,12 @@ const CASES: Case[] = [
   },
 
   // POST /v1/orgs/:id/api-keys and /api-keys/:keyId/revoke
-  { name: 'create key: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
-  {
-    name: 'create key: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer,
-    db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }),
-  },
-  {
-    name: 'create key: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer,
-    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
-  },
   { name: 'create key: viewer role', status: 403, code: GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'GET organization_memberships': role('viewer') }) },
-  {
-    name: 'create key: handler membership read finds none', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, method: 'POST', path: orgPath('/api-keys'), token: bearer,
-    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([])) }),
-  },
   { name: 'create key: body not JSON', status: 400, code: GATEWAY_ERROR_CODE.BODY_NOT_JSON, method: 'POST', path: orgPath('/api-keys'), token: bearer, body: '{' },
   { name: 'create key: invalid fields', status: 422, code: GATEWAY_ERROR_CODE.REQUEST_INVALID, method: 'POST', path: orgPath('/api-keys'), token: bearer, body: '{"name":""}' },
   { name: 'create key: API_KEY_HMAC_SECRET unset', status: 503, code: GATEWAY_ERROR_CODE.API_KEY_AUTH_UNCONFIGURED, method: 'POST', path: orgPath('/api-keys'), token: bearer, env: () => ({ API_KEY_HMAC_SECRET: undefined }) },
   { name: 'create key: insert fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys'), token: bearer, db: () => ({ 'POST api_keys': fail() }) },
   { name: 'revoke key: api_keys read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET api_keys': fail() }) },
-  { name: 'revoke key: no users row', status: 404, code: GATEWAY_ERROR_CODE.USER_NOT_FOUND, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET users': userGoneAfterPreCheck }) },
-  {
-    name: 'revoke key: users re-read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
-    db: () => ({ 'GET users': (_url, call) => (call === 1 ? rows([USER_ROW]) : fail()) }),
-  },
-  {
-    name: 'revoke key: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,
-    db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
-  },
   { name: 'revoke key: no such key', status: 404, code: GATEWAY_ERROR_CODE.API_KEY_NOT_FOUND, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer, db: () => ({ 'GET api_keys': rows([]) }) },
   {
     name: 'revoke key: edge function fails', status: 503, code: GATEWAY_ERROR_CODE.KEY_REVOCATION_FAILED, method: 'POST', path: orgPath('/api-keys/key-1/revoke'), token: bearer,

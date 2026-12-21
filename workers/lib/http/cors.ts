@@ -90,13 +90,18 @@ export function isOriginAllowed(
   origin: string | null,
   policy: Pick<CorsPolicy, 'allowedOriginsJson' | 'previewHostSuffix'>,
 ): boolean {
+  return originIn(origin, parseAllowedOrigins(policy.allowedOriginsJson), policy.previewHostSuffix);
+}
+
+function originIn(origin: string | null, allowedOrigins: string[], previewHostSuffix: string | undefined): boolean {
   if (!origin) return false;
-  return parseAllowedOrigins(policy.allowedOriginsJson).includes(origin)
-    || isPreviewOrigin(origin, policy.previewHostSuffix);
+  return allowedOrigins.includes(origin) || isPreviewOrigin(origin, previewHostSuffix);
 }
 
 export function buildCors(origin: string | null, policy: CorsPolicy): CorsDecision {
-  const allowed = isOriginAllowed(origin, policy);
+  // Parsed once per call: both the check and the first-allowed fallback read it.
+  const allowedOrigins = parseAllowedOrigins(policy.allowedOriginsJson);
+  const allowed = originIn(origin, allowedOrigins, policy.previewHostSuffix);
   const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': policy.allowMethods ?? DEFAULT_CORS_ALLOW_METHODS,
     'Access-Control-Allow-Headers': policy.allowHeaders,
@@ -107,7 +112,7 @@ export function buildCors(origin: string | null, policy: CorsPolicy): CorsDecisi
   const allowOrigin = allowed
     ? origin
     : policy.disallowedOriginHeader === 'first-allowed'
-      ? parseAllowedOrigins(policy.allowedOriginsJson)[0]
+      ? allowedOrigins[0]
       : undefined;
   // An explicit `[]` leaves no first-allowed origin; omitting the header denies CORS,
   // which is what an empty allowlist means.

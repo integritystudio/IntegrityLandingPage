@@ -1,7 +1,7 @@
 import * as Sentry from '@sentry/cloudflare';
 import { notFound, ok, serverError } from '../../lib/http';
 import { verifyStripeSignature } from './verify';
-import { createSupabaseAdmin } from './supabase';
+import { createSupabaseAdmin, type SupabaseAdmin } from './supabase';
 import { handleCheckoutSessionCompleted } from './handlers/checkout';
 import { handleSubscriptionUpdated, handleSubscriptionDeleted } from './handlers/subscription';
 import { handleInvoicePaid, handleInvoicePaymentActionRequired, handleInvoicePaymentFailed } from './handlers/invoice';
@@ -64,7 +64,6 @@ const sentryOptions = (env: Env): Sentry.CloudflareOptions => ({
   integrations: (defaults) => defaults.filter((integration) => integration.name !== REQUEST_DATA_INTEGRATION),
 });
 
-type SupabaseAdmin = ReturnType<typeof createSupabaseAdmin>;
 
 /** The Stripe reader, when STRIPE_SECRET_KEY is bound. */
 function subscriptionReader(env: Env): SubscriptionReader | undefined {
@@ -84,11 +83,14 @@ const ALERT_ONLY_EVENT_TYPES: ReadonlySet<string> = new Set([
  * subscription's state gets the price → plan map from the `plans` table, the one
  * api-gateway's checkout prices from; a failed read fails the event, so it is
  * dead-lettered and retried instead of processed without a plan.
+ *
+ * `loadPlans` lets the dead-letter cron read the map once per run rather than once per letter.
  */
 async function dispatchEvent(
   event: StripeEvent,
   db: SupabaseAdmin,
   readSubscription: SubscriptionReader | undefined,
+  loadPlans: () => ReturnType<SupabaseAdmin['loadPriceToPlan']> = () => db.loadPriceToPlan(),
 ): Promise<HandlerResult> {
   if (event.type === 'customer.subscription.deleted') return handleSubscriptionDeleted(event, db);
   if (ALERT_ONLY_EVENT_TYPES.has(event.type)) return dispatchAlertOnly(event, db);
@@ -97,7 +99,7 @@ async function dispatchEvent(
   const writesPlan = readSubscription !== undefined || event.type.startsWith('customer.subscription.');
   let priceToPlan: Record<string, ApiKeyTier> = {};
   if (writesPlan) {
-    const plans = await db.loadPriceToPlan();
+    const plans = await loadPlans();
     if (!plans.ok) return { ok: false, error: `Failed to load plans: ${plans.error}` };
     // CR38: with no priced plan every price is unmapped, so an entitled subscription is
     // written as UNPAID_PLAN and its event fails (S7).
@@ -255,6 +257,15 @@ async function runReconciliation(env: Env): Promise<void> {
   const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
   const readSubscription = subscriptionReader(env);
   const pending = await db.fetchPendingDeadLetters(50);
+  // One `plans` read serves the whole run; a failed read is not kept, so the next letter retries it.
+  let plansRead: ReturnType<SupabaseAdmin['loadPriceToPlan']> | undefined;
+  const loadPlans = () => {
+    plansRead ??= db.loadPriceToPlan().then((plans) => {
+      if (!plans.ok) plansRead = undefined;
+      return plans;
+    });
+    return plansRead;
+  };
 
   // Sort by Stripe event creation time (payload.created, Unix seconds) so retries replay
   // events in the order Stripe originally created them. This prevents billing state
@@ -292,7 +303,7 @@ async function runReconciliation(env: Env): Promise<void> {
         alert('stripe_dead_letter_abandoned', { deadLetterId: dl.id, eventId: dl.stripe_event_id, eventType: dl.event_type, error: 'no handler' });
         continue;
       }
-      const result = await dispatchEvent({ ...event, type: dl.event_type }, db, readSubscription);
+      const result = await dispatchEvent({ ...event, type: dl.event_type }, db, readSubscription, loadPlans);
 
       if (result.ok) {
         const claimResult = await db.claimEvent(dl.stripe_event_id, dl.event_type);

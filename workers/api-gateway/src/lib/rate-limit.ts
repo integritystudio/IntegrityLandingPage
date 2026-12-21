@@ -22,6 +22,7 @@
 
 import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
 import { KV_KEY_PREFIX } from './kv-keys';
+import { afterResponse, type WaitUntil } from './wait-until';
 
 /** Requests allowed per identity per window. A dashboard load makes ~7 calls, so this is ~17
  *  page loads a minute — far above real use, low enough to stop a loop. */
@@ -43,6 +44,28 @@ export interface RateLimitEnv {
 export type RateLimitResult =
   | { allowed: true }
   | { allowed: false; retryAfterSeconds: number };
+
+/**
+ * Store the window's new count. The verdict is already decided from the read, so the write
+ * need not delay the request: with `waitUntil` it finishes after the response; without one
+ * (tests, or a caller with no execution context) it is awaited. A failed write is logged and
+ * otherwise ignored: the count it carried is lost to other isolates, as it would be if the
+ * read had failed, and the in-memory tier still counted the request.
+ */
+async function storeWindow(
+  kv: KVNamespace,
+  kvKey: string,
+  data: RateLimitWindow,
+  now: number,
+  logTag: string,
+  waitUntil?: WaitUntil,
+): Promise<void> {
+  const ttlSeconds = Math.max(Math.ceil((data.resetAt - now) / 1000), MIN_KV_TTL_SECONDS);
+  const write = kv.put(kvKey, JSON.stringify(data), { expirationTtl: ttlSeconds }).catch(() => {
+    console.error(`[${logTag}] KV write failed; this request is counted in this isolate only`);
+  });
+  await afterResponse(write, waitUntil);
+}
 
 const inMemoryWindows = new Map<string, RateLimitWindow>();
 let missingKvWarningLogged = false;
@@ -67,11 +90,13 @@ function pruneExpired(now: number): void {
  * the in-memory tier has already counted the request and denies at the limit on its own; losing
  * KV only weakens the count to per-isolate. The KV read/modify/write is not atomic, so
  * concurrent requests can overshoot slightly; that is an acceptable trade for a throttle whose
- * job is to stop loops rather than to meter billing precisely.
+ * job is to stop loops rather than to meter billing precisely. The write goes to `waitUntil`
+ * when one is given, so a request waits on one KV round trip, not two.
  */
 export async function checkIdentityRateLimit(
   identity: string,
   env: RateLimitEnv,
+  waitUntil?: WaitUntil,
 ): Promise<RateLimitResult> {
   const now = Date.now();
   const windowMs = IDENTITY_RATE_LIMIT_WINDOW_SECONDS * 1000;
@@ -99,23 +124,22 @@ export async function checkIdentityRateLimit(
   }
 
   const kvKey = `${KV_KEY_PREFIX.IDENTITY_RATE_LIMIT}${identity}`;
+  let stored: RateLimitWindow | null;
   try {
-    const stored = (await env.RATE_LIMIT_KV.get(kvKey, 'json')) as RateLimitWindow | null;
-    const data: RateLimitWindow =
-      !stored || stored.resetAt < now
-        ? { count: 1, resetAt: now + windowMs }
-        : { count: stored.count + 1, resetAt: stored.resetAt };
-
-    const ttlSeconds = Math.max(Math.ceil((data.resetAt - now) / 1000), MIN_KV_TTL_SECONDS);
-    await env.RATE_LIMIT_KV.put(kvKey, JSON.stringify(data), { expirationTtl: ttlSeconds });
-
-    if (data.count > IDENTITY_RATE_LIMIT_MAX) {
-      return { allowed: false, retryAfterSeconds: Math.ceil((data.resetAt - now) / 1000) };
-    }
+    stored = (await env.RATE_LIMIT_KV.get(kvKey, 'json')) as RateLimitWindow | null;
   } catch {
     console.error('[gateway rate limit] KV error; falling back to the in-memory count');
+    return { allowed: true };
   }
+  const data: RateLimitWindow =
+    !stored || stored.resetAt < now
+      ? { count: 1, resetAt: now + windowMs }
+      : { count: stored.count + 1, resetAt: stored.resetAt };
+  await storeWindow(env.RATE_LIMIT_KV, kvKey, data, now, 'gateway rate limit', waitUntil);
 
+  if (data.count > IDENTITY_RATE_LIMIT_MAX) {
+    return { allowed: false, retryAfterSeconds: Math.ceil((data.resetAt - now) / 1000) };
+  }
   return { allowed: true };
 }
 
@@ -170,6 +194,7 @@ function pruneOrgExpired(now: number): void {
 export async function checkOrgRateLimit(
   orgId: string,
   env: RateLimitEnv,
+  waitUntil?: WaitUntil,
 ): Promise<RateLimitResult> {
   const now = Date.now();
   const windowMs = ORG_RATE_LIMIT_WINDOW_SECONDS * 1000;
@@ -197,23 +222,22 @@ export async function checkOrgRateLimit(
   }
 
   const kvKey = `${KV_KEY_PREFIX.ORG_RATE_LIMIT}${orgId}`;
+  let stored: RateLimitWindow | null;
   try {
-    const stored = (await env.RATE_LIMIT_KV.get(kvKey, 'json')) as RateLimitWindow | null;
-    const data: RateLimitWindow =
-      !stored || stored.resetAt < now
-        ? { count: 1, resetAt: now + windowMs }
-        : { count: stored.count + 1, resetAt: stored.resetAt };
-
-    const ttlSeconds = Math.max(Math.ceil((data.resetAt - now) / 1000), MIN_KV_TTL_SECONDS);
-    await env.RATE_LIMIT_KV.put(kvKey, JSON.stringify(data), { expirationTtl: ttlSeconds });
-
-    if (data.count > ORG_RATE_LIMIT_MAX) {
-      return { allowed: false, retryAfterSeconds: Math.ceil((data.resetAt - now) / 1000) };
-    }
+    stored = (await env.RATE_LIMIT_KV.get(kvKey, 'json')) as RateLimitWindow | null;
   } catch {
     console.error('[gateway org rate limit] KV error; falling back to the in-memory count');
+    return { allowed: true };
   }
+  const data: RateLimitWindow =
+    !stored || stored.resetAt < now
+      ? { count: 1, resetAt: now + windowMs }
+      : { count: stored.count + 1, resetAt: stored.resetAt };
+  await storeWindow(env.RATE_LIMIT_KV, kvKey, data, now, 'gateway org rate limit', waitUntil);
 
+  if (data.count > ORG_RATE_LIMIT_MAX) {
+    return { allowed: false, retryAfterSeconds: Math.ceil((data.resetAt - now) / 1000) };
+  }
   return { allowed: true };
 }
 

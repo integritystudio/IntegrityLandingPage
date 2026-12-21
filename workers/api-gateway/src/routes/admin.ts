@@ -19,13 +19,14 @@ import { ok, forbidden, notFound } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Organization } from '../../../lib/types';
-import { resolveJwtRateLimited, resolveUserId, type LoadResult, type UserTokenOptions } from '../lib/helpers';
+import { readOrgRow, resolveJwtRateLimited, resolveUserId, type LoadResult, type OrgRowRead, type UserTokenOptions } from '../lib/helpers';
 import { requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { recordAdminOrgView } from '../lib/admin-view-audit';
 import { ADMIN_ORG_ROUTES, type AdminOrgRouteName } from '../lib/org-routes';
-import { loadBillingStatus } from './orgs';
+import { billingStatusPayload } from './orgs';
 import { loadEntitlements, loadQuotaStatus, loadUsageSummary } from './usage';
+import { afterResponse, type WaitUntil } from '../lib/wait-until';
 
 export interface AdminRouteOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -36,7 +37,7 @@ export interface AdminRouteOptions extends UserTokenOptions {
    * copy of the list does.
    */
   staffUserIds?: string;
-  waitUntil?: (promise: Promise<unknown>) => void;
+  waitUntil?: WaitUntil;
 }
 
 export interface AdminOrgRouteOptions extends AdminRouteOptions {
@@ -50,7 +51,6 @@ export type AdminOrgSummary = Pick<Organization, 'id' | 'name' | 'slug' | 'billi
 export const ADMIN_API_KEYS_REFUSED = 'Admin routes require a user session; API keys are not accepted';
 export const ADMIN_STAFF_ONLY = 'Staff access required';
 export const ADMIN_ORG_SELECT = 'id, name, slug, billing_status, current_plan';
-const ORG_EXISTS_SELECT = 'id';
 /**
  * The hub shows the whole directory in one dropdown, so it arrives sorted. Names repeat, so
  * `id` completes the order: the directory is read in pages, which need an order that
@@ -99,34 +99,33 @@ async function resolveStaff(request: Request, opts: AdminRouteOptions, sb: Supab
  * so their loaders answer one with empty usage, a plan-less entitlement map or a 500. A
  * staff caller can name any id, so each org route checks first and answers 404.
  */
-async function orgExists(sb: SupabaseClient, orgId: string): Promise<LoadResult<true>> {
-  const result = await sb.query<{ id: string }>('organizations', {
-    select: ORG_EXISTS_SELECT,
-    filters: [{ column: 'id', operator: 'eq', value: orgId }],
-    limit: 1,
-  });
-  if (!result.ok) return { ok: false, error: supabaseFailure('Organizations query failed', result.error) };
-  if (result.data.length === 0) return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
-  return { ok: true, data: true };
+async function readExistingOrg(sb: SupabaseClient, orgId: string): Promise<LoadResult<Extract<OrgRowRead, { status: 'found' }>>> {
+  const read = await readOrgRow(sb, orgId);
+  if (read.status === 'failed') return { ok: false, error: supabaseFailure('Organizations query failed', read.error) };
+  if (read.status === 'missing') return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
+  return { ok: true, data: read };
 }
 
 function adminRouteLabel(name: AdminOrgRouteName): string {
   return `${ADMIN_ORG_ROUTES[name].method} ${ADMIN_ORG_PATH_TEMPLATE}${ADMIN_ORG_ROUTES[name].subPath}`;
 }
 
-/** Staff check, org check, and the per-view audit row, in that order; the loaders run after. */
+/**
+ * Staff check, org check, and the per-view audit row, in that order; the loaders run after,
+ * on the org row the check read.
+ */
 async function authorizeOrgView(
   request: Request,
   orgId: string,
   route: AdminOrgRouteName,
   opts: AdminRouteOptions,
   sb: SupabaseClient,
-): Promise<{ ok: true } | { ok: false; error: Response }> {
+): Promise<{ ok: true; org: Extract<OrgRowRead, { status: 'found' }> } | { ok: false; error: Response }> {
   const staff = await resolveStaff(request, opts, sb);
   if (!staff.ok) return staff;
 
-  const exists = await orgExists(sb, orgId);
-  if (!exists.ok) return exists;
+  const org = await readExistingOrg(sb, orgId);
+  if (!org.ok) return org;
 
   const audit = recordAdminOrgView(sb, opts.rateLimitKv, {
     userId: staff.userId,
@@ -134,10 +133,9 @@ async function authorizeOrgView(
     orgId,
     route: adminRouteLabel(route),
   });
-  if (opts.waitUntil) opts.waitUntil(audit);
-  else await audit;
+  await afterResponse(audit, opts.waitUntil);
 
-  return { ok: true };
+  return { ok: true, org: org.data };
 }
 
 /** `GET /v1/admin/orgs` — every org, for the hub's directory. Not an org view, so no audit row. */
@@ -161,8 +159,7 @@ export async function handleAdminOrgBillingStatus(request: Request, orgId: strin
   const access = await authorizeOrgView(request, orgId, 'billingStatus', opts, sb);
   if (!access.ok) return access.error;
 
-  const billing = await loadBillingStatus(sb, orgId, null);
-  return billing.ok ? ok(billing.data) : billing.error;
+  return ok(billingStatusPayload(orgId, null, access.org.org));
 }
 
 export async function handleAdminUsageSummary(request: Request, orgId: string, opts: AdminRouteOptions): Promise<Response> {
@@ -179,7 +176,7 @@ export async function handleAdminOrgEntitlements(request: Request, orgId: string
   const access = await authorizeOrgView(request, orgId, 'entitlements', opts, sb);
   if (!access.ok) return access.error;
 
-  const entitlements = await loadEntitlements(sb, orgId);
+  const entitlements = await loadEntitlements(sb, orgId, access.org);
   return entitlements.ok ? ok(entitlements.data) : entitlements.error;
 }
 
