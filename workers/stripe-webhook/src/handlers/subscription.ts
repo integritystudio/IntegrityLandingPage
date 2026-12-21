@@ -1,13 +1,12 @@
 import * as Sentry from '@sentry/cloudflare';
 import type { SubscriptionPeriod, SupabaseAdmin } from '../supabase';
 import type { HandlerResult, ApiKeyTier, StripeEvent } from '../../../lib/types';
+import { MS_PER_SECOND } from '../../../lib/constants';
 import { UNPAID_PLAN, isEntitled, isTerminalSubscriptionStatus, toBillingStatus } from '../../../lib/billing';
 import { alert } from '../alert';
 import { SubscriptionSchema, type Subscription, type SubscriptionItem } from '../stripe-schemas';
 import type { SubscriptionReader } from '../stripe-api';
 import { resolveOrgId } from './resolve-org';
-
-const MS_PER_SECOND = 1_000;
 
 /**
  * Billing period of a subscription item as ISO timestamps, or `undefined` when the

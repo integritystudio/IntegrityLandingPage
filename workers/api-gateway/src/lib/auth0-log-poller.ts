@@ -1,4 +1,7 @@
 import { Auth0LogSchema, type Auth0LogRow } from '../../../lib/types';
+import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
+import { HTTP_STATUS } from '../../../lib/http/status';
+import { KV_KEY_PREFIX } from './kv-keys';
 import { insertAuth0LogRows, toAuth0LogRow, type Auth0LogStoreEnv } from './auth0-log-store';
 
 /**
@@ -28,15 +31,10 @@ const LOG_PREFIX = '[auth0-log-poller]';
 export const LOGS_PAGE_SIZE = 100;
 /** Bounds one run's subrequests; a backlog larger than this drains over later runs. */
 export const MAX_PAGES_PER_RUN = 10;
-const KV_PREFIX = 'auth0_logs:';
-export const CHECKPOINT_KEY = `${KV_PREFIX}checkpoint`;
-export const TOKEN_KEY = `${KV_PREFIX}mgmt_token`;
+export const CHECKPOINT_KEY = `${KV_KEY_PREFIX.AUTH0_LOGS}checkpoint`;
+export const TOKEN_KEY = `${KV_KEY_PREFIX.AUTH0_LOGS}mgmt_token`;
 /** Re-mint this long before the token's own expiry. */
 const TOKEN_EXPIRY_MARGIN_SECONDS = 300;
-/** Workers KV rejects an `expirationTtl` below 60 seconds. */
-const KV_MIN_TTL_SECONDS = 60;
-const HTTP_BAD_REQUEST = 400;
-const HTTP_UNAUTHORIZED = 401;
 
 export interface Auth0LogPollerEnv extends Auth0LogStoreEnv {
   /** Tenant domain, e.g. `tenant.us.auth0.com` — the same AUTH0_DOMAIN JWTs verify against. */
@@ -70,13 +68,13 @@ export async function pollAuth0Logs(env: Auth0LogPollerEnv): Promise<PollResult>
     pages += 1;
 
     if (!page.ok) {
-      if (page.status === HTTP_BAD_REQUEST && checkpoint) {
+      if (page.status === HTTP_STATUS.BAD_REQUEST && checkpoint) {
         console.error(`${LOG_PREFIX} checkpoint ${checkpoint} rejected (${page.reason}); restarting from the newest page`);
         await kv.delete(CHECKPOINT_KEY);
         checkpoint = null;
         continue;
       }
-      if (page.status === HTTP_UNAUTHORIZED) await kv.delete(TOKEN_KEY);
+      if (page.status === HTTP_STATUS.UNAUTHORIZED) await kv.delete(TOKEN_KEY);
       return fail(page.reason);
     }
 
@@ -169,7 +167,7 @@ async function getManagementToken(
       return { ok: false, reason: 'token response missing access_token or expires_in' };
     }
     const ttl = body.expires_in - TOKEN_EXPIRY_MARGIN_SECONDS;
-    if (ttl >= KV_MIN_TTL_SECONDS) await kv.put(TOKEN_KEY, body.access_token, { expirationTtl: ttl });
+    if (ttl >= MIN_KV_TTL_SECONDS) await kv.put(TOKEN_KEY, body.access_token, { expirationTtl: ttl });
     return { ok: true, value: body.access_token };
   } catch (e) {
     return { ok: false, reason: `token request failed: ${e instanceof Error ? e.message : String(e)}` };

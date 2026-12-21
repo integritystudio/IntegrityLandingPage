@@ -18,6 +18,8 @@ export const DEFAULT_ALLOWED_ORIGINS: readonly string[] = [
   'https://www.integritystudio.dev',
 ];
 
+/** Every Worker serves GET and POST; OPTIONS is the preflight. A policy overrides it only to narrow it. */
+export const DEFAULT_CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
 const CORS_MAX_AGE_SECONDS = '86400';
 const HTTPS_PROTOCOL = 'https:';
 const SUBDOMAIN_BOUNDARY = '.';
@@ -28,7 +30,8 @@ export interface CorsPolicy {
   allowedOriginsJson?: string;
   /** Hostname suffix admitting preview deploys; must start with `.` or it matches nothing. */
   previewHostSuffix?: string;
-  allowMethods: string;
+  /** Defaults to `DEFAULT_CORS_ALLOW_METHODS`. */
+  allowMethods?: string;
   allowHeaders: string;
   /** Send `Access-Control-Allow-Credentials: true` to an allowed origin (cookie-based callers). */
   allowCredentials?: boolean;
@@ -95,7 +98,7 @@ export function isOriginAllowed(
 export function buildCors(origin: string | null, policy: CorsPolicy): CorsDecision {
   const allowed = isOriginAllowed(origin, policy);
   const headers: Record<string, string> = {
-    'Access-Control-Allow-Methods': policy.allowMethods,
+    'Access-Control-Allow-Methods': policy.allowMethods ?? DEFAULT_CORS_ALLOW_METHODS,
     'Access-Control-Allow-Headers': policy.allowHeaders,
     'Access-Control-Max-Age': CORS_MAX_AGE_SECONDS,
     Vary: 'Origin',

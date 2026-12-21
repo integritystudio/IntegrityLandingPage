@@ -9,17 +9,16 @@
  * as the cross-isolate record when it is bound. A KV error falls back to the in-memory
  * answer, so the worst case is a second row from another isolate, never a missing one.
  */
+import { MS_PER_SECOND } from '../../../lib/constants';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { writeAuditLog } from './helpers';
+import { KV_KEY_PREFIX } from './kv-keys';
 
 /** How long one row stands for a user's reads of one org. */
 export const ADMIN_VIEW_AUDIT_WINDOW_SECONDS = 3600;
-/** Namespaced so the keys cannot collide with the rate limiters' entries in the same KV. */
-const KV_KEY_PREFIX = 'gw_admin_view:';
 /** Cap on distinct (user, org) pairs tracked in one isolate, so the map cannot grow without bound. */
 const MAX_TRACKED_VIEWS = 10_000;
 const KV_SEEN_VALUE = '1';
-const MS_PER_SECOND = 1000;
 
 export interface AdminOrgView {
   /** `users.id` of the staff member. */
@@ -67,7 +66,7 @@ export async function recordAdminOrgView(
   kv: KVNamespace | undefined,
   view: AdminOrgView,
 ): Promise<void> {
-  const key = `${KV_KEY_PREFIX}${view.userId}:${view.orgId}`;
+  const key = `${KV_KEY_PREFIX.ADMIN_VIEW_AUDIT}${view.userId}:${view.orgId}`;
   if (!(await firstViewInWindow(kv, key, Date.now()))) return;
 
   await writeAuditLog(sb, {

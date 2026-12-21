@@ -74,9 +74,10 @@ STAFF_USER_IDS = '["f7a787eb-b97f-4636-b68d-2a08c52ae13d","b178a643-7bde-44d9-b5
 
 # Per-identity throttle for the routes that carry no org quota (/v1/me, /v1/orgs, /bootstrap).
 # Quota is org-scoped billing metering and only guards /v1/orgs/:id/*; these routes have no org
-# to meter against, so they were authenticated but otherwise unlimited. Shared namespace with
-# sender-worker; keys are prefixed `gw_id_rl:` so the two cannot collide. `kv_namespaces` is NOT
-# inherited by a named environment, so [env.dev] repeats it below.
+# to meter against, so they were authenticated but otherwise unlimited. Only this Worker binds it
+# (sender-worker dropped its binding in CR49); the org limiter, the admin-view audit and the
+# Auth0 log poller share it too, each under its own prefix in src/lib/kv-keys.ts. `kv_namespaces`
+# is NOT inherited by a named environment, so [env.dev] repeats it below.
 [[kv_namespaces]]
 binding = "RATE_LIMIT_KV"
 id = "766332ec6de3462fb29777aa1b6bc9d3"        # AUTH_RATE_LIMIT_KV

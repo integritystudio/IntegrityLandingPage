@@ -24,7 +24,7 @@
     "@rollup/rollup-darwin-arm64": "^4.63.6"
   },
   "dependencies": {
-    "@sentry/cloudflare": "11.11.0",
+    "@sentry/cloudflare": "11.28.0",
     "jose": "^6.3.1",
     "zod": "^4.6.7"
   },

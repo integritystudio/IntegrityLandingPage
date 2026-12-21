@@ -67,8 +67,10 @@ function serializeOrder(order: QueryOrder | readonly QueryOrder[]): string {
   return columns.map(({ column, ascending }) => `${column}.${ascending !== false ? 'asc' : 'desc'}`).join(',');
 }
 
+/** PostgREST's default `max-rows`, and the value both projects run with: the most rows one response carries. */
+export const POSTGREST_MAX_ROWS = 1_000;
 /** Rows asked for per request by `queryAll`. A server that returns fewer is handled; see there. */
-const QUERY_ALL_PAGE_SIZE = 1_000;
+const QUERY_ALL_PAGE_SIZE = POSTGREST_MAX_ROWS;
 /** `queryAll`'s default ceiling: 20 requests' worth, well inside a Worker's subrequest limit. */
 const QUERY_ALL_DEFAULT_MAX_ROWS = 20_000;
 

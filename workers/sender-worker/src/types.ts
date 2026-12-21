@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RETRY_AFTER_HEADER } from "../../lib/http/status.js";
 
 export const ROUTES = {
   HEALTH: "/health",
@@ -11,17 +12,7 @@ export const HTTP_METHODS = {
   OPTIONS: "OPTIONS",
 } as const;
 
-export const HTTP_STATUS = {
-  OK: 200,
-  NO_CONTENT: 204,
-  BAD_REQUEST: 400,
-  UNAUTHORIZED: 401,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  INTERNAL_SERVER_ERROR: 500,
-  BAD_GATEWAY: 502,
-  SERVICE_UNAVAILABLE: 503,
-} as const;
+export { HTTP_STATUS } from "../../lib/http/status.js";
 
 export const ERROR_CODE = {
   MISSING_FIELDS: "MISSING_FIELDS",
@@ -202,11 +193,10 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
 // as `…pages.dev.attacker.com` do not match) and accepts only https origins.
 export const PAGES_PREVIEW_HOST_SUFFIX = ".integritystudio-ai-c1a.pages.dev";
 
-export const CORS_ALLOW_METHODS = "GET, POST, OPTIONS";
 export const CORS_ALLOW_HEADERS = "content-type, authorization, x-session-data";
 // A browser reads only the CORS-safelisted response headers unless told otherwise; the
 // receiver's Retry-After on a 429 is not one of them (PR04).
-export const CORS_EXPOSE_HEADERS = "Retry-After";
+export const CORS_EXPOSE_HEADERS = RETRY_AFTER_HEADER;
 
 export const RECEIVER_PATHS = {
   INBOX: "/inbox",
@@ -225,9 +215,7 @@ export const HEADER_NAMES = {
   RETRY_AFTER: "retry-after",
 } as const;
 
-export const CONTENT_TYPES = {
-  JSON: "application/json; charset=utf-8",
-} as const;
+export { CONTENT_TYPES } from "../../lib/http/status.js";
 
 export const ProvisionApiKeyRequestSchema = z.object({
   action: z.literal("provision_api_key"),

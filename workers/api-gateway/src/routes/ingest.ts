@@ -1,4 +1,4 @@
-import { forbidden, unauthorized, unprocessableEntity, json } from '../../../lib/http';
+import { forbidden, unauthorized, unprocessableEntity, json, HTTP_STATUS } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership } from '../../../lib/types';
@@ -150,7 +150,7 @@ export async function handleIngestEvent(
   }
 
   return applyRateLimitHeaders(
-    json({ ok: true, request_id: requestId }, { status: 202 }),
+    json({ ok: true, request_id: requestId }, { status: HTTP_STATUS.ACCEPTED }),
     quota.rateLimitHeaders,
   );
 }
@@ -219,7 +219,7 @@ export async function handleIngestOtel(
   }
 
   return applyRateLimitHeaders(
-    json({ ok: true, request_id: requestId, span_count: spans.length }, { status: 202 }),
+    json({ ok: true, request_id: requestId, span_count: spans.length }, { status: HTTP_STATUS.ACCEPTED }),
     quota.rateLimitHeaders,
   );
 }

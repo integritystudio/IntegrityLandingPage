@@ -25,6 +25,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { REPLAY_WINDOW_MS } from '../../constants';
+import { MS_PER_SECOND } from '../../lib/constants';
 import { HANDLED_EVENT_TYPES } from './events';
 
 // This worker's tsconfig loads only @cloudflare/workers-types, but the file runs
@@ -35,7 +36,6 @@ const DEFAULT_TARGET_URL = 'https://stripe-webhook-dev.alyshia-b38.workers.dev/w
 /** Cloudflare answers unrecognised clients with error 1010; Stripe's own agent passes. */
 const STRIPE_USER_AGENT = 'Stripe/1.0 (+https://stripe.com/docs/webhooks)';
 
-const MS_PER_SECOND = 1000;
 const SIGNATURE_HEX_LENGTH = 64;
 const INVALID_SIGNATURE = '0'.repeat(SIGNATURE_HEX_LENGTH);
 const REPLAY_WINDOW_SECONDS = REPLAY_WINDOW_MS / MS_PER_SECOND;

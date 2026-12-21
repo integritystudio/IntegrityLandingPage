@@ -32,6 +32,10 @@ export type BillingStatus =
   | 'unpaid'
   | 'paused';
 export type OrgMembershipStatus = 'active' | 'invited' | 'suspended';
+/** The membership status that grants access to an org; `invited` and `suspended` do not. */
+export const ACTIVE_MEMBERSHIP: OrgMembershipStatus = 'active';
+/** Mirrors the `public.organization_type` enum (migration 20260320000001). */
+export type OrgType = 'personal' | 'team' | 'organization' | 'parent-organization';
 /** 'inactive' is a reversible suspension (api-keys-set-status); 'revoked' is permanent. */
 export type ApiKeyStatus = 'active' | 'inactive' | 'revoked' | 'expired';
 export type ApiKeyTier = 'starter' | 'growth' | 'enterprise';

@@ -1,5 +1,6 @@
 import { conflict, forbidden, getBearerToken, notFound, ok, unauthorized } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
+import { ACTIVE_MEMBERSHIP, type OrgType } from '../../../lib/types';
 import { getDomain } from 'tldts';
 import { isFreeEmailDomain } from '../lib/free-email-domains';
 import { issuerHost, resolveJwtRateLimited, resolveUserId, writeAuditLog, type UserTokenOptions } from '../lib/helpers';
@@ -36,8 +37,7 @@ interface UserinfoBody {
   email_verified?: unknown;
 }
 
-const TEAM_ORG_TYPE = 'team';
-const ACTIVE_MEMBERSHIP = 'active';
+const TEAM_ORG_TYPE: OrgType = 'team';
 /** Joiners are members, never owners: an owner is set by the operator who creates the team org. */
 const JOINED_ROLE = 'member';
 const MEMBERSHIP_CONFLICT_COLUMNS = 'organization_id,user_id';

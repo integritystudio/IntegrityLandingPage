@@ -18,10 +18,11 @@ import {
   KV_CIRCUIT_RESET_JITTER_MS,
   MAX_IN_MEMORY_ENTRIES,
   MAX_REQUEST_BODY_BYTES,
-  MIN_KV_TTL_SECONDS,
   RESEND_API_TIMEOUT_MS,
 } from '../../constants';
+import { MIN_KV_TTL_SECONDS } from '../../lib/constants';
 import { buildCors } from '../../lib/http/cors';
+import { HTTP_STATUS, RETRY_AFTER_HEADER } from '../../lib/http/status';
 import { validateContactForm, type ContactFormData } from './schemas';
 
 interface Env {
@@ -277,7 +278,6 @@ function csrfUsedTtlSeconds(issuedAt: number): number {
 }
 
 
-const CORS_ALLOW_METHODS = 'GET, POST, OPTIONS';
 const CORS_ALLOW_HEADERS = 'Content-Type, X-CSRF-Token, X-Idempotency-Key, X-Request-ID';
 
 /**
@@ -290,10 +290,9 @@ function getCorsHeaders(request: Request, env: Env): Record<string, string> | nu
   // with the first allowed origin, never its own (shared helper, CR46).
   const { allowed, headers } = buildCors(origin, {
     allowedOriginsJson: env.ALLOWED_ORIGINS_JSON,
-    allowMethods: CORS_ALLOW_METHODS,
     allowHeaders: CORS_ALLOW_HEADERS,
     allowCredentials: true,
-    exposeHeaders: 'Retry-After',
+    exposeHeaders: RETRY_AFTER_HEADER,
     disallowedOriginHeader: 'first-allowed',
   });
 
@@ -381,7 +380,7 @@ export default {
       return new Response(
         JSON.stringify({ error: 'An unexpected error occurred. Please try again.' }),
         {
-          status: 500,
+          status: HTTP_STATUS.INTERNAL_SERVER_ERROR,
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'X-Request-ID': requestId },
         }
       );
@@ -403,7 +402,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
     if (!corsHeaders) {
       return new Response(
         JSON.stringify({ error: 'Forbidden: unauthorized origin' }),
-        { status: 403, headers: { 'Content-Type': 'application/json', 'X-Request-ID': requestId } }
+        { status: HTTP_STATUS.FORBIDDEN, headers: { 'Content-Type': 'application/json', 'X-Request-ID': requestId } }
       );
     }
 
@@ -422,14 +421,14 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
         }));
         return new Response(
           JSON.stringify({ error: 'Service temporarily unavailable' }),
-          { status: 503, headers: responseHeaders }
+          { status: HTTP_STATUS.SERVICE_UNAVAILABLE, headers: responseHeaders }
         );
       }
 
       const token = await generateCsrfToken(env.CSRF_SECRET);
       return new Response(
         JSON.stringify({ csrfToken: token }),
-        { status: 200, headers: { ...responseHeaders, 'Cache-Control': 'no-store' } }
+        { status: HTTP_STATUS.OK, headers: { ...responseHeaders, 'Cache-Control': 'no-store' } }
       );
     }
 
@@ -437,7 +436,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
     if (request.method !== 'POST') {
       return new Response(
         JSON.stringify({ error: 'Method not allowed' }),
-        { status: 405, headers: responseHeaders }
+        { status: HTTP_STATUS.METHOD_NOT_ALLOWED, headers: responseHeaders }
       );
     }
 
@@ -474,10 +473,10 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
           retryAfter: Math.ceil((rateLimit.resetAt - Date.now()) / 1000),
         }),
         {
-          status: 429,
+          status: HTTP_STATUS.TOO_MANY_REQUESTS,
           headers: {
             ...responseHeaders,
-            'Retry-After': String(Math.ceil((rateLimit.resetAt - Date.now()) / 1000)),
+            [RETRY_AFTER_HEADER]: String(Math.ceil((rateLimit.resetAt - Date.now()) / 1000)),
             'X-RateLimit-Limit': String(parseInt(env.RATE_LIMIT_MAX || '') || DEFAULT_RATE_LIMIT_MAX),
             'X-RateLimit-Remaining': '0',
             'X-RateLimit-Reset': String(Math.ceil(rateLimit.resetAt / 1000)),
@@ -498,7 +497,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
       }));
       return new Response(
         JSON.stringify({ error: 'Service temporarily unavailable' }),
-        { status: 503, headers: responseHeaders }
+        { status: HTTP_STATUS.SERVICE_UNAVAILABLE, headers: responseHeaders }
       );
     }
     const csrfToken = request.headers.get('X-CSRF-Token');
@@ -515,7 +514,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
       }));
       return new Response(
         JSON.stringify({ error: csrfError }),
-        { status: 403, headers: responseHeaders }
+        { status: HTTP_STATUS.FORBIDDEN, headers: responseHeaders }
       );
     }
 
@@ -535,7 +534,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
           }));
           return new Response(
             existing,
-            { status: 200, headers: responseHeaders }
+            { status: HTTP_STATUS.OK, headers: responseHeaders }
           );
         }
       } catch {
@@ -577,7 +576,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
         }));
         return new Response(
           JSON.stringify({ error: 'CSRF token already used' }),
-          { status: 403, headers: responseHeaders }
+          { status: HTTP_STATUS.FORBIDDEN, headers: responseHeaders }
         );
       }
     }
@@ -587,7 +586,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
     if (contentLength > MAX_REQUEST_BODY_BYTES) {
       return new Response(
         JSON.stringify({ error: 'Request body too large' }),
-        { status: 413, headers: responseHeaders }
+        { status: HTTP_STATUS.PAYLOAD_TOO_LARGE, headers: responseHeaders }
       );
     }
 
@@ -600,7 +599,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
       if (validationError) {
         return new Response(
           JSON.stringify({ error: validationError }),
-          { status: 400, headers: responseHeaders }
+          { status: HTTP_STATUS.BAD_REQUEST, headers: responseHeaders }
         );
       }
 
@@ -661,7 +660,7 @@ Sent from IntegrityStudio.ai contact form at ${new Date().toISOString()}
         }));
         return new Response(
           JSON.stringify({ error: 'Email service timeout. Please try again.' }),
-          { status: 504, headers: responseHeaders }
+          { status: HTTP_STATUS.GATEWAY_TIMEOUT, headers: responseHeaders }
         );
       }
 
@@ -676,7 +675,7 @@ Sent from IntegrityStudio.ai contact form at ${new Date().toISOString()}
         }));
         return new Response(
           JSON.stringify({ error: 'Failed to send email. Please try again.' }),
-          { status: 500, headers: responseHeaders }
+          { status: HTTP_STATUS.INTERNAL_SERVER_ERROR, headers: responseHeaders }
         );
       }
 
@@ -726,7 +725,7 @@ Sent from IntegrityStudio.ai contact form at ${new Date().toISOString()}
 
       return new Response(
         successBody,
-        { status: 200, headers: responseHeaders }
+        { status: HTTP_STATUS.OK, headers: responseHeaders }
       );
 
     } catch (err) {
@@ -739,7 +738,7 @@ Sent from IntegrityStudio.ai contact form at ${new Date().toISOString()}
       }));
       return new Response(
         JSON.stringify({ error: 'An unexpected error occurred. Please try again.' }),
-        { status: 500, headers: responseHeaders }
+        { status: HTTP_STATUS.INTERNAL_SERVER_ERROR, headers: responseHeaders }
       );
     }
   }

@@ -20,15 +20,14 @@
  *   the asymmetry somewhere else.
  */
 
+import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
+import { KV_KEY_PREFIX } from './kv-keys';
+
 /** Requests allowed per identity per window. A dashboard load makes ~7 calls, so this is ~17
  *  page loads a minute — far above real use, low enough to stop a loop. */
 export const IDENTITY_RATE_LIMIT_MAX = 120;
 /** Window length in seconds. */
 export const IDENTITY_RATE_LIMIT_WINDOW_SECONDS = 60;
-/** KV keys are namespaced so this cannot collide with sender-worker's `auth_rl:` entries. */
-const KV_KEY_PREFIX = 'gw_id_rl:';
-/** Floor for the KV TTL; Cloudflare rejects an expirationTtl below 60s. */
-const MIN_KV_TTL_SECONDS = 60;
 /** Cap on distinct identities tracked in one isolate, so the map cannot grow without bound. */
 export const MAX_TRACKED_IDENTITIES = 10_000;
 
@@ -99,7 +98,7 @@ export async function checkIdentityRateLimit(
     return { allowed: true };
   }
 
-  const kvKey = `${KV_KEY_PREFIX}${identity}`;
+  const kvKey = `${KV_KEY_PREFIX.IDENTITY_RATE_LIMIT}${identity}`;
   try {
     const stored = (await env.RATE_LIMIT_KV.get(kvKey, 'json')) as RateLimitWindow | null;
     const data: RateLimitWindow =
@@ -148,8 +147,6 @@ export function resetIdentityRateLimit(): void {
 export const ORG_RATE_LIMIT_MAX = 300;
 /** Window length in seconds — matches the identity rate limit window. */
 export const ORG_RATE_LIMIT_WINDOW_SECONDS = 60;
-/** KV key prefix — distinct from the identity prefix to avoid collisions. */
-const ORG_KV_KEY_PREFIX = 'gw_org_rl:';
 /** Cap on distinct orgs tracked in one isolate. */
 export const MAX_TRACKED_ORGS = 10_000;
 
@@ -199,7 +196,7 @@ export async function checkOrgRateLimit(
     return { allowed: true };
   }
 
-  const kvKey = `${ORG_KV_KEY_PREFIX}${orgId}`;
+  const kvKey = `${KV_KEY_PREFIX.ORG_RATE_LIMIT}${orgId}`;
   try {
     const stored = (await env.RATE_LIMIT_KV.get(kvKey, 'json')) as RateLimitWindow | null;
     const data: RateLimitWindow =
