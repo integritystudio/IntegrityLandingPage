@@ -5,7 +5,7 @@ import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/type
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { OrgMembership, ApiKey, OrgRole } from '../../../lib/types';
 import { resolveJwt, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
-import { codedValidationError, dependencyUnavailable, supabaseFailure } from '../lib/coded-errors';
+import { codedValidationError, dependencyUnavailable, supabaseFailure, SUPABASE_KEY_REFUSED_STATUSES } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 interface ApiKeysHandlerOptions extends UserTokenOptions {
@@ -150,9 +150,6 @@ export async function handleCreateApiKey(
   });
 }
 
-/** Statuses on which Supabase refused this Worker's service key at the function (§ 2, Dependency refused us). */
-const REVOCATION_KEY_REFUSED = new Set([401, 403]);
-
 /**
  * Whether a non-2xx from `api-keys-revoke` means the dependency refused us (an operator must
  * act) rather than that it is down (retry). Sorted by status and body shape, never by message:
@@ -164,7 +161,7 @@ const REVOCATION_KEY_REFUSED = new Set([401, 403]);
  *   key row, which this Worker read a moment earlier), is kept in "down" and retried.
  */
 function revocationRefusedUs(status: number, bodyText: string): boolean {
-  if (REVOCATION_KEY_REFUSED.has(status)) return true;
+  if (SUPABASE_KEY_REFUSED_STATUSES.has(status)) return true;
   if (status !== HTTP_STATUS.NOT_FOUND) return false;
   return !isFunctionErrorEnvelope(bodyText);
 }

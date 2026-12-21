@@ -77,8 +77,16 @@ export async function withErrorCode(response: Response, code: GatewayErrorCode):
   });
 }
 
-/** The statuses with which Supabase refuses this Worker's service-role key, as `supabaseErrorType` reads them. */
-const SUPABASE_REFUSAL_TYPES: ReadonlySet<string> = new Set(['401', '403']);
+/**
+ * The statuses with which Supabase refuses this Worker's service-role key, whether at
+ * PostgREST or at an edge function (§ 2, Dependency refused us): an operator must act.
+ */
+export const SUPABASE_KEY_REFUSED_STATUSES: ReadonlySet<number> = new Set([
+  HTTP_STATUS.UNAUTHORIZED,
+  HTTP_STATUS.FORBIDDEN,
+]);
+/** The same statuses as `supabaseErrorType` reads them out of a client's `error` text. */
+const SUPABASE_REFUSAL_TYPES: ReadonlySet<string> = new Set([...SUPABASE_KEY_REFUSED_STATUSES].map(String));
 
 /**
  * Whether a failed Supabase call's `error` text (`HTTP nnn: …`, from `workers/lib/supabase.ts`)
