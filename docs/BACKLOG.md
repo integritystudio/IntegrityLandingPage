@@ -1001,3 +1001,18 @@ Idempotency is kept in two parallel maps on the one `quota` record, `seenRequest
 4. **Drop the awaits.** Stop awaiting the put and the alarm: the Durable Object output gate already holds the response until unawaited writes commit. Measure this before relying on it, and keep T28's "never lose more than `PERSIST_INTERVAL_MS`" guarantee.
 
 The quota suite covers idempotency and release.
+
+### WS03: three copies of one two-tier rate limiter
+**Priority:** P4 | `workers/api-gateway/src/lib/rate-limit.ts` `checkIdentityRateLimit`, `checkOrgRateLimit`; `workers/contact-form/src/index.ts` `checkInMemoryRateLimit`, `checkRateLimit`
+
+All three run the same algorithm:
+1. Count the request in an in-memory window per isolate, and deny at the limit.
+2. Read the KV window and increment it, or start a new one when it has expired.
+3. Write the result back with a TTL of at least `MIN_KV_TTL_SECONDS`, deferred to `waitUntil` since `1a7b551`.
+4. Deny when the count from KV is over the limit.
+
+The two gateway copies differ only in the limit, the KV key prefix, the log tag and their module-level maps. Each also has its own prune function and its own `reset…` test hook. Contact-form adds a circuit breaker, `remaining`/`resetAt` in its result, a `degraded` flag and its own eviction rule. Any fix to the shared algorithm must be made three times; `1a7b551` had to, and the stored-window type exists twice under two names (`RateLimitWindow`, `RateLimitData`).
+
+**Fix:** move one factory into `workers/lib`, such as `createKvRateLimiter({ max, windowSeconds, keyPrefix, logTag, maxTracked })`. It returns `check(id, kv, waitUntil?)` and `reset()`, and each instance owns its own map. Contact-form's circuit breaker becomes an option, or a wrapper around the KV step. The TS24 memory-bound tests (`rate-limit.test.ts`) already run against both gateway limiters through one table; run them against the factory instead.
+
+While there: the header comment in `rate-limit.ts` says it "mirrors `sender-worker`'s `checkAuthRateLimit`". That function no longer exists; it went with the sender's ROPC routes in CR49.
