@@ -7,11 +7,14 @@ import type { ApiKey, OrgRole } from '../../../lib/types';
 import { requireUserSession, writeAuditLog, requireHmacSecret, type OrgCaller, type OrgRequestContext } from '../lib/helpers';
 import { codedValidationError, dependencyUnavailable, supabaseFailure, SUPABASE_KEY_REFUSED_STATUSES } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
+import { afterResponse, type WaitUntil } from '../lib/wait-until';
 
 interface ApiKeysHandlerOptions {
   hmacSecret?: string;
   supabaseUrl: string;
   serviceRoleKey: string;
+  /** The audit row is written after the response when given. */
+  waitUntil?: WaitUntil;
 }
 
 /** Roles that may create or revoke org API keys (viewers and billing-only roles excluded). */
@@ -84,14 +87,14 @@ export async function handleCreateApiKey(
 
   const inserted = insertResult.data[0] as ApiKey;
 
-  await writeAuditLog(sb, {
+  await afterResponse(writeAuditLog(sb, {
     organization_id: orgId,
     actor_user_id: user.userId,
     action: 'api_key.created',
     target_type: 'api_key',
     target_id: String(inserted.id),
     new_values: { name: keyName, tier: 'starter', prefix },
-  });
+  }), opts.waitUntil);
 
   return created({
     id: inserted.id,
@@ -191,14 +194,14 @@ export async function handleRevokeApiKey(
   const fnBody = await fnRes.json().catch(() => ({})) as { revoked?: boolean; revokedAt?: string };
   const revokedAt = typeof fnBody.revokedAt === 'string' ? fnBody.revokedAt : new Date().toISOString();
 
-  await writeAuditLog(sb, {
+  await afterResponse(writeAuditLog(sb, {
     organization_id: orgId,
     action: 'api_key.revoked',
     target_type: 'api_key',
     target_id: keyId,
     new_values: { status: 'revoked', revoked_at: revokedAt },
     metadata: { actor_auth0_id: user.sub },
-  });
+  }), opts.waitUntil);
 
   return ok({ id: keyId, status: 'revoked', revoked_at: revokedAt });
 }

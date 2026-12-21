@@ -1,8 +1,8 @@
 import { ok } from '../../../lib/http';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import type { Entitlement, UsageBucket as UsageBucketBase } from '../../../lib/types';
-import type { EntitlementMap, PlanRow } from '../../../lib/entitlements';
-import { buildEntitlementMap, loadOrgPlan, loadPlanForOrg, type LoadResult, type OrgRequestContext, type OrgRowRead } from '../lib/helpers';
+import type { EntitlementMap } from '../../../lib/entitlements';
+import { buildEntitlementMap, loadPlanForOrgRead, type LoadResult, type OrgRequestContext, type OrgRowRead } from '../lib/helpers';
 import { getQuotaStatus, type QuotaStatusResponse } from '../lib/quota';
 import { supabaseFailure } from '../lib/coded-errors';
 
@@ -14,7 +14,7 @@ interface UsageHandlerOptions {
   serviceRoleKey: string;
 }
 
-interface QuotaStatusHandlerOptions extends UsageHandlerOptions {
+interface QuotaStatusHandlerOptions {
   doNamespace: DurableObjectNamespace;
 }
 
@@ -79,14 +79,14 @@ export async function loadUsageSummary(sb: SupabaseClient, orgId: string): Promi
 export async function loadEntitlements(
   sb: SupabaseClient,
   orgId: string,
-  /** The org row the router already read for a customer request; the staff twin reads its own. */
-  org?: OrgRowRead,
+  /** The org row as read for this request: by the router for a customer, by the staff check for staff. */
+  org: OrgRowRead,
 ): Promise<LoadResult<EntitlementsPayload>> {
   const [result, plan] = await Promise.all([
     sb.query<Entitlement>('entitlements', {
       filters: [{ column: 'organization_id', operator: 'eq', value: orgId }],
     }),
-    org ? planForRead(sb, orgId, org) : loadOrgPlan(sb, orgId),
+    loadPlanForOrgRead(sb, orgId, org),
   ]);
 
   if (!result.ok) {
@@ -94,13 +94,6 @@ export async function loadEntitlements(
   }
 
   return { ok: true, data: { org_id: orgId, entitlements: buildEntitlementMap(result.data, plan) } };
-}
-
-/** `loadOrgPlan`'s answer for a row already read: null for a missing org or a failed read (logged). */
-function planForRead(sb: SupabaseClient, orgId: string, read: OrgRowRead): Promise<PlanRow | null> {
-  if (read.status === 'found') return loadPlanForOrg(sb, read.org);
-  if (read.status === 'failed') console.error('[entitlements] organization lookup failed for', orgId, read.error);
-  return Promise.resolve(null);
 }
 
 /**

@@ -5,9 +5,10 @@ import { safeParseJson } from '../../../lib/http/request';
 import { ACTIVE_MEMBERSHIP, type Organization, type OrgRole, type OrgMembership, type Entitlement, type ApiKeyTier } from '../../../lib/types';
 import { effectivePlan, orgCustomerIdempotencyKey, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
-import { readOrgRow, requireOrgRow, requireUserSession, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, resolveUserId, type OrgCaller, type OrgContextRow, type OrgRequestContext, type UserTokenOptions, type LoadResult } from '../lib/helpers';
+import { requireOrgRow, requireUserSession, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, resolveUserId, type OrgCaller, type OrgContextRow, type OrgRequestContext, type UserTokenOptions, type LoadResult } from '../lib/helpers';
 import { dependencyUnavailable, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
+import { afterResponse, type WaitUntil } from '../lib/wait-until';
 
 interface OrgsHandlerOptions extends UserTokenOptions {
   supabaseUrl: string;
@@ -28,14 +29,14 @@ export interface BillingStatusPayload {
 interface BillingPortalHandlerOptions extends OrgsHandlerOptions {
   stripeSecretKey: string;
   returnUrl: string;
-  waitUntil?: (promise: Promise<unknown>) => void;
+  waitUntil?: WaitUntil;
   _stripeOverride?: Stripe;
 }
 
 interface CheckoutSessionHandlerOptions extends OrgsHandlerOptions {
   stripeSecretKey: string;
   appBaseUrl: string;
-  waitUntil?: (promise: Promise<unknown>) => void;
+  waitUntil?: WaitUntil;
   _stripeOverride?: Stripe;
 }
 
@@ -155,40 +156,31 @@ export async function handleOrgDashboard(
  * and its staff twin; authorisation is the caller's, and `role` is whatever the caller
  * established (its membership role, or `null` for staff).
  */
-export async function loadBillingStatus(
-  sb: SupabaseClient,
+export function billingStatusPayload(
   orgId: string,
   role: OrgRole | null,
-  /** The row the router already read for a customer request; the staff twin reads its own. */
-  row?: OrgContextRow,
-): Promise<LoadResult<BillingStatusPayload>> {
-  // The caller's membership (or staff check) came first, so no row here is a race with a delete.
-  const orgResult = row ? { ok: true as const, data: row } : requireOrgRow({ orgId, org: await readOrgRow(sb, orgId) });
-  if (!orgResult.ok) return orgResult;
-  const org = orgResult.data;
-
+  /** The org row as read for this request: by the router for a customer, by the staff check for staff. */
+  org: OrgContextRow,
+): BillingStatusPayload {
   return {
-    ok: true,
-    data: {
-      org_id: orgId,
-      billing_status: org.billing_status,
-      current_plan: org.current_plan,
-      quota_version: org.quota_version,
-      role,
-      /**
-       * Whether a Stripe customer exists for this org. Exposed as a boolean rather
-       * than the customer id, which the client has no use for and which should not
-       * leave the Worker. Without it the client cannot tell a billable org from one
-       * that has never been through checkout, so it offered "Manage Billing"
-       * unconditionally and every such click returned 404 from handleBillingPortal
-       * (20 of 22 orgs on 2026-07-31).
-       *
-       * Checkout links the customer before the buyer pays (sign-up review S2), so an org
-       * that opened Checkout and left has a customer and is still `inactive`: it has
-       * nothing for the portal to manage and is offered checkout again.
-       */
-      has_billing_account: Boolean(org.stripe_customer_id) && org.billing_status !== 'inactive',
-    },
+    org_id: orgId,
+    billing_status: org.billing_status,
+    current_plan: org.current_plan,
+    quota_version: org.quota_version,
+    role,
+    /**
+     * Whether a Stripe customer exists for this org. Exposed as a boolean rather
+     * than the customer id, which the client has no use for and which should not
+     * leave the Worker. Without it the client cannot tell a billable org from one
+     * that has never been through checkout, so it offered "Manage Billing"
+     * unconditionally and every such click returned 404 from handleBillingPortal
+     * (20 of 22 orgs on 2026-07-31).
+     *
+     * Checkout links the customer before the buyer pays (sign-up review S2), so an org
+     * that opened Checkout and left has a customer and is still `inactive`: it has
+     * nothing for the portal to manage and is offered checkout again.
+     */
+    has_billing_account: Boolean(org.stripe_customer_id) && org.billing_status !== 'inactive',
   };
 }
 
@@ -201,9 +193,7 @@ export async function handleOrgBillingStatus(
   const orgResult = requireOrgRow(ctx);
   if (!orgResult.ok) return orgResult.error;
 
-  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
-  const billing = await loadBillingStatus(sb, ctx.orgId, session.caller.role, orgResult.data);
-  return billing.ok ? ok(billing.data) : billing.error;
+  return ok(billingStatusPayload(ctx.orgId, session.caller.role, orgResult.data));
 }
 
 /**
@@ -257,11 +247,7 @@ export async function handleBillingPortal(
     metadata: { actor_auth0_id: auth.sub },
   });
 
-  if (opts.waitUntil) {
-    opts.waitUntil(auditLog);
-  } else {
-    await auditLog;
-  }
+  await afterResponse(auditLog, opts.waitUntil);
 
   return ok({ url: sessionUrl });
 }
@@ -376,7 +362,7 @@ async function ensureStripeCustomer(
   });
   if (!current.ok) return { ok: false, error: supabaseFailure('Failed to link billing account', current.error) };
   // An answered read: the row is gone (deleted after the membership check, as
-  // `loadBillingStatus` also allows), or it holds no customer although the guarded update
+  // `billingStatusPayload` also allows), or it holds no customer although the guarded update
   // matched nothing, which no concurrent writer explains: this deployment's bug.
   if (current.data.length === 0) return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
   const winner = current.data[0].stripe_customer_id;
@@ -524,11 +510,7 @@ export async function handleCreateCheckoutSession(
     metadata: { actor_auth0_id: auth.sub, plan },
   });
 
-  if (opts.waitUntil) {
-    opts.waitUntil(auditLog);
-  } else {
-    await auditLog;
-  }
+  await afterResponse(auditLog, opts.waitUntil);
 
   return ok({ url: sessionUrl });
 }

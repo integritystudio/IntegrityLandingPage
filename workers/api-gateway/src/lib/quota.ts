@@ -194,13 +194,6 @@ export function buildRateLimitHeader(
 }
 
 /**
- * Middleware helper: fetch org plan from DB, run quota check, return 429 if exceeded.
- * If the quota DO is unavailable, allows the request through (fail-open) and
- * writes the `ALERT quota_fail_open` record (`quota-fail-open.ts`). The edge
- * rate limit is the second limit behind it.
- * `chargeMonthly: false` (CR58) counts the request toward the minute window only.
- */
-/**
  * The org row for a request, read once inside the plan-lookup span. The router reads it here
  * and hands the same answer to `enforceOrgQuota` and to the route handler.
  */
@@ -217,6 +210,14 @@ export function readOrgRowTraced(
   });
 }
 
+/**
+ * Middleware helper: resolve the org's plan from the row read for this request, run the quota
+ * check, return 429 if exceeded.
+ * If the quota DO is unavailable, allows the request through (fail-open) and
+ * writes the `ALERT quota_fail_open` record (`quota-fail-open.ts`). The edge
+ * rate limit is the second limit behind it.
+ * `chargeMonthly: false` (CR58) counts the request toward the minute window only.
+ */
 export async function enforceOrgQuota(
   orgId: string,
   opts: OrgQuotaMiddlewareOptions,
@@ -227,7 +228,10 @@ export async function enforceOrgQuota(
   }: {
     chargeMonthly?: boolean;
     tracer?: DependencyTracer | undefined;
-    /** The org row the router already read; absent, it is read here. */
+    /**
+     * The org row as read for this request (`readOrgRowTraced`). The router and ingest always
+     * pass it; absent, it is read here, which only the unit tests rely on.
+     */
     org?: OrgRowRead;
   } = {},
 ): Promise<{ ok: true; rateLimitHeaders: Record<string, string> } | { ok: false; response: Response }> {

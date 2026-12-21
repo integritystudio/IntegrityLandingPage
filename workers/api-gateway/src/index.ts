@@ -329,6 +329,24 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const preAuth = await preVerifyToken(request, { ...machineRouteOpts, orgId });
     if (!preAuth.ok) return preAuth.error;
 
+    // TS31: a sub-path no route serves answers 404 below, before the quota check, so a typo
+    // spends none of the month and the DO never charges a request the ledger will not
+    // record. The edge rate limit still throttles probing: its 429 comes first.
+    const route = matchOrgRoute(request.method, subPath);
+    const revokeKeyId = request.method === 'POST' ? subPath.match(REVOKE_API_KEY_PATH)?.[1] : undefined;
+    const routeFound = route !== undefined || revokeKeyId !== undefined;
+
+    const quotaOpts = {
+      doNamespace: env.QUOTA_DO,
+      supabaseUrl: env.SUPABASE_URL,
+      serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
+      rateLimitKvBound: env.RATE_LIMIT_KV !== undefined,
+    };
+    const tracer = contextTracer(ctx);
+    // One read of the org row serves the quota check and the handler. It spends nothing, so it
+    // overlaps the edge rate limit's KV read; a 429 just discards it.
+    const orgRead = routeFound ? readOrgRowTraced(quotaOpts, orgId, tracer) : undefined;
+
     // CR36: uniform per-org edge rate limit, applied before the quota DO call.
     // Provides a per-minute ceiling that survives a DO outage (the DO is fail-open;
     // without this a DO outage removes the only per-minute limit on org routes).
@@ -337,6 +355,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // requests that reach it. This layer protects the DO from load.
     const orgRateLimit = await checkOrgRateLimit(orgId, { RATE_LIMIT_KV: env.RATE_LIMIT_KV }, waitUntil);
     if (!orgRateLimit.allowed) {
+      void orgRead?.catch(() => undefined);
       return errorResponse(
         HTTP_STATUS.TOO_MANY_REQUESTS,
         'Too Many Requests',
@@ -350,29 +369,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
         GATEWAY_ERROR_CODE.ORG_RATE_LIMITED,
       );
     }
-
-    // TS31: a sub-path no route serves answers here, before the quota check, so a typo
-    // spends none of the month and the DO never charges a request the ledger will not
-    // record. The edge rate limit above still throttles probing.
-    const route = matchOrgRoute(request.method, subPath);
-    const revokeKeyId = request.method === 'POST' ? subPath.match(REVOKE_API_KEY_PATH)?.[1] : undefined;
-    if (route === undefined && revokeKeyId === undefined) {
+    if (orgRead === undefined) {
       return notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND);
     }
-
-    const quotaOpts = {
-      doNamespace: env.QUOTA_DO,
-      supabaseUrl: env.SUPABASE_URL,
-      serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
-      rateLimitKvBound: env.RATE_LIMIT_KV !== undefined,
-    };
 
     // CR58: usage and quota reads still take this check, for the per-minute limit and
     // so the DO applies any month rollover or plan change before /quota/status reads it.
     const chargeMonthly = chargesMonthlyQuota(request.method, subPath);
-    const tracer = contextTracer(ctx);
-    // One read of the org row serves the quota check and the handler.
-    const org = await readOrgRowTraced(quotaOpts, orgId, tracer);
+    const org = await orgRead;
     const quota = await enforceOrgQuota(orgId, quotaOpts, { chargeMonthly, tracer, org });
     if (!quota.ok) return quota.response;
     // What the router resolved, so no handler re-verifies the token or re-reads the membership or the org.
@@ -431,7 +435,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     }
 
     if (revokeKeyId !== undefined) {
-      return withRateLimitHeaders(await handleRevokeApiKey(orgCtx, revokeKeyId, machineRouteOpts));
+      return withRateLimitHeaders(await handleRevokeApiKey(orgCtx, revokeKeyId, routeOpts));
     }
   }
 

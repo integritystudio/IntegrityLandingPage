@@ -20,6 +20,7 @@
 
 import { MS_PER_MINUTE, MS_PER_SECOND, SECONDS_PER_MINUTE } from '../../../lib/constants';
 import { CONTENT_TYPES, HTTP_STATUS } from '../../../lib/http/status';
+import { json } from '../../../lib/http/responses';
 
 /** Length of the per-minute quota window. */
 export const QUOTA_MINUTE_WINDOW_SECONDS = SECONDS_PER_MINUTE;
@@ -274,7 +275,7 @@ export class QuotaDurableObject implements DurableObject {
       monthlyLimit: quota.monthlyLimit,
       minuteWindowResetsIn: this.minuteWindowResetsIn(now),
     };
-    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': CONTENT_TYPES.JSON } });
+    return json(body, { status });
   }
 
   /**

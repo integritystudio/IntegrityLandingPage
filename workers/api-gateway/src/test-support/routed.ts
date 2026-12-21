@@ -6,16 +6,12 @@
  * router and the handler do together.
  */
 import { createSupabaseClient } from '../../../lib/supabase';
-import { preVerifyToken, readOrgRow, type OrgRequestContext, type UserTokenOptions } from '../lib/helpers';
+import { preVerifyToken, readOrgRow, type OrgRequestContext, type PreVerifyTokenOptions } from '../lib/helpers';
 import * as orgs from '../routes/orgs';
 import * as usage from '../routes/usage';
 import * as apiKeys from '../routes/api-keys';
 
-interface RoutedOptions extends UserTokenOptions {
-  supabaseUrl: string;
-  serviceRoleKey: string;
-  hmacSecret?: string;
-}
+type RoutedOptions = Omit<PreVerifyTokenOptions, 'orgId'>;
 
 /** What the router does before dispatching an org route, then the handler. */
 export async function routed(

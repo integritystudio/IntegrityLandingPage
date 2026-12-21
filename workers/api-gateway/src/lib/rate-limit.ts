@@ -22,6 +22,7 @@
 
 import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
 import { KV_KEY_PREFIX } from './kv-keys';
+import { afterResponse, type WaitUntil } from './wait-until';
 
 /** Requests allowed per identity per window. A dashboard load makes ~7 calls, so this is ~17
  *  page loads a minute — far above real use, low enough to stop a loop. */
@@ -44,9 +45,6 @@ export type RateLimitResult =
   | { allowed: true }
   | { allowed: false; retryAfterSeconds: number };
 
-/** `ctx.waitUntil`, when the caller has an execution context to keep a write alive past the response. */
-export type WaitUntil = (promise: Promise<unknown>) => void;
-
 /**
  * Store the window's new count. The verdict is already decided from the read, so the write
  * need not delay the request: with `waitUntil` it finishes after the response; without one
@@ -66,8 +64,7 @@ async function storeWindow(
   const write = kv.put(kvKey, JSON.stringify(data), { expirationTtl: ttlSeconds }).catch(() => {
     console.error(`[${logTag}] KV write failed; this request is counted in this isolate only`);
   });
-  if (waitUntil) waitUntil(write);
-  else await write;
+  await afterResponse(write, waitUntil);
 }
 
 const inMemoryWindows = new Map<string, RateLimitWindow>();
