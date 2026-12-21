@@ -9,6 +9,7 @@
  * as the cross-isolate record when it is bound. A KV error falls back to the in-memory
  * answer, so the worst case is a second row from another isolate, never a missing one.
  */
+import { MS_PER_SECOND } from '../../../lib/constants';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { writeAuditLog } from './helpers';
 
@@ -19,7 +20,6 @@ const KV_KEY_PREFIX = 'gw_admin_view:';
 /** Cap on distinct (user, org) pairs tracked in one isolate, so the map cannot grow without bound. */
 const MAX_TRACKED_VIEWS = 10_000;
 const KV_SEEN_VALUE = '1';
-const MS_PER_SECOND = 1000;
 
 export interface AdminOrgView {
   /** `users.id` of the staff member. */

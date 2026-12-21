@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeAll } from 'vitest';
 import { handleCreateApiKey, handleRevokeApiKey } from './api-keys';
 import { hashApiKeySecret, parseApiKey, API_KEY_REGEX } from '../../../lib/api-keys';
+import { MS_PER_DAY } from '../../../lib/constants';
 import {
   createSupabaseFetchStub,
   createdRows,
@@ -22,7 +23,6 @@ const AUTH0_SUB = 'auth0|test-subject';
 const USER_ID = 'user-id-1';
 const KEY_ID = 'key-id';
 const REVOKED_AT = '2026-03-20T00:00:00Z';
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
 /** Relative to now, so the future-only expiry rule cannot start failing on a calendar date. */
 const FUTURE_EXPIRY = new Date(Date.now() + 30 * MS_PER_DAY).toISOString();
 const PAST_EXPIRY = new Date(Date.now() - MS_PER_DAY).toISOString();
