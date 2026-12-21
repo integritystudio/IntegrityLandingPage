@@ -74,6 +74,8 @@ export interface UserTokenOptions {
    * so an unbound namespace weakens the limit rather than disabling it.
    */
   rateLimitKv?: KVNamespace;
+  /** `ctx.waitUntil`: the throttle's KV write finishes after the response instead of before it. */
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 /**
@@ -335,7 +337,7 @@ export async function resolveJwtRateLimited(
   const auth = await resolveJwt(request, auth0VerifyParams(opts));
   if (!auth.ok) return auth;
 
-  const limit = await checkIdentityRateLimit(auth.sub, { RATE_LIMIT_KV: opts.rateLimitKv });
+  const limit = await checkIdentityRateLimit(auth.sub, { RATE_LIMIT_KV: opts.rateLimitKv }, opts.waitUntil);
   if (!limit.allowed) {
     // The wait in the header too, not only in the body: the seconds to the window's end (§ 3).
     const retryAfter = String(limit.retryAfterSeconds);

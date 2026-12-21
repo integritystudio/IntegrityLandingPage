@@ -112,14 +112,42 @@ function checkInMemoryRateLimit(
 }
 
 /**
+ * Count one KV failure toward the circuit breaker, and log it. The breaker opens after
+ * KV_CIRCUIT_BREAKER_THRESHOLD consecutive failures, for a jittered cooldown.
+ */
+function recordKvFailure(env: Env, ip: string, error: unknown, now: number): void {
+  kvFailureCount++;
+  // Jittered cooldown: avoid thundering herd on recovery
+  const jitter = Math.floor(Math.random() * KV_CIRCUIT_RESET_JITTER_MS);
+  kvCircuitResetAt = now + KV_CIRCUIT_RESET_COOLDOWN_MS + jitter;
+
+  console.error(JSON.stringify({
+    level: 'error',
+    event: 'rate_limit_kv_error',
+    environment: env.ENVIRONMENT || 'unknown',
+    ip,
+    error: String(error),
+    kvFailureCount,
+    circuitOpen: kvFailureCount >= KV_CIRCUIT_BREAKER_THRESHOLD,
+    timestamp: new Date().toISOString(),
+    message: 'Rate limit KV error - using in-memory fallback',
+  }));
+}
+
+/**
  * Check and update rate limit for an IP address.
  *
  * Uses KV when available, falls back to in-memory rate limiting.
  * Circuit breaker trips after KV_CIRCUIT_BREAKER_THRESHOLD consecutive KV failures.
+ *
+ * The verdict comes from the KV read. The write of the new count goes to `waitUntil` when one
+ * is given, so it finishes after the response rather than before it; without one it is awaited.
+ * A failed write counts toward the breaker but does not change this request's verdict.
  */
 async function checkRateLimit(
   ip: string,
-  env: Env
+  env: Env,
+  waitUntil?: (promise: Promise<unknown>) => void,
 ): Promise<RateLimitResult> {
   const maxRequests = parseInt(env.RATE_LIMIT_MAX || '') || DEFAULT_RATE_LIMIT_MAX;
   const windowSeconds = parseInt(env.RATE_LIMIT_WINDOW_SECONDS || '') || DEFAULT_RATE_LIMIT_WINDOW_SECONDS;
@@ -158,49 +186,34 @@ async function checkRateLimit(
 
   const key = `rate_limit:${ip}`;
 
+  let stored: RateLimitData | null;
   try {
-    const stored = await env.RATE_LIMIT_KV.get(key, 'json') as RateLimitData | null;
-
-    let data: RateLimitData;
-    if (!stored || stored.resetAt < now) {
-      data = { count: 1, resetAt: now + windowSeconds * 1000 };
-    } else {
-      data = { count: stored.count + 1, resetAt: stored.resetAt };
-    }
-
-    const ttl = Math.ceil((data.resetAt - now) / 1000);
-    await env.RATE_LIMIT_KV.put(key, JSON.stringify(data), { expirationTtl: Math.max(ttl, MIN_KV_TTL_SECONDS) });
-
-    // KV succeeded - reset failure count
-    kvFailureCount = 0;
-
-    // Both in-memory and KV must allow; KV is the authoritative cross-DC count
-    return {
-      allowed: data.count <= maxRequests,
-      remaining: Math.max(0, maxRequests - data.count),
-      resetAt: data.resetAt,
-    };
+    stored = await env.RATE_LIMIT_KV.get(key, 'json') as RateLimitData | null;
   } catch (error) {
-    kvFailureCount++;
-    // Jittered cooldown: avoid thundering herd on recovery
-    const jitter = Math.floor(Math.random() * KV_CIRCUIT_RESET_JITTER_MS);
-    kvCircuitResetAt = now + KV_CIRCUIT_RESET_COOLDOWN_MS + jitter;
-
-    console.error(JSON.stringify({
-      level: 'error',
-      event: 'rate_limit_kv_error',
-      environment: env.ENVIRONMENT || 'unknown',
-      ip,
-      error: String(error),
-      kvFailureCount,
-      circuitOpen: kvFailureCount >= KV_CIRCUIT_BREAKER_THRESHOLD,
-      timestamp: new Date().toISOString(),
-      message: 'Rate limit KV error - using in-memory fallback',
-    }));
-
+    recordKvFailure(env, ip, error, now);
     // KV errored — in-memory already allowed, but it's now the sole mechanism
     return { ...inMemoryResult, degraded: true };
   }
+  // KV answered - reset failure count
+  kvFailureCount = 0;
+
+  const data: RateLimitData = !stored || stored.resetAt < now
+    ? { count: 1, resetAt: now + windowSeconds * 1000 }
+    : { count: stored.count + 1, resetAt: stored.resetAt };
+
+  const ttl = Math.ceil((data.resetAt - now) / 1000);
+  const write = env.RATE_LIMIT_KV
+    .put(key, JSON.stringify(data), { expirationTtl: Math.max(ttl, MIN_KV_TTL_SECONDS) })
+    .catch((error: unknown) => recordKvFailure(env, ip, error, Date.now()));
+  if (waitUntil) waitUntil(write);
+  else await write;
+
+  // Both in-memory and KV must allow; KV is the authoritative cross-DC count
+  return {
+    allowed: data.count <= maxRequests,
+    remaining: Math.max(0, maxRequests - data.count),
+    resetAt: data.resetAt,
+  };
 }
 
 /**
@@ -340,10 +353,10 @@ export default {
    * docs/observability-signals.md. This does not identify that throw; it makes
    * the failure mode survivable and the next occurrence diagnosable.
    */
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const requestId = request.headers.get('X-Request-ID') || crypto.randomUUID();
     try {
-      return await handleRequest(request, env, requestId);
+      return await handleRequest(request, env, requestId, ctx);
     } catch (err) {
       console.error(JSON.stringify({
         level: 'error',
@@ -379,7 +392,7 @@ export default {
   },
 };
 
-async function handleRequest(request: Request, env: Env, requestId: string): Promise<Response> {
+async function handleRequest(request: Request, env: Env, requestId: string, ctx?: ExecutionContext): Promise<Response> {
   {
 
     // Handle CORS preflight (always allowed to respond)
@@ -433,7 +446,7 @@ async function handleRequest(request: Request, env: Env, requestId: string): Pro
 
     // Check rate limit
     const clientIP = getClientIP(request);
-    const rateLimit = await checkRateLimit(clientIP, env);
+    const rateLimit = await checkRateLimit(clientIP, env, ctx ? (p) => ctx.waitUntil(p) : undefined);
 
     // Log if operating in degraded mode (for monitoring dashboards)
     if (rateLimit.degraded) {

@@ -248,6 +248,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     auth0CustomDomain: env.AUTH0_CUSTOM_DOMAIN,
     auth0Audience: env.AUTH0_AUDIENCE,
     rateLimitKv: env.RATE_LIMIT_KV,
+    waitUntil,
   };
 
   const machineRouteOpts = {
@@ -288,7 +289,6 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   const adminRouteOpts = {
     ...routeOpts,
     staffUserIds: env.STAFF_USER_IDS,
-    waitUntil,
   };
 
   if (pathname === ADMIN_ORGS_PATH && request.method === 'GET') {
@@ -335,7 +335,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // Uniform rather than plan-tiered: plan-aware limiting would require a Supabase
     // lookup before the DO call; the DO already enforces plan-tiered limits on
     // requests that reach it. This layer protects the DO from load.
-    const orgRateLimit = await checkOrgRateLimit(orgId, { RATE_LIMIT_KV: env.RATE_LIMIT_KV });
+    const orgRateLimit = await checkOrgRateLimit(orgId, { RATE_LIMIT_KV: env.RATE_LIMIT_KV }, waitUntil);
     if (!orgRateLimit.allowed) {
       return errorResponse(
         HTTP_STATUS.TOO_MANY_REQUESTS,
@@ -417,14 +417,12 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
           ...routeOpts,
           stripeSecretKey: env.STRIPE_SECRET_KEY,
           returnUrl: `${env.APP_URL ?? APP_URL_FALLBACK}/#/billing`,
-          waitUntil,
         }));
       case 'checkoutSession':
         return withRateLimitHeaders(await handleCreateCheckoutSession(request, orgCtx, {
           ...routeOpts,
           stripeSecretKey: env.STRIPE_SECRET_KEY,
           appBaseUrl: env.APP_URL ?? APP_URL_FALLBACK,
-          waitUntil,
         }));
       case 'createApiKey':
         return withRateLimitHeaders(await handleCreateApiKey(request, orgCtx, machineRouteOpts));

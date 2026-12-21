@@ -1160,6 +1160,46 @@ describe('Contact Form Worker', () => {
       expect(mockKV.put).toHaveBeenCalled();
     });
 
+    it('answers without waiting on the KV write when it has an execution context', async () => {
+      // The rate-limit put never settles: the request would hang if it still awaited that write.
+      // The namespace's other writes (CSRF spend, idempotency) are awaited and must still settle.
+      const base = createMockKV();
+      const mockKV = {
+        ...base,
+        put: vi.fn((key: string, value: string) =>
+          key.startsWith('rate_limit:') ? new Promise<void>(() => {}) : base.put(key, value)),
+      };
+      const envWithKV = {
+        ...mockEnv,
+        RATE_LIMIT_KV: mockKV as unknown as KVNamespace,
+        RATE_LIMIT_MAX: '5',
+        RATE_LIMIT_WINDOW_SECONDS: '60',
+      };
+      mockResendInstance.emails.send.mockResolvedValue({ data: { id: 'email_123' }, error: null });
+      const ctx = { waitUntil: vi.fn(), passThroughOnException: vi.fn() } as unknown as ExecutionContext;
+
+      const request = new Request('https://worker.test/', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Origin': 'https://integritystudio.ai',
+          'CF-Connecting-IP': '192.168.1.2',
+          ...csrfHeader(),
+        },
+        body: JSON.stringify({
+          name: 'John Doe',
+          email: 'john@example.com',
+          message: 'This is a valid message.',
+        }),
+      });
+
+      const response = await worker.fetch(request, envWithKV, ctx);
+
+      expect(response.status).toBe(200);
+      expect(mockKV.put).toHaveBeenCalledWith('rate_limit:192.168.1.2', expect.any(String), expect.any(Object));
+      expect(ctx.waitUntil).toHaveBeenCalled();
+    });
+
     it('blocks requests exceeding rate limit', async () => {
       const mockKV = createMockKV();
       // Pre-populate with 5 requests (at limit)
