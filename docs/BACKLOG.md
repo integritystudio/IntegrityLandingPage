@@ -1024,3 +1024,21 @@ Both were held back from the simplify pass because they change bytes on the wire
 
 1. **Ingest's 422 has a different shape from every other gateway 422.** `POST /v1/ingest/events` and `/v1/ingest/otel` (`ingest.ts` lines ~49 and ~122) answer `unprocessableEntity('Validation failed', parsed.error.flatten().fieldErrors, …)`. That gives `details: { <field>: string[] }`. The gateway's other validated routes (`api-keys`, `provision`) use `codedValidationError`, which sends `details: { issues: [{ path, message }] }` with dotted paths for nested fields. **Fix:** switch ingest to `codedValidationError`. This changes `details` for ingest callers, so check the toolkit's ingest clients and the Flutter app for anything that reads `fieldErrors` first. Update the row in `docs/api-reference.md`, which documents a third shape, `{ error: "Validation failed", fieldErrors }`, that the route has not sent since errors moved under `error.details`.
 2. **Contact-form builds each response and log line by hand.** It has 17 `new Response(JSON.stringify(…), { headers: { 'Content-Type': 'application/json', … } })` calls and 15 `console.*(JSON.stringify({ level, event, …, timestamp }))` calls. **Fix:** use `json()` / `errorResponse()` from `workers/lib/http`, plus a local `log(level, event, fields)` helper. `json()` sends `Content-Type: application/json; charset=utf-8`, so any test or client matching the bare header value exactly must change with it. The body shape (`{ error: "…" }`, not the gateway's `{ error: { message, code } }`) is a separate question: leave it unless the Flutter contact service is changed with it.
+
+### WS05: dead Zod schemas in `workers/lib/types`
+**Priority:** P4 | `workers/lib/types/{audit,usage,request-bodies,schemas}.ts`, `workers/lib/types/index.ts`
+
+On 2026-12-21, these exports were referenced by no production code in any of the five packages. Only their own file, and for some the type re-exports in `lib/types/index.ts`, mention them:
+- **`audit.ts`:** `AuditLogSchema`, `UserActivitySchema`, `DeviceTypeSchema`, `UserSessionSchema`, `UserSessionsResponseSchema`, `BillingEventTypeSchema`, `BillingEventLogSchema`, and their inferred types. That is 14 of the file's 16 exports.
+- **`usage.ts`:** `UsageEventSourceSchema`, `UsageEventSchema`, `UsageEventIngestionSchema`, `IngestEventResponseSchema`, `UsageBucketSchema`, `UsageQueryResponseSchema`, `IngestOtelMetadataSchema`, `IngestOtelResponseSchema`, `UsageFlushResultSchema`, and their types.
+- **`request-bodies.ts`:** `OrgIdParamSchema`, `ApiKeyIdParamSchema`, `PaginationParamsSchema`, `StripeEventBodySchema`, and their types.
+- **`schemas.ts`:** `QuotaCheckRequestSchema`, `OrgPlanRowSchema`, `OrgQuotaMiddlewareOptionsSchema`.
+
+Not dead, though nothing outside `usage.ts` imports them: the `INGEST_*` limits and `OtelSpanSchema` feed the request schemas the ingest routes parse with, and tests pin them.
+
+**Fix:**
+1. **Re-run the census:** grep each name across `workers/` and `lib/`, excluding the defining file and `lib/types/index.ts`. Also check `observability-toolkit`, which keeps its own copies but has imported from here before.
+2. **Delete what is still unreferenced**, together with its re-export in `index.ts`. `UsageEventSourceSchema` and `OtelSpanSchema` appear in tests: keep them if a live schema composes them, else delete them with their tests.
+3. **Verify:** `npm run lint:workers` and every package's tests must pass.
+
+This was not done in the simplify pass because the census was only partly reliable: names reached through the `index.ts` barrel or used only in a test needed a judgement call for each.
