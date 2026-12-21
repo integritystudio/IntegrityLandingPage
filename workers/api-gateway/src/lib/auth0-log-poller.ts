@@ -1,6 +1,7 @@
 import { Auth0LogSchema, type Auth0LogRow } from '../../../lib/types';
 import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
 import { HTTP_STATUS } from '../../../lib/http/status';
+import { KV_KEY_PREFIX } from './kv-keys';
 import { insertAuth0LogRows, toAuth0LogRow, type Auth0LogStoreEnv } from './auth0-log-store';
 
 /**
@@ -30,9 +31,8 @@ const LOG_PREFIX = '[auth0-log-poller]';
 export const LOGS_PAGE_SIZE = 100;
 /** Bounds one run's subrequests; a backlog larger than this drains over later runs. */
 export const MAX_PAGES_PER_RUN = 10;
-const KV_PREFIX = 'auth0_logs:';
-export const CHECKPOINT_KEY = `${KV_PREFIX}checkpoint`;
-export const TOKEN_KEY = `${KV_PREFIX}mgmt_token`;
+export const CHECKPOINT_KEY = `${KV_KEY_PREFIX.AUTH0_LOGS}checkpoint`;
+export const TOKEN_KEY = `${KV_KEY_PREFIX.AUTH0_LOGS}mgmt_token`;
 /** Re-mint this long before the token's own expiry. */
 const TOKEN_EXPIRY_MARGIN_SECONDS = 300;
 
