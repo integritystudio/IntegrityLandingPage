@@ -985,3 +985,19 @@ Left open by the `/simplify` pass over `workers/` on branch `refactor/workers-si
 A transport failure has no status, so it reads as `_OTHER` only because the message happens not to start with `HTTP`. If the message format changes, every refusal silently reads as "down": it gets retried with `Retry-After` instead of paging an operator.
 
 **Fix:** add `status?: number` to the client's `ErrResult`, unset for a transport failure, and have `supabaseErrorType`, `isSupabaseRefusal` and `isDependencyFailure` read it. `VerifyApiKeyResult` then carries `dependencyStatus` instead of `dependencyError`. Keep `error`'s text unchanged, because logs and span attributes quote it. `refusal-codes.test.ts` pins every code these paths produce, so it is the regression check.
+
+### WS02: the quota Durable Object rewrites its whole request-id history on every save, with two storage calls
+**Priority:** P3 | `workers/api-gateway/src/durable-objects/quota.ts` `/check`, `/release`, `persistSoon`
+
+Idempotency is kept in two parallel maps on the one `quota` record, `seenRequestIds` (requestId → time) and `reservations` (requestId → units and whether monthly was charged). They share keys and lifetime, and `/check` and `/release` must add and delete both together. The costs:
+- **Expiry scan:** every `/check` walks all of `seenRequestIds` to expire entries older than `REQUEST_ID_TTL_MS` (5 minutes). The cost grows with an org's request rate rather than with the request.
+- **Whole-record writes:** each save is `storage.put('quota', this.quota)`. That serialises the counters together with up to 5 minutes of request ids, so a busy org rewrites a record that grows with its traffic.
+- **Two awaited calls per save:** `persistSoon` awaits the put and then a separate `setAlarm`.
+
+**Fix:** decide the shape first.
+1. **Merge the maps.** Fold them into one `requests: Record<id, { at, units, monthly }>`. Read `seenRequestIds` only to migrate stored state, the way `reservations` is treated as absent today.
+2. **Split the storage.** Keep the counters under `quota` and the request records under per-id keys (`req:<id>`), or under one separate key.
+3. **Expire from the alarm.** Move the expiry scan into `alarm()` instead of `/check`.
+4. **Drop the awaits.** Stop awaiting the put and the alarm: the Durable Object output gate already holds the response until unawaited writes commit. Measure this before relying on it, and keep T28's "never lose more than `PERSIST_INTERVAL_MS`" guarantee.
+
+The quota suite covers idempotency and release.
