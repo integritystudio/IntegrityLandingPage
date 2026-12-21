@@ -969,7 +969,7 @@ Rows written under the old encoding can collide with new ones for ids containing
 They run real Postgres and roles but not the migration chain, so they can drift from production. **Fix:** build the fixture from `supabase/migrations`.
 **Done:** `pg-harness.sh` `FROM_MIGRATIONS=1` builds the schema from `_lib/supabase-platform.sql` plus every earlier migration; fixtures are seeds only. Converted the five key suites and `provider-accounts`, `revoke-public-execute`, `drop-billing-rpcs`; all 17 suites pass and each converted suite fails on an empty migration. The real schema corrected four expectations (reader reach before the PUBLIC revoke, authenticated's resolvers, `quota_version` default 1, a signed-in subject for the organizations policy). The other nine suites were converted after (`FROM_MIGRATIONS` removed; every suite builds from the migrations), correcting judge-reader J2e, auth0-read-policies C2/C4/A2e and organization-hierarchy's policy follow-up.
 
-## Workers simplify review 2026-12-21 (WS01–WS05)
+## Workers simplify review 2026-12-21 (WS01–WS06)
 
 Left open by the `/simplify` pass over `workers/` on branch `refactor/workers-simplify`. Each needs a decision or a change outside a behaviour-preserving cleanup, so they were filed rather than applied. That pass's fixes landed in `f5d454c`, `dd82847`, `a5383d7` and `1a7b551`: shared membership and caller helpers, handlers taking the router's caller and org row, lib helpers returning typed failures, and the KV rate-limit writes moved to `waitUntil`.
 
@@ -1042,3 +1042,27 @@ Not dead, though nothing outside `usage.ts` imports them: the `INGEST_*` limits 
 3. **Verify:** `npm run lint:workers` and every package's tests must pass.
 
 This was not done in the simplify pass because the census was only partly reliable: names reached through the `index.ts` barrel or used only in a test needed a judgement call for each.
+
+### WS06: a 403 for the wrong session type or role comes after the quota charge
+**Priority:** P3 | `workers/api-gateway/src/index.ts` (org branch); `src/lib/org-routes.ts`; `src/routes/orgs.ts` `authorizeBillingRequest`; `src/routes/api-keys.ts` `authorizeKeyManagement`
+
+On a `/v1/orgs/:id/*` route the router checks the caller in `preVerifyToken`: it is an API key of this org, or a member's JWT. It then reserves quota in `enforceOrgQuota` and writes the `usage_events` ledger row. Only after that does the handler check what the route itself requires:
+- **User session:** `requireUserSession` refuses an API key with 403 `USER_SESSION_REQUIRED` on dashboard, billing-status, billing-portal, checkout-session and the api-keys routes.
+- **Role:** `BILLING_ROLES` and `API_KEY_ROLES` refuse with 403 `ROLE_INSUFFICIENT`.
+
+UA08's rule, refuse before charging, holds for membership but not for these checks. Two costs follow:
+- **Charged refusals:** a refused request spends a unit of the org's month and leaves a ledger row for a request that did nothing. An integration that loops on a key against a JWT-only route drains the org's quota.
+- **Scattered rules:** the role lists are private constants in two route files. The route table cannot tell which routes refuse keys.
+
+**Fix:**
+1. **Route table:** give each `ORG_ROUTES` entry (and the revoke route) a `session: 'user' | 'any'` and an optional `roles` list.
+2. **Router:** check both right after `preVerifyToken`, before the edge rate limit and `enforceOrgQuota`. Hand the handler a caller already narrowed to the JWT branch.
+3. **Handlers:** delete `authorizeBillingRequest` and `authorizeKeyManagement`, and drop `requireUserSession` from the handlers.
+
+**Behaviour change, deliberately not taken in the `/simplify` pass:**
+- **Order:** a 403 now comes before a 429, so a caller that is both refused and over the limit sees 403.
+- **Charging:** the refused request no longer spends quota or writes a ledger row.
+- **Tests:** the refusal-code tests keep their bodies, but tests that count DO calls or ledger writes on these refusals change.
+- **Test adapter:** `src/test-support/routed.ts` skips the quota and ledger steps, which is why no test caught this. Have the route tests go through `worker.fetch` with a stubbed `QUOTA_DO`, or share the router's pre-dispatch steps with the adapter, so the fix is pinned where it happens.
+
+**Related, same layer:** the router could also turn a `failed` or `missing` org-row read into 503/404 once, before the quota. Today each handler decides with `requireOrgRow`, entitlements answers 200 with no plan, and a missing org is charged before its 404. Decide both together, since both move a refusal ahead of the charge.
