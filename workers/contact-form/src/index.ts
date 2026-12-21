@@ -18,9 +18,9 @@ import {
   KV_CIRCUIT_RESET_JITTER_MS,
   MAX_IN_MEMORY_ENTRIES,
   MAX_REQUEST_BODY_BYTES,
-  MIN_KV_TTL_SECONDS,
   RESEND_API_TIMEOUT_MS,
 } from '../../constants';
+import { MIN_KV_TTL_SECONDS } from '../../lib/constants';
 import { buildCors } from '../../lib/http/cors';
 import { validateContactForm, type ContactFormData } from './schemas';
 

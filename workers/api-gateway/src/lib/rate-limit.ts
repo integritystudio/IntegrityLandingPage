@@ -20,6 +20,8 @@
  *   the asymmetry somewhere else.
  */
 
+import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
+
 /** Requests allowed per identity per window. A dashboard load makes ~7 calls, so this is ~17
  *  page loads a minute — far above real use, low enough to stop a loop. */
 export const IDENTITY_RATE_LIMIT_MAX = 120;
@@ -27,8 +29,6 @@ export const IDENTITY_RATE_LIMIT_MAX = 120;
 export const IDENTITY_RATE_LIMIT_WINDOW_SECONDS = 60;
 /** KV keys are namespaced so this cannot collide with sender-worker's `auth_rl:` entries. */
 const KV_KEY_PREFIX = 'gw_id_rl:';
-/** Floor for the KV TTL; Cloudflare rejects an expirationTtl below 60s. */
-const MIN_KV_TTL_SECONDS = 60;
 /** Cap on distinct identities tracked in one isolate, so the map cannot grow without bound. */
 export const MAX_TRACKED_IDENTITIES = 10_000;
 

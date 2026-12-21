@@ -28,8 +28,6 @@ export const KV_CIRCUIT_BREAKER_THRESHOLD = 10;
 export const KV_CIRCUIT_RESET_COOLDOWN_MS = 60_000;
 // Random jitter added to cooldown to avoid thundering herd on recovery
 export const KV_CIRCUIT_RESET_JITTER_MS = 30_000;
-// Minimum KV TTL to prevent immediate expiry on short windows
-export const MIN_KV_TTL_SECONDS = 60;
 // TTL for idempotency keys to prevent duplicate submission processing (5 min)
 export const IDEMPOTENCY_TTL_SECONDS = 300;
 

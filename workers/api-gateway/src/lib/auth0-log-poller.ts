@@ -1,4 +1,5 @@
 import { Auth0LogSchema, type Auth0LogRow } from '../../../lib/types';
+import { MIN_KV_TTL_SECONDS } from '../../../lib/constants';
 import { insertAuth0LogRows, toAuth0LogRow, type Auth0LogStoreEnv } from './auth0-log-store';
 
 /**
@@ -33,8 +34,6 @@ export const CHECKPOINT_KEY = `${KV_PREFIX}checkpoint`;
 export const TOKEN_KEY = `${KV_PREFIX}mgmt_token`;
 /** Re-mint this long before the token's own expiry. */
 const TOKEN_EXPIRY_MARGIN_SECONDS = 300;
-/** Workers KV rejects an `expirationTtl` below 60 seconds. */
-const KV_MIN_TTL_SECONDS = 60;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_UNAUTHORIZED = 401;
 
@@ -169,7 +168,7 @@ async function getManagementToken(
       return { ok: false, reason: 'token response missing access_token or expires_in' };
     }
     const ttl = body.expires_in - TOKEN_EXPIRY_MARGIN_SECONDS;
-    if (ttl >= KV_MIN_TTL_SECONDS) await kv.put(TOKEN_KEY, body.access_token, { expirationTtl: ttl });
+    if (ttl >= MIN_KV_TTL_SECONDS) await kv.put(TOKEN_KEY, body.access_token, { expirationTtl: ttl });
     return { ok: true, value: body.access_token };
   } catch (e) {
     return { ok: false, reason: `token request failed: ${e instanceof Error ? e.message : String(e)}` };
