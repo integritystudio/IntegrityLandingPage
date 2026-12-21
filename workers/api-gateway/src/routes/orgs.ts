@@ -3,10 +3,10 @@ import { ok, badRequest, conflict, forbidden, notFound, serverError, serviceUnav
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
 import { safeParseJson } from '../../../lib/http/request';
 import { parseApiKey } from '../../../lib/api-keys';
-import type { Organization, OrgRole, OrgMembership, Entitlement, ApiKeyTier } from '../../../lib/types';
+import { ACTIVE_MEMBERSHIP, type Organization, type OrgRole, type OrgMembership, type Entitlement, type ApiKeyTier } from '../../../lib/types';
 import { effectivePlan, orgCustomerIdempotencyKey, PLAN_MIN_SEATS, DEFAULT_CHECKOUT_SEATS } from '../../../lib/billing';
 import { ApiKeyTierSchema } from '../../../lib/types/schemas';
-import { resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
+import { requireActiveMembership, resolveJwt, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, auth0VerifyParams, resolveUserId, type UserTokenOptions, type LoadResult } from '../lib/helpers';
 import { dependencyUnavailable, requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
@@ -77,10 +77,9 @@ async function authorizeBillingRequest(
   const user = await resolveUserId(auth.sub, sb);
   if (!user.ok) return { ok: false, error: user.error };
 
-  const membershipsResult = await loadUserMemberships(user.userId, sb);
-  if (!membershipsResult.ok) return { ok: false, error: membershipsResult.error };
-  const membership = membershipsResult.data.find((m) => m.organization_id === orgId);
-  if (!membership) return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
+  const member = await requireActiveMembership(sb, user.userId, orgId, 'orgs');
+  if (!member.ok) return member;
+  const { membership } = member;
 
   if (!BILLING_ROLES.includes(membership.role)) {
     return { ok: false, error: forbidden(`${operation} requires owner or billing_admin role`, undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT) };
@@ -89,23 +88,15 @@ async function authorizeBillingRequest(
   return { ok: true, sub: auth.sub };
 }
 
-type MembershipsResult =
-  | { ok: true; data: OrgMembership[] }
-  | { ok: false; error: Response };
-
-type OrgsResult =
-  | { ok: true; data: Array<Organization & { role: OrgRole }> }
-  | { ok: false; error: Response };
-
 async function loadUserMemberships(
   userId: string,
   sb: SupabaseClient,
-): Promise<MembershipsResult> {
+): Promise<LoadResult<OrgMembership[]>> {
   const result = await sb.query<OrgMembership>('organization_memberships', {
     select: 'organization_id, user_id, role, status',
     filters: [
       { column: 'user_id', operator: 'eq', value: userId },
-      { column: 'status', operator: 'eq', value: 'active' },
+      { column: 'status', operator: 'eq', value: ACTIVE_MEMBERSHIP },
     ],
   });
   if (!result.ok) return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
@@ -115,7 +106,7 @@ async function loadUserMemberships(
 async function loadOrgsForMemberships(
   memberships: OrgMembership[],
   sb: SupabaseClient,
-): Promise<OrgsResult> {
+): Promise<LoadResult<Array<Organization & { role: OrgRole }>>> {
   if (memberships.length === 0) return { ok: true, data: [] };
 
   const orgIds = new Set(memberships.map((m) => m.organization_id));
@@ -145,10 +136,6 @@ export async function handleListOrgs(
   const membershipsResult = await loadUserMemberships(user.userId, sb);
   if (!membershipsResult.ok) return membershipsResult.error;
 
-  if (membershipsResult.data.length === 0) {
-    return ok({ organizations: [] });
-  }
-
   const orgsResult = await loadOrgsForMemberships(membershipsResult.data, sb);
   if (!orgsResult.ok) return orgsResult.error;
 
@@ -164,6 +151,29 @@ function organizationsQueryFailed(orgId: string, error: string): Response {
   return supabaseFailure('Organization query failed', error);
 }
 
+/** One `organizations` row by id: 503 when the read fails, 404 `ORG_NOT_FOUND` when none matches. */
+async function loadOrgRow<T extends Record<string, unknown>>(
+  sb: SupabaseClient,
+  orgId: string,
+  select: string,
+): Promise<LoadResult<T>> {
+  const result = await sb.query<T>('organizations', {
+    select,
+    filters: [{ column: 'id', operator: 'eq', value: orgId }],
+    limit: 1,
+  });
+  if (!result.ok) return { ok: false, error: organizationsQueryFailed(orgId, result.error) };
+  if (result.data.length === 0) {
+    return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
+  }
+  return { ok: true, data: result.data[0] };
+}
+
+/** The injected test double, or a fetch-based client for the configured key. */
+function stripeClient(opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Stripe {
+  return opts._stripeOverride ?? new Stripe(opts.stripeSecretKey, { httpClient: Stripe.createFetchHttpClient() });
+}
+
 export async function handleOrgDashboard(
   request: Request,
   orgId: string,
@@ -175,23 +185,13 @@ export async function handleOrgDashboard(
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
   const user = await resolveUserId(auth.sub, sb);
   if (!user.ok) return user.error;
-  const membershipsResult = await loadUserMemberships(user.userId, sb);
-  if (!membershipsResult.ok) return membershipsResult.error;
-  const membership = membershipsResult.data.find((m) => m.organization_id === orgId);
-  if (!membership) return forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER);
+  const member = await requireActiveMembership(sb, user.userId, orgId, 'orgs');
+  if (!member.ok) return member.error;
+  const { membership } = member;
 
-  const orgResult = await sb.query<Organization>('organizations', {
-    select: 'id, slug, name, billing_status, current_plan, quota_version',
-    filters: [{ column: 'id', operator: 'eq', value: orgId }],
-    limit: 1,
-  });
-
-  if (!orgResult.ok) return organizationsQueryFailed(orgId, orgResult.error);
-  if (orgResult.data.length === 0) {
-    return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
-  }
-
-  const org = orgResult.data[0];
+  const orgResult = await loadOrgRow<Organization>(sb, orgId, 'id, slug, name, billing_status, current_plan, quota_version');
+  if (!orgResult.ok) return orgResult.error;
+  const org = orgResult.data;
 
   const [entResult, plan] = await Promise.all([
     sb.query<Entitlement>('entitlements', {
@@ -219,19 +219,10 @@ export async function loadBillingStatus(
   orgId: string,
   role: OrgRole | null,
 ): Promise<LoadResult<BillingStatusPayload>> {
-  const orgResult = await sb.query<Organization & { stripe_customer_id: string | null }>('organizations', {
-    select: BILLING_STATUS_SELECT,
-    filters: [{ column: 'id', operator: 'eq', value: orgId }],
-    limit: 1,
-  });
-
-  if (!orgResult.ok) return { ok: false, error: organizationsQueryFailed(orgId, orgResult.error) };
   // The caller's membership (or staff check) came first, so no row here is a race with a delete.
-  if (orgResult.data.length === 0) {
-    return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
-  }
-
-  const org = orgResult.data[0];
+  const orgResult = await loadOrgRow<Organization & { stripe_customer_id: string | null }>(sb, orgId, BILLING_STATUS_SELECT);
+  if (!orgResult.ok) return orgResult;
+  const org = orgResult.data;
 
   return {
     ok: true,
@@ -269,10 +260,9 @@ export async function handleOrgBillingStatus(
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
   const user = await resolveUserId(auth.sub, sb);
   if (!user.ok) return user.error;
-  const membershipsResult = await loadUserMemberships(user.userId, sb);
-  if (!membershipsResult.ok) return membershipsResult.error;
-  const membership = membershipsResult.data.find((m) => m.organization_id === orgId);
-  if (!membership) return forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER);
+  const member = await requireActiveMembership(sb, user.userId, orgId, 'orgs');
+  if (!member.ok) return member.error;
+  const { membership } = member;
 
   const billing = await loadBillingStatus(sb, orgId, membership.role);
   return billing.ok ? ok(billing.data) : billing.error;
@@ -298,21 +288,9 @@ export async function handleBillingPortal(
   const unconfigured = stripeUnconfigured('billing-portal', opts);
   if (unconfigured) return unconfigured;
 
-  const orgResult = await sb.query<{ id: string; stripe_customer_id: string | null }>(
-    'organizations',
-    {
-      select: 'id, stripe_customer_id',
-      filters: [{ column: 'id', operator: 'eq', value: orgId }],
-      limit: 1,
-    },
-  );
-
-  if (!orgResult.ok) return organizationsQueryFailed(orgId, orgResult.error);
-  if (orgResult.data.length === 0) {
-    return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
-  }
-
-  const org = orgResult.data[0];
+  const orgResult = await loadOrgRow<{ id: string; stripe_customer_id: string | null }>(sb, orgId, 'id, stripe_customer_id');
+  if (!orgResult.ok) return orgResult.error;
+  const org = orgResult.data;
   if (!org.stripe_customer_id) {
     return notFound('No billing account found for this organization', undefined, GATEWAY_ERROR_CODE.BILLING_ACCOUNT_MISSING);
   }
@@ -324,11 +302,7 @@ export async function handleBillingPortal(
 
   let sessionUrl: string;
   try {
-    const stripe =
-      opts._stripeOverride ??
-      new Stripe(opts.stripeSecretKey, {
-        httpClient: Stripe.createFetchHttpClient(),
-      });
+    const stripe = stripeClient(opts);
 
     const session = await stripe.billingPortal.sessions.create({
       customer: org.stripe_customer_id,
@@ -531,26 +505,19 @@ export async function handleCreateCheckoutSession(
   // Checked against the known tiers before it reaches a query filter (CR44).
   if (!ApiKeyTierSchema.safeParse(plan).success) return badRequest(`Unknown plan: ${plan}`, undefined, GATEWAY_ERROR_CODE.PLAN_INVALID);
 
-  const orgResult = await sb.query<{ id: string; stripe_customer_id: string | null; billing_status: string }>(
-    'organizations',
-    {
-      select: 'id, stripe_customer_id, billing_status',
-      filters: [{ column: 'id', operator: 'eq', value: orgId }],
-      limit: 1,
-    },
+  const orgResult = await loadOrgRow<{ id: string; stripe_customer_id: string | null; billing_status: string }>(
+    sb,
+    orgId,
+    'id, stripe_customer_id, billing_status',
   );
-
-  if (!orgResult.ok) return organizationsQueryFailed(orgId, orgResult.error);
-  if (orgResult.data.length === 0) {
-    return notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND);
-  }
+  if (!orgResult.ok) return orgResult.error;
 
   /**
    * An org that has had a subscription goes through the billing portal. A customer on an
    * `inactive` org is one this route linked for a checkout that was never paid, and is
    * reused below.
    */
-  const org = orgResult.data[0];
+  const org = orgResult.data;
   if (org.stripe_customer_id && org.billing_status !== 'inactive') {
     return conflict('Organization already has a billing account; use the billing portal', undefined, GATEWAY_ERROR_CODE.BILLING_ACCOUNT_EXISTS);
   }
@@ -578,11 +545,7 @@ export async function handleCreateCheckoutSession(
   const base = opts.appBaseUrl.replace(/\/$/, '');
   let sessionUrl: string;
   try {
-    const stripe =
-      opts._stripeOverride ??
-      new Stripe(opts.stripeSecretKey, {
-        httpClient: Stripe.createFetchHttpClient(),
-      });
+    const stripe = stripeClient(opts);
 
     // A plan with a seat minimum opens at it, and the buyer can add seats but not go below.
     const minSeats = PLAN_MIN_SEATS[planResult.data[0].key as ApiKeyTier];

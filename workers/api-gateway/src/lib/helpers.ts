@@ -6,7 +6,7 @@ import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient } from '../../../lib/supabase';
 import { PLAN_SELECT, type PlanRow } from '../../../lib/entitlements';
 import { effectivePlan } from '../../../lib/billing';
-import type { ApiKeyTier, BillingStatus } from '../../../lib/types';
+import { ACTIVE_MEMBERSHIP, type ApiKeyTier, type BillingStatus, type OrgMembership } from '../../../lib/types';
 import type { SupabaseClient } from '../../../lib/supabase';
 import { AuditActionSchema, type AuditAction } from '../../../lib/types/audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
@@ -196,25 +196,95 @@ export async function preVerifyToken(
     const user = await lookUpUser(sub, sb);
     if (user.outcome === 'unavailable') return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, user.error) };
     if (user.outcome === 'none') return { ok: false, error: notFound(NO_USER_RECORD_MESSAGE, undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
-    const membership = await sb.query<{ user_id: string }>('organization_memberships', {
-      select: 'user_id',
-      filters: [
-        { column: 'user_id', operator: 'eq', value: user.userId },
-        { column: 'organization_id', operator: 'eq', value: opts.orgId },
-        { column: 'status', operator: 'eq', value: 'active' },
-      ],
-      limit: 1,
-    });
-    if (!membership.ok) {
-      console.error('[auth] membership lookup failed for org', opts.orgId, membership.error);
-      return { ok: false, error: supabaseFailure(MEMBERSHIP_UNAVAILABLE_MESSAGE, membership.error) };
-    }
-    if (membership.data.length === 0) {
-      return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
-    }
+    // Only existence matters here, so the read selects one column.
+    const membership = await requireActiveMembership(sb, user.userId, opts.orgId, 'auth', MEMBERSHIP_UNAVAILABLE_MESSAGE, 'user_id');
+    if (!membership.ok) return membership;
   }
 
   return { ok: true };
+}
+
+/**
+ * The caller's active membership of `orgId`: 503 when the read fails, because "not a member"
+ * is final to a caller and a dependency outage is not; 403 `NOT_ORG_MEMBER` when no row matches.
+ */
+export async function requireActiveMembership(
+  sb: SupabaseClient,
+  userId: string,
+  orgId: string,
+  logTag: string,
+  unavailableMessage = 'Membership query failed',
+  select = 'organization_id, user_id, role, status',
+): Promise<{ ok: true; membership: OrgMembership } | { ok: false; error: Response }> {
+  const result = await sb.query<OrgMembership>('organization_memberships', {
+    select,
+    filters: [
+      { column: 'user_id', operator: 'eq', value: userId },
+      { column: 'organization_id', operator: 'eq', value: orgId },
+      { column: 'status', operator: 'eq', value: ACTIVE_MEMBERSHIP },
+    ],
+    limit: 1,
+  });
+  if (!result.ok) {
+    console.error(`[${logTag}] membership lookup failed for org`, orgId, result.error);
+    return { ok: false, error: supabaseFailure(unavailableMessage, result.error) };
+  }
+  if (result.data.length === 0) {
+    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
+  }
+  return { ok: true, membership: result.data[0] };
+}
+
+/** A caller authenticated by an org API key or by an Auth0 JWT, resolved to a `users.id`. */
+export type ResolvedCaller =
+  | { ok: true; type: 'jwt'; sub: string; userId: string; keyId: null }
+  | { ok: true; type: 'api_key'; userId: string; organizationId: string; keyId: string };
+
+/**
+ * Authenticate a route that takes either an API key or a JWT (ingest, usage). The JWT `sub` is
+ * resolved to the internal `users.id` here, so both branches expose a UUID and no membership
+ * filter or `usage_events.user_id` write can be handed an Auth0 sub by mistake.
+ */
+export async function resolveKeyOrJwt(
+  request: Request,
+  opts: UserTokenOptions & { hmacSecret?: string },
+  sb: SupabaseClient,
+): Promise<ResolvedCaller | { ok: false; error: Response }> {
+  const tokenResult = await requireBearer(request);
+  if (!tokenResult.ok) return tokenResult;
+  const { token } = tokenResult;
+
+  if (parseApiKey(token).ok) {
+    const secret = requireHmacSecret(opts.hmacSecret);
+    if (!secret.ok) return secret;
+    const keyResult = await verifyGatewayApiKey(token, secret.hmacSecret, sb);
+    if (!keyResult.ok) return keyResult;
+    return { ok: true, type: 'api_key', userId: keyResult.userId, organizationId: keyResult.organizationId, keyId: keyResult.apiKey.id };
+  }
+
+  const { key, issuerUrl, audience } = auth0VerifyParams(opts);
+  const jwtResult = await verifyGatewayJwt(token, key, { issuerUrl, audience, requireAudience: true });
+  if (!jwtResult.ok) return jwtResult;
+  if (!jwtResult.payload.sub) return { ok: false, error: unauthorized('JWT missing sub claim', undefined, GATEWAY_ERROR_CODE.TOKEN_INVALID) };
+  const user = await resolveUserId(jwtResult.payload.sub, sb);
+  if (!user.ok) return user;
+  return { ok: true, type: 'jwt', sub: jwtResult.payload.sub, userId: user.userId, keyId: null };
+}
+
+/** An API key must belong to `orgId`; a JWT caller must hold an active membership of it. */
+export async function assertCallerOrgAccess(
+  caller: ResolvedCaller,
+  orgId: string,
+  sb: SupabaseClient,
+  logTag: string,
+): Promise<{ ok: true } | { ok: false; error: Response }> {
+  if (caller.type === 'api_key') {
+    return caller.organizationId === orgId
+      ? { ok: true }
+      : { ok: false, error: forbidden('API key does not belong to this organization', undefined, GATEWAY_ERROR_CODE.API_KEY_WRONG_ORG) };
+  }
+  const membership = await requireActiveMembership(sb, caller.userId, orgId, logTag);
+  return membership.ok ? { ok: true } : membership;
 }
 
 /**

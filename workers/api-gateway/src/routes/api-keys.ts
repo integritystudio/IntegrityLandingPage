@@ -2,9 +2,9 @@ import { ok, created, forbidden, notFound, badRequest, serviceUnavailable, HTTP_
 import { generateApiKey, hashApiKeySecret } from '../../../lib/api-keys';
 import { safeParseJson, isJsonRequest } from '../../../lib/http/request';
 import { CreateApiKeyBodySchema, type CreateApiKeyBody } from '../../../lib/types/request-bodies';
-import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
-import type { OrgMembership, ApiKey, OrgRole } from '../../../lib/types';
-import { resolveJwt, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
+import { createSupabaseClient } from '../../../lib/supabase';
+import type { ApiKey, OrgRole } from '../../../lib/types';
+import { requireActiveMembership, resolveJwt, resolveUserId, writeAuditLog, auth0VerifyParams, requireHmacSecret, type UserTokenOptions } from '../lib/helpers';
 import { codedValidationError, dependencyUnavailable, supabaseFailure, SUPABASE_KEY_REFUSED_STATUSES } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
@@ -16,52 +16,6 @@ interface ApiKeysHandlerOptions extends UserTokenOptions {
 
 /** Roles that may create or revoke org API keys (viewers and billing-only roles excluded). */
 const API_KEY_ROLES: OrgRole[] = ['owner', 'admin', 'member'];
-
-async function assertOrgMembership(
-  userId: string,
-  orgId: string,
-  sb: SupabaseClient,
-): Promise<{ ok: true; membership: OrgMembership } | { ok: false; error: Response }> {
-  const result = await sb.query<OrgMembership>('organization_memberships', {
-    select: 'organization_id, user_id, role, status',
-    filters: [
-      { column: 'user_id', operator: 'eq', value: userId },
-      { column: 'organization_id', operator: 'eq', value: orgId },
-      { column: 'status', operator: 'eq', value: 'active' },
-    ],
-    limit: 1,
-  });
-
-  // A failed read is a dependency outage, not a refusal: "not a member" is final to a caller.
-  if (!result.ok) {
-    console.error('[api-keys] membership lookup failed for org', orgId, result.error);
-    return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
-  }
-  if (result.data.length === 0) {
-    return { ok: false, error: forbidden('Not a member of this organization', undefined, GATEWAY_ERROR_CODE.NOT_ORG_MEMBER) };
-  }
-
-  return { ok: true, membership: result.data[0] };
-}
-
-/** The caller's `users` row: 503 when the read fails, 404 only when no row matches. */
-async function lookupUserByAuth0Id(
-  auth0Id: string,
-  sb: SupabaseClient,
-): Promise<{ ok: true; user: { id: string } } | { ok: false; error: Response }> {
-  const result = await sb.query<{ id: string; auth0_id: string }>('users', {
-    select: 'id, auth0_id',
-    filters: [{ column: 'auth0_id', operator: 'eq', value: auth0Id }],
-    limit: 1,
-  });
-
-  if (!result.ok) {
-    console.error('[api-keys] users lookup failed for sub', auth0Id, result.error);
-    return { ok: false, error: supabaseFailure('User query failed', result.error) };
-  }
-  if (result.data.length === 0) return { ok: false, error: notFound('User not found', undefined, GATEWAY_ERROR_CODE.USER_NOT_FOUND) };
-  return { ok: true, user: result.data[0] };
-}
 
 export async function handleCreateApiKey(
   request: Request,
@@ -75,11 +29,10 @@ export async function handleCreateApiKey(
 
   // organization_memberships.user_id is the internal uuid, not the Auth0 sub, so the
   // user row has to be resolved before membership can be checked.
-  const userResult = await lookupUserByAuth0Id(auth.sub, sb);
-  if (!userResult.ok) return userResult.error;
-  const { user } = userResult;
+  const user = await resolveUserId(auth.sub, sb);
+  if (!user.ok) return user.error;
 
-  const membershipResult = await assertOrgMembership(user.id, orgId, sb);
+  const membershipResult = await requireActiveMembership(sb, user.userId, orgId, 'api-keys');
   if (!membershipResult.ok) return membershipResult.error;
 
   if (!API_KEY_ROLES.includes(membershipResult.membership.role)) {
@@ -109,7 +62,7 @@ export async function handleCreateApiKey(
   const insertResult = await sb.insert(
     'api_keys',
     {
-      user_id: user.id,
+      user_id: user.userId,
       organization_id: orgId,
       prefix,
       hash,
@@ -130,7 +83,7 @@ export async function handleCreateApiKey(
 
   await writeAuditLog(sb, {
     organization_id: orgId,
-    actor_user_id: user.id,
+    actor_user_id: user.userId,
     action: 'api_key.created',
     target_type: 'api_key',
     target_id: String(inserted.id),
@@ -186,11 +139,10 @@ export async function handleRevokeApiKey(
 
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
 
-  const userResult = await lookupUserByAuth0Id(auth.sub, sb);
-  if (!userResult.ok) return userResult.error;
-  const { user } = userResult;
+  const user = await resolveUserId(auth.sub, sb);
+  if (!user.ok) return user.error;
 
-  const membershipResult = await assertOrgMembership(user.id, orgId, sb);
+  const membershipResult = await requireActiveMembership(sb, user.userId, orgId, 'api-keys');
   if (!membershipResult.ok) return membershipResult.error;
 
   if (!API_KEY_ROLES.includes(membershipResult.membership.role)) {

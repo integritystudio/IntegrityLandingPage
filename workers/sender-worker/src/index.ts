@@ -18,7 +18,7 @@ import {
   type Env,
 } from "./types.js";
 import * as Sentry from "@sentry/cloudflare";
-import { json } from "../../lib/http/responses.js";
+import { json, SECURITY_HEADERS, withHeaders } from "../../lib/http/responses.js";
 import { auth0IssuerFor, auth0JwtKey, verifyJwt } from "../../lib/auth.js";
 import { buildCors } from "../../lib/http/cors.js";
 import { errorResponse, resolveOutboundSigningKey, getClientIp, type ErrorExtras } from "./utils.js";
@@ -338,13 +338,6 @@ async function routeRequest(request: Request, env: Env): Promise<Response> {
   return errorResponse("not found", ERROR_CODE.NOT_FOUND, HTTP_STATUS.NOT_FOUND);
 }
 
-function withSecurityHeaders(res: Response): Response {
-  const headers = new Headers(res.headers);
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Cache-Control", "no-store");
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-}
-
 /** Attaches the request, body included: /send bodies carry a JWT and an email. */
 const REQUEST_DATA_INTEGRATION = "RequestData";
 
@@ -368,18 +361,10 @@ export default Sentry.withSentry(sentryOptions, {
     }
 
     if (origin !== null && !cors.allowed) {
-      return withSecurityHeaders(failure("forbidden", ERROR_CODE.FORBIDDEN, HTTP_STATUS.FORBIDDEN));
+      return withHeaders(failure("forbidden", ERROR_CODE.FORBIDDEN, HTTP_STATUS.FORBIDDEN), SECURITY_HEADERS);
     }
 
     const res = await routeRequest(request, env);
-
-    if (cors.allowed) {
-      const secured = withSecurityHeaders(res);
-      const headers = new Headers(secured.headers);
-      for (const [name, value] of Object.entries(cors.headers)) headers.set(name, value);
-      return new Response(secured.body, { status: secured.status, statusText: secured.statusText, headers });
-    }
-
-    return withSecurityHeaders(res);
+    return withHeaders(res, cors.allowed ? { ...SECURITY_HEADERS, ...cors.headers } : SECURITY_HEADERS);
   },
 } satisfies ExportedHandler<Env>);

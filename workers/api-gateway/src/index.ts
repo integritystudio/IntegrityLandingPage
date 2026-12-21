@@ -1,4 +1,4 @@
-import { ok, notFound, noContent, serverError, serviceUnavailable, buildCors, HTTP_STATUS, RETRY_AFTER_HEADER } from '../../lib/http';
+import { errorResponse, notFound, SECURITY_HEADERS, withHeaders, noContent, serverError, serviceUnavailable, buildCors, HTTP_STATUS, RETRY_AFTER_HEADER } from '../../lib/http';
 import { handleMe } from './routes/me';
 import { handleGetTeam, handleJoinTeam } from './routes/team';
 import { handleListOrgs, handleOrgDashboard, handleOrgBillingStatus, handleBillingPortal, handleCreateCheckoutSession } from './routes/orgs';
@@ -128,14 +128,6 @@ let auth0Warned = false;
 let stripeKeyWarned = false;
 let appUrlWarned = false;
 
-/** V-22: Add security headers to all API responses. */
-function withSecurityHeaders(res: Response): Response {
-  const headers = new Headers(res.headers);
-  headers.set('X-Content-Type-Options', 'nosniff');
-  headers.set('Cache-Control', 'no-store');
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
-}
-
 /**
  * CORS headers for a browser caller, from the shared helper (BACKLOG.md CR46). An origin
  * outside the allowlist is answered with the first allowed origin, never its own.
@@ -155,29 +147,24 @@ function corsHeaders(origin: string | null, env: Env): Record<string, string> {
 /**
  * The answer to an exception that escaped `route`: a bug (observability-toolkit
  * docs/reliability/error-and-limit-handling.md § 2), so 500 with `gateway_internal_error`
- * and the security headers every route adds; `fetch` adds CORS as for any response. Without
+ * and, like any routed response, the security headers and CORS that `fetch` adds. Without
  * this the runtime answered with Cloudflare's own 500, which carries no code and no CORS, so a
  * browser caller saw a network error. Logged with the method and path; the error itself is
  * logged as thrown and never sent to the caller.
  */
 function unhandledErrorResponse(request: Request, err: unknown): Response {
   console.error(`[api-gateway] unhandled exception on ${request.method} ${new URL(request.url).pathname}:`, err);
-  return withSecurityHeaders(serverError('Internal Server Error', undefined, GATEWAY_ERROR_CODE.INTERNAL_ERROR));
-}
-
-function withHeaders(res: Response, extra: Record<string, string>): Response {
-  const headers = new Headers(res.headers);
-  for (const [k, v] of Object.entries(extra)) headers.set(k, v);
-  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  return serverError('Internal Server Error', undefined, GATEWAY_ERROR_CODE.INTERNAL_ERROR);
 }
 
 export default {
   /**
-   * CORS is applied here, at the single outer boundary, rather than inside each route branch.
-   * Every response — including the 401 from preVerifyToken and the terminal 404 — passes
-   * through withHeaders, so a route added later cannot ship without CORS and be silently
+   * CORS and the security headers (V-22) are applied here, at the single outer boundary, rather than
+   * inside each route branch. Every response — including the 401 from preVerifyToken and the
+   * terminal 404 — passes through withHeaders, so a route added later cannot ship without CORS and be silently
    * unreachable from the browser. That is the failure this Worker had: no CORS at all, which
-   * made every /v1/* call from integritystudio.ai fail preflight.
+   * made every /v1/* call from integritystudio.ai fail preflight. The preflight answer carries
+   * CORS only.
    */
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const cors = corsHeaders(request.headers.get('Origin'), env);
@@ -188,7 +175,7 @@ export default {
     } catch (err) {
       res = unhandledErrorResponse(request, err);
     }
-    return withHeaders(res, cors);
+    return withHeaders(res, { ...SECURITY_HEADERS, ...cors });
   },
 
   /**
@@ -237,12 +224,13 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
 
   const { pathname } = new URL(request.url);
+  const waitUntil = ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined;
 
   if (pathname === '/health' && request.method === 'GET') {
-    return withSecurityHeaders(await handleHealthCheck(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, env.QUOTA_DO, {
+    return await handleHealthCheck(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, env.QUOTA_DO, {
       pdKey: env.PAGERDUTY_INTEGRATION_KEY,
-      waitUntil: ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined,
-    }));
+      waitUntil,
+    });
   }
 
   // Every route below reads the database. Without its URL or key the client answers each
@@ -250,7 +238,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   // key, as Supabase refusing us: neither is what happened, so answer "not configured".
   if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
     console.error('[api-gateway] SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is not set: every route but /health will 503.');
-    return withSecurityHeaders(serviceUnavailable('Service is not configured', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNCONFIGURED));
+    return serviceUnavailable('Service is not configured', undefined, GATEWAY_ERROR_CODE.SUPABASE_UNCONFIGURED);
   }
 
   const routeOpts = {
@@ -268,29 +256,29 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   };
 
   if (pathname === '/v1/ingest/events' && request.method === 'POST') {
-    return withSecurityHeaders(await handleIngestEvent(
+    return await handleIngestEvent(
       request,
       { ...machineRouteOpts, doNamespace: env.QUOTA_DO },
-    ));
+    );
   }
 
   if (pathname === OTEL_INGEST_ROUTE && request.method === 'POST') {
-    return withSecurityHeaders(await handleIngestOtel(
+    return await handleIngestOtel(
       request,
       { ...machineRouteOpts, doNamespace: env.QUOTA_DO },
-    ));
+    );
   }
 
   if (pathname === '/v1/me' && request.method === 'GET') {
-    return withSecurityHeaders(await handleMe(request, routeOpts));
+    return await handleMe(request, routeOpts);
   }
 
   if (pathname === ME_TEAM_PATH && request.method === 'GET') {
-    return withSecurityHeaders(await handleGetTeam(request, routeOpts));
+    return await handleGetTeam(request, routeOpts);
   }
 
   if (pathname === ME_TEAM_PATH && request.method === 'POST') {
-    return withSecurityHeaders(await handleJoinTeam(request, routeOpts));
+    return await handleJoinTeam(request, routeOpts);
   }
 
   // The staff routes sit outside the `/v1/orgs/:id` branch below on purpose: they must
@@ -300,11 +288,11 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   const adminRouteOpts = {
     ...routeOpts,
     staffUserIds: env.STAFF_USER_IDS,
-    waitUntil: ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined,
+    waitUntil,
   };
 
   if (pathname === ADMIN_ORGS_PATH && request.method === 'GET') {
-    return withSecurityHeaders(await handleAdminListOrgs(request, adminRouteOpts));
+    return await handleAdminListOrgs(request, adminRouteOpts);
   }
 
   const adminOrgMatch = pathname.match(ADMIN_ORG_PATH);
@@ -313,20 +301,20 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const route = matchAdminOrgRoute(request.method, adminOrgMatch[2] ?? '');
     switch (route) {
       case 'billingStatus':
-        return withSecurityHeaders(await handleAdminOrgBillingStatus(request, orgId, adminRouteOpts));
+        return await handleAdminOrgBillingStatus(request, orgId, adminRouteOpts);
       case 'usageSummary':
-        return withSecurityHeaders(await handleAdminUsageSummary(request, orgId, adminRouteOpts));
+        return await handleAdminUsageSummary(request, orgId, adminRouteOpts);
       case 'entitlements':
-        return withSecurityHeaders(await handleAdminOrgEntitlements(request, orgId, adminRouteOpts));
+        return await handleAdminOrgEntitlements(request, orgId, adminRouteOpts);
       case 'quotaStatus':
-        return withSecurityHeaders(await handleAdminQuotaStatus(request, orgId, { ...adminRouteOpts, doNamespace: env.QUOTA_DO }));
+        return await handleAdminQuotaStatus(request, orgId, { ...adminRouteOpts, doNamespace: env.QUOTA_DO });
       case undefined:
-        return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND));
+        return notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND);
     }
   }
 
   if (pathname === '/v1/orgs' && request.method === 'GET') {
-    return withSecurityHeaders(await handleListOrgs(request, routeOpts));
+    return await handleListOrgs(request, routeOpts);
   }
 
   const orgMatch = pathname.match(/^\/v1\/orgs\/([^/]+)(\/.*)?$/);
@@ -339,12 +327,8 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // An invalid or missing token returns 401 without touching the quota DO,
     // preventing unauthenticated callers from exhausting an org's quota.
     // UA08: pass orgId so cross-org credentials are refused before quota is consumed.
-    const preAuth = await preVerifyToken(request, {
-      ...routeOpts,
-      hmacSecret: env.API_KEY_HMAC_SECRET,
-      orgId,
-    });
-    if (!preAuth.ok) return withSecurityHeaders(preAuth.error);
+    const preAuth = await preVerifyToken(request, { ...machineRouteOpts, orgId });
+    if (!preAuth.ok) return preAuth.error;
 
     // CR36: uniform per-org edge rate limit, applied before the quota DO call.
     // Provides a per-minute ceiling that survives a DO outage (the DO is fail-open;
@@ -354,17 +338,18 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // requests that reach it. This layer protects the DO from load.
     const orgRateLimit = await checkOrgRateLimit(orgId, { RATE_LIMIT_KV: env.RATE_LIMIT_KV });
     if (!orgRateLimit.allowed) {
-      return withSecurityHeaders(new Response(
-        JSON.stringify({ error: { message: 'Too Many Requests', code: GATEWAY_ERROR_CODE.ORG_RATE_LIMITED } }),
+      return errorResponse(
+        HTTP_STATUS.TOO_MANY_REQUESTS,
+        'Too Many Requests',
+        undefined,
         {
-          status: HTTP_STATUS.TOO_MANY_REQUESTS,
           headers: {
-            'Content-Type': 'application/json',
             [RETRY_AFTER_HEADER]: String(orgRateLimit.retryAfterSeconds),
             ...orgRateLimitRefusalHeaders(orgRateLimit.retryAfterSeconds),
           },
         },
-      ));
+        GATEWAY_ERROR_CODE.ORG_RATE_LIMITED,
+      );
     }
 
     // TS31: a sub-path no route serves answers here, before the quota check, so a typo
@@ -373,7 +358,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     const route = matchOrgRoute(request.method, subPath);
     const revokeKeyId = request.method === 'POST' ? subPath.match(REVOKE_API_KEY_PATH)?.[1] : undefined;
     if (route === undefined && revokeKeyId === undefined) {
-      return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND));
+      return notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND);
     }
 
     const quotaOpts = {
@@ -387,7 +372,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     // so the DO applies any month rollover or plan change before /quota/status reads it.
     const chargeMonthly = chargesMonthlyQuota(request.method, subPath);
     const quota = await enforceOrgQuota(orgId, quotaOpts, { chargeMonthly, tracer: contextTracer(ctx) });
-    if (!quota.ok) return withSecurityHeaders(quota.response);
+    if (!quota.ok) return quota.response;
 
     // UA01: the quota DO reserved one unit for this request; write the same unit
     // to `usage_events` (→ `usage_buckets_daily` via trigger) so what is enforced
@@ -409,12 +394,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
         if (ctx) ctx.waitUntil(guarded);
         else void guarded;
       }
-      const rl = quota.rateLimitHeaders;
-      const headers = new Headers(response.headers);
-      headers.set('X-Content-Type-Options', 'nosniff');
-      headers.set('Cache-Control', 'no-store');
-      for (const [k, v] of Object.entries(rl)) headers.set(k, v);
-      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+      return withHeaders(response, quota.rateLimitHeaders);
     };
 
     switch (route) {
@@ -433,14 +413,14 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
           ...routeOpts,
           stripeSecretKey: env.STRIPE_SECRET_KEY,
           returnUrl: `${env.APP_URL ?? APP_URL_FALLBACK}/#/billing`,
-          waitUntil: ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined,
+          waitUntil,
         }));
       case 'checkoutSession':
         return withRateLimitHeaders(await handleCreateCheckoutSession(request, orgId, {
           ...routeOpts,
           stripeSecretKey: env.STRIPE_SECRET_KEY,
           appBaseUrl: env.APP_URL ?? APP_URL_FALLBACK,
-          waitUntil: ctx ? (p: Promise<unknown>) => ctx.waitUntil(p) : undefined,
+          waitUntil,
         }));
       case 'createApiKey':
         return withRateLimitHeaders(await handleCreateApiKey(request, orgId, machineRouteOpts));
@@ -454,26 +434,26 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   }
 
   if (pathname === '/bootstrap' && request.method === 'POST') {
-    return withSecurityHeaders(await handleBootstrap(request, routeOpts));
+    return await handleBootstrap(request, routeOpts);
   }
 
   if (pathname === '/v1/auth0-logs' && request.method === 'POST') {
-    return withSecurityHeaders(await handleAuth0Logs(request, {
+    return await handleAuth0Logs(request, {
       supabaseUrl: env.SUPABASE_URL,
       serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
       streamToken: env.AUTH0_LOG_STREAM_TOKEN,
-    }));
+    });
   }
 
   if (pathname === PROVISION_ROUTE && request.method === 'POST') {
-    return withSecurityHeaders(await handleProvision(request, {
+    return await handleProvision(request, {
       supabaseUrl: env.SUPABASE_URL,
       serviceRoleKey: env.SUPABASE_SERVICE_ROLE_KEY,
       actionToken: env.PROVISION_ACTION_TOKEN,
-    }));
+    });
   }
 
-  return withSecurityHeaders(notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND));
+  return notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND);
 }
 
 export { QuotaDurableObject };

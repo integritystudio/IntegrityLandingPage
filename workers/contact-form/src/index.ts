@@ -6,7 +6,7 @@
  */
 
 import { Resend } from 'resend';
-import { hmacSign, arrayBufferToBase64Url } from '../../lib/crypto';
+import { hmacSign, arrayBufferToBase64Url, secretsEqual } from '../../lib/crypto';
 import {
   CSRF_TOKEN_MAX_AGE_MS,
   DEFAULT_RATE_LIMIT_MAX,
@@ -255,17 +255,8 @@ async function validateCsrfToken(
   const signatureBytes = await hmacSign(secret, signed);
   const expectedSignature = arrayBufferToBase64Url(signatureBytes);
 
-  // Constant-time comparison
-  if (signature.length !== expectedSignature.length) {
-    return { error: 'Invalid CSRF token' };
-  }
-
-  let mismatch = 0;
-  for (let i = 0; i < signature.length; i++) {
-    mismatch |= signature.charCodeAt(i) ^ expectedSignature.charCodeAt(i);
-  }
-
-  if (mismatch !== 0) {
+  // Constant-time, and unlike a length check first, it does not reveal the length either.
+  if (!(await secretsEqual(expectedSignature, signature))) {
     return { error: 'Invalid CSRF token' };
   }
 

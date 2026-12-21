@@ -22,7 +22,6 @@ interface SubscriptionUpsertRow extends Record<string, unknown> {
   updated_at: string;
 }
 
-/** Current billing period as ISO-8601 timestamps, taken from the first subscription item. */
 /** PostgREST filters selecting a live (non-terminal) subscription; derived so the policy lives in billing.ts. */
 const LIVE_STATUS_FILTERS = TERMINAL_SUBSCRIPTION_STATUSES.map((value) => ({
   column: 'status',
@@ -30,6 +29,7 @@ const LIVE_STATUS_FILTERS = TERMINAL_SUBSCRIPTION_STATUSES.map((value) => ({
   value,
 }));
 
+/** Current billing period as ISO-8601 timestamps, taken from the first subscription item. */
 export interface SubscriptionPeriod {
   start: string;
   end: string;
@@ -379,14 +379,19 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     return result.data.filter((dl): dl is DeadLetter => dl !== null && typeof dl === 'object');
   }
 
-  /** Mark a dead letter as resolved (successfully retried). */
-  async function resolveDeadLetter(id: string): Promise<VoidResult> {
+  /** Close a dead letter for good, stamping when. */
+  async function closeDeadLetter(id: string, status: 'resolved' | 'abandoned'): Promise<VoidResult> {
     const result = await sb.update(
       'webhook_dead_letters',
-      { status: 'resolved', resolved_at: new Date().toISOString() },
+      { status, resolved_at: new Date().toISOString() },
       [{ column: 'id', operator: 'eq', value: id }],
     );
     return toVoidResult(result);
+  }
+
+  /** Mark a dead letter as resolved (successfully retried). */
+  function resolveDeadLetter(id: string): Promise<VoidResult> {
+    return closeDeadLetter(id, 'resolved');
   }
 
   /** Increment retry count; abandon if max_retries reached. */
@@ -411,13 +416,8 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
   }
 
   /** Abandon a dead letter that has no registered handler. */
-  async function abandonDeadLetter(id: string): Promise<VoidResult> {
-    const result = await sb.update(
-      'webhook_dead_letters',
-      { status: 'abandoned', resolved_at: new Date().toISOString() },
-      [{ column: 'id', operator: 'eq', value: id }],
-    );
-    return toVoidResult(result);
+  function abandonDeadLetter(id: string): Promise<VoidResult> {
+    return closeDeadLetter(id, 'abandoned');
   }
 
   /**
@@ -430,9 +430,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     // `organization_id` is unique in `subscriptions`, so it identifies a row.
     const result = await sb.queryAll<LiveSubscriptionRow>('subscriptions', {
       select: 'organization_id, stripe_subscription_id, status',
-      filters: [
-        ...LIVE_STATUS_FILTERS,
-      ],
+      filters: LIVE_STATUS_FILTERS,
       order: { column: 'organization_id' },
     });
     if (!result.ok) return { ok: false, error: result.error };
@@ -443,20 +441,10 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
    * The Stripe id of the org's live (non-terminal) subscription row, or null when it has none.
    * `subscriptions` holds one row per org, so this is the subscription the org currently has.
    */
-  async function findLiveSubscriptionId(
+  function findLiveSubscriptionId(
     orgId: string,
   ): Promise<{ ok: true; stripeSubscriptionId: string | null } | Err> {
-    const result = await sb.query<{ stripe_subscription_id: string }>('subscriptions', {
-      select: 'stripe_subscription_id',
-      filters: [
-        { column: 'organization_id', operator: 'eq', value: orgId },
-        ...LIVE_STATUS_FILTERS,
-      ],
-      limit: 1,
-      single: true,
-    });
-    if (!result.ok) return { ok: false, error: result.error };
-    return { ok: true, stripeSubscriptionId: result.data?.stripe_subscription_id ?? null };
+    return findSubscriptionId(orgId, LIVE_STATUS_FILTERS);
   }
 
   /**
@@ -464,12 +452,20 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
    * one row per org; this is used to detect stale events when the live subscription itself is
    * in a terminal state (so `findLiveSubscriptionId` would return `null`).
    */
-  async function findCurrentSubscriptionId(
+  function findCurrentSubscriptionId(
     orgId: string,
+  ): Promise<{ ok: true; stripeSubscriptionId: string | null } | Err> {
+    return findSubscriptionId(orgId, []);
+  }
+
+  /** The Stripe id on the org's one `subscriptions` row, narrowed by `statusFilters`; null when none matches. */
+  async function findSubscriptionId(
+    orgId: string,
+    statusFilters: typeof LIVE_STATUS_FILTERS,
   ): Promise<{ ok: true; stripeSubscriptionId: string | null } | Err> {
     const result = await sb.query<{ stripe_subscription_id: string }>('subscriptions', {
       select: 'stripe_subscription_id',
-      filters: [{ column: 'organization_id', operator: 'eq', value: orgId }],
+      filters: [{ column: 'organization_id', operator: 'eq', value: orgId }, ...statusFilters],
       limit: 1,
       single: true,
     });

@@ -282,7 +282,10 @@ const CASES: Case[] = [
     name: 'dashboard: handler membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer,
     db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : fail()) }),
   },
-  { name: 'dashboard: membership is for another org', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id' ? rows([{ user_id: USER }]) : rows([memberRow('owner', OTHER_ORG)])) }) },
+  { name: 'dashboard: membership is for another org', status: 403, code: GATEWAY_ERROR_CODE.NOT_ORG_MEMBER, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organization_memberships': (url) => (url.searchParams.get('select') === 'user_id'
+    ? rows([{ user_id: USER }])
+    // The handler's read filters on organization_id, as PostgREST would: the other org's row never matches.
+    : rows([memberRow('owner', OTHER_ORG)].filter((m) => url.searchParams.get('organization_id') === `eq.${m.organization_id}`))) }) },
   { name: 'dashboard: no organization row', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': rows([]) }) },
   // A failed read is a dependency outage (503); only an answered read with no row is a 404.
   { name: 'dashboard: organization read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: orgPath('/dashboard'), token: bearer, db: () => ({ 'GET organizations': fail() }) },

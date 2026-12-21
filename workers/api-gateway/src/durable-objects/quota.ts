@@ -222,19 +222,7 @@ export class QuotaDurableObject implements DurableObject {
       }
       if (this.quota.seenRequestIds[requestId] !== undefined) {
         // Duplicate within TTL — return allowed without double-counting
-        return new Response(
-          JSON.stringify({
-            allowed: true,
-            remainingMinute: Math.max(0, this.quota.minuteLimit - this.quota.minuteUsed),
-            remainingMonthly: this.quota.monthlyLimit !== null
-              ? Math.max(0, this.quota.monthlyLimit - this.quota.monthlyUsed)
-              : null,
-            minuteLimit: this.quota.minuteLimit,
-            monthlyLimit: this.quota.monthlyLimit,
-            minuteWindowResetsIn: this.minuteWindowResetsIn(now),
-          }),
-          { status: HTTP_STATUS.OK, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
-        );
+        return this.checkReply(this.quota, now, HTTP_STATUS.OK, { allowed: true });
       }
 
       // Check minute window expiration
@@ -245,38 +233,12 @@ export class QuotaDurableObject implements DurableObject {
 
       // Check minute limit
       if (this.quota.minuteUsed + units > this.quota.minuteLimit) {
-        const response: QuotaCheckResponse = {
-          allowed: false,
-          reason: 'minute_limit',
-          remainingMinute: Math.max(0, this.quota.minuteLimit - this.quota.minuteUsed),
-          remainingMonthly: this.quota.monthlyLimit !== null
-            ? Math.max(0, this.quota.monthlyLimit - this.quota.monthlyUsed)
-            : null,
-          minuteLimit: this.quota.minuteLimit,
-          monthlyLimit: this.quota.monthlyLimit,
-          minuteWindowResetsIn: this.minuteWindowResetsIn(now),
-        };
-        return new Response(JSON.stringify(response), {
-          status: HTTP_STATUS.TOO_MANY_REQUESTS,
-          headers: { 'Content-Type': CONTENT_TYPES.JSON },
-        });
+        return this.checkReply(this.quota, now, HTTP_STATUS.TOO_MANY_REQUESTS, { allowed: false, reason: 'minute_limit' });
       }
 
       // Check monthly limit
       if (chargesMonthly && this.quota.monthlyLimit !== null && this.quota.monthlyUsed + units > this.quota.monthlyLimit) {
-        const response: QuotaCheckResponse = {
-          allowed: false,
-          reason: 'monthly_limit',
-          remainingMinute: Math.max(0, this.quota.minuteLimit - this.quota.minuteUsed),
-          remainingMonthly: Math.max(0, this.quota.monthlyLimit - this.quota.monthlyUsed),
-          minuteLimit: this.quota.minuteLimit,
-          monthlyLimit: this.quota.monthlyLimit,
-          minuteWindowResetsIn: this.minuteWindowResetsIn(now),
-        };
-        return new Response(JSON.stringify(response), {
-          status: HTTP_STATUS.TOO_MANY_REQUESTS,
-          headers: { 'Content-Type': CONTENT_TYPES.JSON },
-        });
+        return this.checkReply(this.quota, now, HTTP_STATUS.TOO_MANY_REQUESTS, { allowed: false, reason: 'monthly_limit' });
       }
 
       // Reserve units and record requestId for idempotency
@@ -287,21 +249,7 @@ export class QuotaDurableObject implements DurableObject {
 
       await this.persistSoon(now);
 
-      const response: QuotaCheckResponse = {
-        allowed: true,
-        remainingMinute: Math.max(0, this.quota.minuteLimit - this.quota.minuteUsed),
-        remainingMonthly: this.quota.monthlyLimit !== null
-          ? Math.max(0, this.quota.monthlyLimit - this.quota.monthlyUsed)
-          : null,
-        minuteLimit: this.quota.minuteLimit,
-        monthlyLimit: this.quota.monthlyLimit,
-        minuteWindowResetsIn: this.minuteWindowResetsIn(now),
-      };
-
-      return new Response(JSON.stringify(response), {
-        status: HTTP_STATUS.OK,
-        headers: { 'Content-Type': CONTENT_TYPES.JSON },
-      });
+      return this.checkReply(this.quota, now, HTTP_STATUS.OK, { allowed: true });
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Unknown error';
       return new Response(
@@ -309,6 +257,24 @@ export class QuotaDurableObject implements DurableObject {
         { status: HTTP_STATUS.BAD_REQUEST, headers: { 'Content-Type': CONTENT_TYPES.JSON } },
       );
     }
+  }
+
+  /** A check-and-reserve answer: the verdict, then the org's remaining allowance and limits. */
+  private checkReply(
+    quota: OrganizationQuota,
+    now: number,
+    status: number,
+    verdict: Pick<QuotaCheckResponse, 'allowed' | 'reason'>,
+  ): Response {
+    const body: QuotaCheckResponse = {
+      ...verdict,
+      remainingMinute: Math.max(0, quota.minuteLimit - quota.minuteUsed),
+      remainingMonthly: quota.monthlyLimit !== null ? Math.max(0, quota.monthlyLimit - quota.monthlyUsed) : null,
+      minuteLimit: quota.minuteLimit,
+      monthlyLimit: quota.monthlyLimit,
+      minuteWindowResetsIn: this.minuteWindowResetsIn(now),
+    };
+    return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': CONTENT_TYPES.JSON } });
   }
 
   /**
