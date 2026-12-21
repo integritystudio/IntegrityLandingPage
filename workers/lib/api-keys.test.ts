@@ -11,6 +11,7 @@ import {
   type VerifyApiKeyResult,
 } from './api-keys';
 import { createSupabaseClient } from './supabase';
+import { failureResponse } from './http';
 import {
   createSupabaseFetchStub,
   httpError,
@@ -51,7 +52,8 @@ function tableAnswering(answer: RouteResponder) {
 /** The refusal's status and body text; fails the test on a success. */
 async function refusal(result: VerifyApiKeyResult) {
   if (result.ok) throw new Error('expected a refusal, got ok');
-  return { status: result.error.status, text: await result.error.text() };
+  const res = failureResponse(result.failure);
+  return { status: res.status, text: await res.text() };
 }
 
 afterEach(() => {

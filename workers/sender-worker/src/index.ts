@@ -256,7 +256,7 @@ async function handleSend(env: Env, req: Record<string, unknown>, clientIp?: str
     requireAudience: true,
   });
   if (!verified.ok) {
-    if (verified.reason !== undefined) {
+    if (verified.failure.status === HTTP_STATUS.SERVICE_UNAVAILABLE) {
       return failure(
         "token verification unavailable",
         ERROR_CODE.INTERNAL_ERROR,

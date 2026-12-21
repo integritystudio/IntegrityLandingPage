@@ -181,7 +181,7 @@ To use these schemas in existing route handlers:
 
 1. Import the schema from its module (`workers/lib/types/…`)
 2. Replace inline type assertions with `.parse()` or `.safeParse()`
-3. Update error handling to use `zodValidationError()` from `workers/lib/validation`
+3. On a refusal, build the response from `zodValidationFailure()` (`workers/lib/validation`) with `failureResponse()` (`workers/lib/http`)
 4. Add type annotations to function parameters using exported types
 
 ## Crypto Utilities

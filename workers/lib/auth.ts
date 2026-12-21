@@ -1,4 +1,4 @@
-import { serviceUnavailable, unauthorized } from './http';
+import { HTTP_STATUS, type Failure } from './http';
 
 /** Seconds of clock-skew tolerance applied to the `nbf` (Not Before) check. */
 const NBF_CLOCK_SKEW_SECONDS = 30;
@@ -390,14 +390,29 @@ export interface VerifyJwtOptions {
  * Why `verifyJwt` answered 503 rather than refusing the token: the audience is not
  * configured, or the key has no JWKS URL because the issuer's domain is not configured
  * (an operator binds either), or no key set could be fetched and no cached one is within
- * its grace period (the issuer is down; the token was not judged). Every 401 has no
- * `reason`. A caller sorts its 503s by this field, never by the message.
+ * its grace period (the issuer is down; the token was not judged). Each of these answers
+ * 503; every other reason ({@link VerifyJwtInvalidReason}) is a 401. A caller sorts
+ * failures by `reason`, never by the message.
  */
 export type VerifyJwtUnavailableReason = 'audience_unconfigured' | 'issuer_unconfigured' | 'jwks_unavailable';
 
+/** Why a token was refused: the 401s, each the token's fault. */
+export type VerifyJwtInvalidReason =
+  | 'malformed'
+  | 'bad_signature'
+  | 'expired'
+  | 'issuer_mismatch'
+  | 'not_yet_valid'
+  | 'audience_mismatch';
+
 export type VerifyJwtResult =
   | { ok: true; payload: JwtPayload }
-  | { ok: false; error: Response; reason?: VerifyJwtUnavailableReason };
+  | { ok: false; failure: Failure<VerifyJwtUnavailableReason | VerifyJwtInvalidReason> };
+
+const tokenInvalid = (message: string, reason: VerifyJwtInvalidReason): VerifyJwtResult =>
+  ({ ok: false, failure: { status: HTTP_STATUS.UNAUTHORIZED, message, reason } });
+const verificationUnavailable = (message: string, reason: VerifyJwtUnavailableReason): VerifyJwtResult =>
+  ({ ok: false, failure: { status: HTTP_STATUS.SERVICE_UNAVAILABLE, message, reason } });
 
 /**
  * Verify a JWT's signature, expiration, and optional issuer/audience claims.
@@ -416,24 +431,24 @@ export async function verifyJwt(
 ): Promise<VerifyJwtResult> {
   if (opts.requireAudience && !opts.audience) {
     console.error('[auth] JWT audience is not configured; refusing to verify without it');
-    return { ok: false, error: serviceUnavailable('Token verification is unavailable'), reason: 'audience_unconfigured' };
+    return verificationUnavailable('Token verification is unavailable', 'audience_unconfigured');
   }
   // An empty JWKS URL is an issuer domain that is not configured (`auth0JwtKey` with an unbound
   // AUTH0_DOMAIN): no token can verify until an operator binds it, so it is not the token's fault.
   if (typeof key === 'object' && key !== null && key.jwksUrl === '') {
     console.error('[auth] JWT issuer domain is not configured; refusing to verify without it');
-    return { ok: false, error: serviceUnavailable('Token verification is unavailable'), reason: 'issuer_unconfigured' };
+    return verificationUnavailable('Token verification is unavailable', 'issuer_unconfigured');
   }
   const parseResult = parseJwtPayload(token);
   if (!parseResult.ok) {
-    return { ok: false, error: unauthorized('Invalid JWT format') };
+    return tokenInvalid('Invalid JWT format', 'malformed');
   }
 
   const { payload, parts } = parseResult;
 
   const header = parseJwtHeader(parts[0]);
   if (!header) {
-    return { ok: false, error: unauthorized('Invalid JWT format') };
+    return tokenInvalid('Invalid JWT format', 'malformed');
   }
 
   // Verify signature before claims — avoids leaking claim structure to attacker-crafted tokens.
@@ -441,14 +456,14 @@ export async function verifyJwt(
   try {
     sigBytes = base64urlToBytes(parts[2]);
   } catch {
-    return { ok: false, error: unauthorized('Invalid JWT signature') };
+    return tokenInvalid('Invalid JWT signature', 'bad_signature');
   }
   const isValid = await verifySignature(key, header, parts.slice(0, 2).join('.'), sigBytes);
   if (isValid === 'jwks_unavailable') {
-    return { ok: false, error: serviceUnavailable('Signing keys are unavailable'), reason: 'jwks_unavailable' };
+    return verificationUnavailable('Signing keys are unavailable', 'jwks_unavailable');
   }
   if (!isValid) {
-    return { ok: false, error: unauthorized('Invalid JWT signature') };
+    return tokenInvalid('Invalid JWT signature', 'bad_signature');
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -456,20 +471,20 @@ export async function verifyJwt(
   // typeof guard is required: undefined < now evaluates to false in JS, so an
   // absent exp would otherwise be treated as a never-expiring token.
   if (typeof payload.exp !== 'number' || payload.exp < now) {
-    return { ok: false, error: unauthorized('JWT expired') };
+    return tokenInvalid('JWT expired', 'expired');
   }
 
   if (opts.issuerUrl != null) {
     const accepted = typeof opts.issuerUrl === 'string' ? [opts.issuerUrl] : opts.issuerUrl;
     if (typeof payload.iss !== 'string' || !accepted.includes(payload.iss)) {
-      return { ok: false, error: unauthorized('JWT issuer mismatch') };
+      return tokenInvalid('JWT issuer mismatch', 'issuer_mismatch');
     }
   }
 
   // RFC 7519 §4.1.5 — nbf (Not Before): reject tokens used before their validity window.
   // NBF_CLOCK_SKEW_SECONDS tolerates minor time drift between services.
   if (typeof payload.nbf === 'number' && payload.nbf > now + NBF_CLOCK_SKEW_SECONDS) {
-    return { ok: false, error: unauthorized('JWT not yet valid') };
+    return tokenInvalid('JWT not yet valid', 'not_yet_valid');
   }
 
   // RFC 7519 §4.1.3 — aud (Audience): reject tokens not intended for this service.
@@ -479,7 +494,7 @@ export async function verifyJwt(
       aud === opts.audience ||
       (Array.isArray(aud) && aud.includes(opts.audience));
     if (!audOk) {
-      return { ok: false, error: unauthorized('JWT audience mismatch') };
+      return tokenInvalid('JWT audience mismatch', 'audience_mismatch');
     }
   }
 

@@ -1,8 +1,11 @@
 import type { ZodType, ZodError } from 'zod';
-import { badRequest, unprocessableEntity } from '../http/errors';
-import { isJsonRequest } from '../http/request';
+import { isJsonRequest, safeParseJson } from '../http/request';
+import { HTTP_STATUS } from '../http/status';
+import type { Failure } from '../http/failure';
 
-export type ValidResult<T> = { ok: true; data: T } | { ok: false; error: Response };
+export type ValidResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; failure: Failure<'content_type' | 'body_not_json' | 'validation_failed'> };
 
 function formatZodPath(path: PropertyKey[]): string {
   if (path.length === 0) return 'root';
@@ -19,13 +22,19 @@ function formatZodPath(path: PropertyKey[]): string {
   return parts.join('');
 }
 
-export function zodValidationError(error: ZodError): Response {
-  return unprocessableEntity('Validation failed', {
-    issues: error.issues.map((issue) => ({
-      path: formatZodPath(issue.path),
-      message: issue.message,
-    })),
-  });
+/** A schema's refusal as a 422 failure, each issue with a readable path. */
+export function zodValidationFailure(error: ZodError): Failure<'validation_failed'> {
+  return {
+    status: HTTP_STATUS.UNPROCESSABLE_ENTITY,
+    message: 'Validation failed',
+    reason: 'validation_failed',
+    details: {
+      issues: error.issues.map((issue) => ({
+        path: formatZodPath(issue.path),
+        message: issue.message,
+      })),
+    },
+  };
 }
 
 export async function requireValidJson<T>(
@@ -33,19 +42,15 @@ export async function requireValidJson<T>(
   schema: ZodType<T>,
 ): Promise<ValidResult<T>> {
   if (!isJsonRequest(request)) {
-    return { ok: false, error: badRequest('Expected content-type: application/json') };
+    return { ok: false, failure: { status: HTTP_STATUS.BAD_REQUEST, message: 'Expected content-type: application/json', reason: 'content_type' } };
   }
 
-  let raw: unknown;
-  try {
-    raw = await request.json();
-  } catch {
-    return { ok: false, error: badRequest('Request body must be valid JSON') };
-  }
+  const raw = await safeParseJson(request);
+  if (!raw.ok) return raw;
 
-  const result = schema.safeParse(raw);
+  const result = schema.safeParse(raw.data);
   if (!result.success) {
-    return { ok: false, error: zodValidationError(result.error) };
+    return { ok: false, failure: zodValidationFailure(result.error) };
   }
   return { ok: true, data: result.data };
 }

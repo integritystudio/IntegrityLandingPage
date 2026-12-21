@@ -494,8 +494,8 @@ describe('verifyJwt — ES256 via JWKS', () => {
     const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.status).toBe(503);
-      expect(result.reason).toBe('jwks_unavailable');
+      expect(result.failure.status).toBe(503);
+      expect(result.failure.reason).toBe('jwks_unavailable');
     }
     vi.restoreAllMocks();
   });
@@ -509,19 +509,19 @@ describe('verifyJwt — ES256 via JWKS', () => {
     vi.stubGlobal('fetch', async () => reply());
     const token = await buildEs256Jwt(futureClaims(), privateKey);
     const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
-    expect(result).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
-    if (!result.ok) expect(result.error.status).toBe(503);
+    expect(result).toMatchObject({ ok: false, failure: { reason: 'jwks_unavailable' } });
+    if (!result.ok) expect(result.failure.status).toBe(503);
     vi.restoreAllMocks();
   });
 
-  it('keeps a kid missing from a fetched key set a 401 with no reason', async () => {
+  it('keeps a kid missing from a fetched key set a 401, not jwks_unavailable', async () => {
     stubJwks([{ ...jwk, kid: 'other-kid' }]);
     const token = await buildEs256Jwt(futureClaims(), privateKey, { alg: 'ES256', typ: 'JWT', kid: 'never-there' });
     const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.status).toBe(401);
-      expect(result.reason).toBeUndefined();
+      expect(result.failure.status).toBe(401);
+      expect(result.failure.reason).toBe('bad_signature');
     }
   });
 
@@ -535,7 +535,7 @@ describe('verifyJwt — ES256 via JWKS', () => {
     const token = await buildEs256Jwt(futureClaims(), privateKey, { alg: 'ES256', typ: 'JWT', kid: 'never-there' });
     const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.status).toBe(401);
+    if (!result.ok) expect(result.failure.status).toBe(401);
     vi.restoreAllMocks();
   });
 
@@ -683,11 +683,10 @@ describe('auth0JwtKey', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const token = await buildEs256Jwt(futureClaims(), esKey);
     const result = await verifyJwt(token, auth0JwtKey({ auth0Domain: '' }));
-    expect(result).toMatchObject({ ok: false, reason: 'issuer_unconfigured' });
-    const status = result.ok ? undefined : result.error.status;
-    const retryAfter = result.ok ? undefined : result.error.headers.get('Retry-After');
+    expect(result).toMatchObject({ ok: false, failure: { reason: 'issuer_unconfigured' } });
+    // A failure carries no headers: whether a 503 asks for a retry is the caller's to say.
+    const status = result.ok ? undefined : result.failure.status;
     expect(status).toBe(503);
-    expect(retryAfter).toBeNull();
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -696,7 +695,7 @@ describe('auth0JwtKey', () => {
   it('answers a malformed token 503 too while the domain is unset: no token can verify', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const result = await verifyJwt('not-a-jwt', auth0JwtKey({ auth0Domain: '' }));
-    expect(result).toMatchObject({ ok: false, reason: 'issuer_unconfigured' });
+    expect(result).toMatchObject({ ok: false, failure: { reason: 'issuer_unconfigured' } });
     vi.restoreAllMocks();
   });
 });
@@ -1001,7 +1000,7 @@ describe('verifyJwt — JWKS unknown-kid cooldown is per kid', () => {
     const result = await verifyWithKid('one-too-many');
     expect(fetchCalls).toBe(1 + MAX_TRACKED);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.status).toBe(401);
+    if (!result.ok) expect(result.failure.status).toBe(401);
   });
 
   it('refetches for a further unknown kid once an earlier one has left its window', async () => {
@@ -1019,7 +1018,7 @@ describe('verifyJwt — JWKS unknown-kid cooldown is per kid', () => {
     upstreamUp = false;
     const refused = await verifyWithKid(ROTATED_KID);
     expect(refused.ok).toBe(false);
-    if (!refused.ok) expect(refused.error.status).toBe(401);
+    if (!refused.ok) expect(refused.failure.status).toBe(401);
 
     // The issuer is back with the key published. Only the failed-fetch cooldown has to pass.
     upstreamUp = true;
@@ -1077,11 +1076,11 @@ describe('verifyJwt — failed JWKS fetch cooldown', () => {
 
   it('answers 503 without another fetch while nothing is cached and a fetch has just failed', async () => {
     upstreamUp = false;
-    expect(await verify()).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
+    expect(await verify()).toMatchObject({ ok: false, failure: { reason: 'jwks_unavailable' } });
     expect(fetchCalls).toBe(1);
 
     vi.advanceTimersByTime(FAILED_FETCH_COOLDOWN_MS);
-    expect(await verify()).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
+    expect(await verify()).toMatchObject({ ok: false, failure: { reason: 'jwks_unavailable' } });
     expect(fetchCalls).toBe(1);
   });
 
@@ -1159,8 +1158,8 @@ describe('verifyJwt — requireAudience', () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.error.status).toBe(503);
-      expect(result.reason).toBe('audience_unconfigured');
+      expect(result.failure.status).toBe(503);
+      expect(result.failure.reason).toBe('audience_unconfigured');
     }
   });
 
@@ -1226,8 +1225,8 @@ describe('verifyJwt — stale JWKS while refetches fail', () => {
     expect(await verifyAfterOutageOf(TTL_MS + MAX_STALE_MS + 1)).toBe(false);
     const token = await buildEs256Jwt({ ...futureClaims(), exp: FAR_FUTURE_SECONDS }, privateKey);
     const result = await verifyJwt(token, { jwksUrl: JWKS_URL });
-    expect(result).toMatchObject({ ok: false, reason: 'jwks_unavailable' });
-    if (!result.ok) expect(result.error.status).toBe(503);
+    expect(result).toMatchObject({ ok: false, failure: { reason: 'jwks_unavailable' } });
+    if (!result.ok) expect(result.failure.status).toBe(503);
   });
 
   it('verifies again once the key set can be fetched and the failed-fetch cooldown has passed', async () => {
