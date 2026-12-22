@@ -49,7 +49,7 @@ Dispatch is hand-rolled on `pathname` + `method` in `workers/api-gateway/src/ind
 | GET | `/v1/orgs/:id/dashboard`, `/billing-status`, `/usage/summary`, `/entitlements`, `/quota/status` | JWT, active member |
 | POST | `/v1/orgs/:id/billing-portal`, `/checkout-session`, `/api-keys` | JWT, active member |
 | POST | `/v1/orgs/:id/api-keys/:keyId/revoke` | JWT, active member |
-| GET | `/v1/admin/orgs`, `/v1/admin/orgs/:id/{billing-status,usage/summary,entitlements,quota/status}` | JWT, `users.id` in `STAFF_USER_IDS` |
+| GET | `/v1/admin/orgs`, `/v1/admin/orgs/:id/{billing-status,usage/summary,entitlements,quota/status}` | JWT, active `owner` of the home org (`HOME_ORG_ID`) |
 | POST | `/bootstrap` | JWT |
 | POST | `/v1/auth0-logs` | `AUTH0_LOG_STREAM_TOKEN` (the scheduled Auth0 log poller is the primary feed) |
 | POST | `/v1/internal/provision` | `PROVISION_ACTION_TOKEN` — the Auth0 post-login Action only; resolves or creates the identity's `users` row and answers `{ app_user_id }` |
@@ -58,7 +58,7 @@ Dispatch is hand-rolled on `pathname` + `method` in `workers/api-gateway/src/ind
 - API keys are a sub-resource of an org; there is no top-level `/v1/api-keys`.
 - Every `/v1/orgs/:id/*` request reserves one quota unit and records the same unit in `usage_events`, so what is enforced is what `/usage/summary` reports. `/usage/summary` and `/quota/status` count against the per-minute window only, so an org that has used its month can still read its usage.
 - `/v1/me/team` lets a user join the existing team org for their email domain (`organizations.type = 'team'`, matching `domain`). GET reports the team and whether the caller is an active member, from `users.email`; POST checks the address with Auth0 `/userinfo` (`email_verified === true`, else 403), adds an active `member` row (404 when no team org exists, 409 for a suspended or invited row, idempotent for an active one) and writes an `org.member_joined` audit row. It never creates a team org or touches the personal org. The domain is the address's registrable domain (`bob@eu.acme.com` → `acme.com`, by `tldts.getDomain`, as the provisioning receiver derives `organizations.domain`), and an address on an open mailbox provider, by host or registrable domain, has no team.
-- `/v1/admin/*` is dispatched outside the org branch: staff reads take no org throttle, reserve no quota and write no usage row. Each staff view of an org writes an `admin.org_viewed` audit row (at most one per org per hour). `STAFF_USER_IDS` is shared with `quality-metrics-dashboard`.
+- `/v1/admin/*` is dispatched outside the org branch: staff reads take no org throttle, reserve no quota and write no usage row. Each staff view of an org writes an `admin.org_viewed` audit row (at most one per org per hour). `HOME_ORG_ID` and the staff rule are shared with `quality-metrics-dashboard`.
 
 ### `obtool-api`
 

@@ -5,7 +5,6 @@ import {
   handleAdminUsageSummary,
   handleAdminOrgEntitlements,
   handleAdminQuotaStatus,
-  parseStaffUserIds,
   ADMIN_API_KEYS_REFUSED,
   ADMIN_STAFF_ONLY,
   ADMIN_ORG_SELECT,
@@ -28,6 +27,7 @@ import { resetAdminViewAudit } from '../lib/admin-view-audit';
 
 const ORG_ID = 'org-id-1';
 const OTHER_ORG_ID = 'org-id-2';
+const HOME_ORG_ID = 'org-home';
 const STAFF_SUB = 'auth0|staff';
 const STAFF_USER_ID = 'user-staff';
 const MEMBER_SUB = 'auth0|member';
@@ -62,10 +62,10 @@ const opts = {
   ...TEST_AUTH0_OPTS,
   supabaseUrl: TEST_SUPABASE_URL,
   serviceRoleKey: TEST_SERVICE_ROLE_KEY,
-  staffUserIds: JSON.stringify([STAFF_USER_ID]),
+  homeOrgId: HOME_ORG_ID,
 };
 
-/** The customer routes' options: same tenant and database, no staff list. */
+/** The customer routes' options: same tenant and database, no home org. */
 const customerOpts = {
   ...TEST_AUTH0_OPTS,
   supabaseUrl: TEST_SUPABASE_URL,
@@ -97,9 +97,24 @@ function usersRoute(): RouteResponder {
   };
 }
 
+type Membership = { organization_id: string; user_id: string; role: string; status: string };
+const STAFF_MEMBERSHIP: Membership = { organization_id: HOME_ORG_ID, user_id: STAFF_USER_ID, role: 'owner', status: 'active' };
+
+/** Answers `rows` as PostgREST does: every `eq.` filter on the request must match. */
+function membershipsRoute(rows: Membership[]): RouteResponder {
+  return (req) => {
+    const matches = rows.filter((row) => Object.entries(row).every(([column, value]) => {
+      const filter = req.url.searchParams.get(column);
+      return filter === null || filter === `eq.${value}`;
+    }));
+    return new Response(JSON.stringify(matches), { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+}
+
 function stubSupabase(routes: Record<string, RouteResponder>): SupabaseFetchStub {
   const stub = createSupabaseFetchStub({
     'GET users': usersRoute(),
+    'GET organization_memberships': membershipsRoute([STAFF_MEMBERSHIP]),
     'GET organizations': okRows([ORG_ROW]),
     'POST audit_log': createdRows([]),
     ...routes,
@@ -120,7 +135,7 @@ const orgDataRoutes = (): Record<string, RouteResponder> => ({
 });
 
 const memberRoutes = (): Record<string, RouteResponder> => ({
-  'GET organization_memberships': okRows([{ organization_id: ORG_ID, user_id: MEMBER_USER_ID, role: 'owner', status: 'active' }]),
+  'GET organization_memberships': membershipsRoute([STAFF_MEMBERSHIP, { organization_id: ORG_ID, user_id: MEMBER_USER_ID, role: 'owner', status: 'active' }]),
 });
 
 const makeDoNamespace = (statusPayload: unknown) => ({
@@ -145,23 +160,6 @@ const ORG_ROUTES = [
   ['entitlements', (req: Request, orgId = ORG_ID) => handleAdminOrgEntitlements(req, orgId, opts)],
   ['quota/status', (req: Request, orgId = ORG_ID) => handleAdminQuotaStatus(req, orgId, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) })],
 ] as const;
-
-describe('parseStaffUserIds', () => {
-  it.each([
-    ['undefined', undefined],
-    ['empty string', ''],
-    ['not JSON', '{nope'],
-    ['not an array', '{"a":1}'],
-    ['an empty array', '[]'],
-  ])('is empty for %s', (_label, raw) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(parseStaffUserIds(raw).size).toBe(0);
-  });
-
-  it('keeps only the string members', () => {
-    expect([...parseStaffUserIds('["a", 1, null, "b"]')]).toEqual(['a', 'b']);
-  });
-});
 
 describe('the staff gate on every admin route', () => {
   const ALL_ROUTES = [
@@ -190,19 +188,32 @@ describe('the staff gate on every admin route', () => {
     const res = await call(await memberRequest(ADMIN_PATH));
     expect(res.status).toBe(403);
     expect((await res.json() as { error: { message: string } }).error.message).toBe(ADMIN_STAFF_ONLY);
-    // Only the user lookup ran: no org data was read and no audit row was written.
-    expect(stub.requests.map((r) => r.table)).toEqual(['users']);
+    // Only the staff check ran: no org data was read and no audit row was written.
+    expect(stub.requests.map((r) => r.table)).toEqual(['users', 'organization_memberships']);
   });
 
   it.each([
-    ['unset', undefined],
-    ['empty', '[]'],
-    ['malformed', 'not json'],
-  ])('403 for everyone when STAFF_USER_IDS is %s', async (_label, staffUserIds) => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    stubSupabase({});
-    const res = await handleAdminListOrgs(await staffRequest('/v1/admin/orgs'), { ...opts, staffUserIds });
+    ['an active admin', { role: 'admin' }],
+    ['an active viewer', { role: 'viewer' }],
+    ['a suspended owner', { status: 'suspended' }],
+    ['an invited owner', { status: 'invited' }],
+  ])('403 for %s of the home org', async (_label, change) => {
+    stubSupabase({ 'GET organization_memberships': membershipsRoute([{ ...STAFF_MEMBERSHIP, ...change }]) });
+    const res = await handleAdminListOrgs(await staffRequest('/v1/admin/orgs'), opts);
     expect(res.status).toBe(403);
+  });
+
+  it.each([['unset', undefined], ['empty', '']])('403 for everyone when HOME_ORG_ID is %s', async (_label, homeOrgId) => {
+    stubSupabase({});
+    const res = await handleAdminListOrgs(await staffRequest('/v1/admin/orgs'), { ...opts, homeOrgId });
+    expect(res.status).toBe(403);
+  });
+
+  it('503, not 403, when the membership read fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    stubSupabase({ 'GET organization_memberships': httpError(500) });
+    const res = await handleAdminListOrgs(await staffRequest('/v1/admin/orgs'), opts);
+    expect(res.status).toBe(503);
   });
 });
 
@@ -231,7 +242,7 @@ describe('GET /v1/admin/orgs', () => {
     expect(params.get('order')).toBe('name.asc,id.asc');
     // A directory, not a membership list: no membership filter and no user filter.
     expect(params.get('id')).toBeNull();
-    expect(stub.findAll('GET', 'organization_memberships')).toHaveLength(0);
+    expect(stub.findAll('GET', 'organization_memberships')).toHaveLength(1); // the staff check
   });
 
   it('writes no audit row: listing is not opening an org', async () => {
@@ -248,11 +259,11 @@ describe('GET /v1/admin/orgs', () => {
 });
 
 describe('the org routes for a staff caller', () => {
-  it.each(ORG_ROUTES)('%s: 200 for an org the caller is not a member of, with no membership lookup', async (_name, call) => {
+  it.each(ORG_ROUTES)('%s: 200 for an org the caller is not a member of, reading only their home org membership', async (_name, call) => {
     const stub = stubSupabase(orgDataRoutes());
     const res = await call(await staffRequest(ADMIN_PATH));
     expect(res.status).toBe(200);
-    expect(stub.findAll('GET', 'organization_memberships')).toHaveLength(0);
+    expect(stub.findAll('GET', 'organization_memberships').map((r) => r.url.searchParams.get('organization_id'))).toEqual([`eq.${HOME_ORG_ID}`]);
   });
 
   it.each(ORG_ROUTES)('%s: 404 for an org that does not exist', async (_name, call) => {

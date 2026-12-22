@@ -418,9 +418,10 @@ const CASES: Case[] = [
   // /v1/admin/*
   { name: 'admin: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, path: '/v1/admin/orgs', token: () => orgKey.token },
   { name: 'admin: not staff', status: 403, code: GATEWAY_ERROR_CODE.STAFF_ONLY, path: '/v1/admin/orgs', token: bearer },
-  { name: 'admin: directory read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/admin/orgs', token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }) },
-  { name: 'admin: no such org', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': rows([]) }), env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }) },
-  { name: 'admin: org read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }) },
+  { name: 'admin: home org membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/admin/orgs', token: bearer, db: () => ({ 'GET organization_memberships': fail() }), env: () => ({ HOME_ORG_ID: ORG }) },
+  { name: 'admin: directory read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/admin/orgs', token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ HOME_ORG_ID: ORG }) },
+  { name: 'admin: no such org', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': rows([]) }), env: () => ({ HOME_ORG_ID: ORG }) },
+  { name: 'admin: org read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ HOME_ORG_ID: ORG }) },
 
   // POST /v1/ingest/events, /v1/ingest/otel
   { name: 'ingest event: no bearer token', status: 401, code: GATEWAY_ERROR_CODE.AUTH_MISSING, method: 'POST', path: '/v1/ingest/events' },

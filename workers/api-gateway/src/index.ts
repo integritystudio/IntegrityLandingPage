@@ -95,12 +95,11 @@ export interface Env {
   AUTH0_LOG_READER_CLIENT_ID?: string;
   AUTH0_LOG_READER_CLIENT_SECRET?: string;
   /**
-   * JSON array of `users.id` UUIDs allowed on the `/v1/admin/*` routes (routes/admin.ts).
-   * A copy of the observability dashboard Worker's `STAFF_USER_IDS`; the two drift unless
-   * changed together. Unset, `[]` or malformed means nobody is staff and every admin route
-   * answers 403.
+   * The org whose active owners may call the `/v1/admin/*` routes (routes/admin.ts). The same
+   * value as the observability dashboard Worker's `HOME_ORG_ID`. Unset means nobody is staff
+   * and every admin route answers 403.
    */
-  STAFF_USER_IDS?: string;
+  HOME_ORG_ID?: string;
 }
 
 const APP_URL_FALLBACK = 'https://app.integritystudio.ai';
@@ -288,7 +287,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
   // handlers enforce staff membership themselves (routes/admin.ts).
   const adminRouteOpts = {
     ...routeOpts,
-    staffUserIds: env.STAFF_USER_IDS,
+    homeOrgId: env.HOME_ORG_ID,
   };
 
   if (pathname === ADMIN_ORGS_PATH && request.method === 'GET') {
