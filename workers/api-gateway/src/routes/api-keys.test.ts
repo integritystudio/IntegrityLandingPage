@@ -228,10 +228,10 @@ function apiKeyGates(
     assertNoMutation(stub);
   });
 
-  it('returns 403 when user role is billing_admin', async () => {
+  it('returns 403 when user role is viewer', async () => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
     const stub = stubSupabase(routes({
-      'GET organization_memberships': okRows([makeMembership(ORG_ID, 'billing_admin')]),
+      'GET organization_memberships': okRows([makeMembership(ORG_ID, 'viewer')]),
     }));
     const res = await callHandler(makeAuthReq(token));
     expect(res.status).toBe(403);

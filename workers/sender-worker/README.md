@@ -2,7 +2,7 @@
 
 Cloudflare Worker (`api-provisioning-sender`, deployed as `sender-worker`) that fronts the Flutter app for account provisioning. `POST /send` events are HMAC-SHA256-signed and forwarded to the production receiver `api-provisioning-receiver` over the `RECEIVER` service binding, which is where API keys are minted.
 
-`GET /health` reports liveness and the deployed version. `POST /create-checkout-session` was removed: it was unauthenticated and resolved the org from a posted email, so a stranger could check out first and fix that org's Stripe customer. Checkout is api-gateway's `POST /v1/orgs/:id/checkout-session`, which checks the Auth0 token and owner/billing_admin membership. The path now returns `404 NOT_FOUND`.
+`GET /health` reports liveness and the deployed version. `POST /create-checkout-session` was removed: it was unauthenticated and resolved the org from a posted email, so a stranger could check out first and fix that org's Stripe customer. Checkout is api-gateway's `POST /v1/orgs/:id/checkout-session`, which checks the Auth0 token and `owner` membership. The path now returns `404 NOT_FOUND`.
 
 The inline `POST /signup`, `POST /signin` and `POST /forgot-password` routes were removed (CR49); sign-in is Auth0 Universal Login, and those paths now return `404 NOT_FOUND`.
 

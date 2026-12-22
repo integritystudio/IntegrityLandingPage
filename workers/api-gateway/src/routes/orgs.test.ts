@@ -405,11 +405,11 @@ function billingGates(
     await expectForbidden(res, 'Not a member of this organization');
   });
 
-  it('returns 403 when user role is not owner or billing_admin', async () => {
+  it.each(['admin', 'member', 'viewer'] as const)('returns 403 when user role is %s, not owner', async (role) => {
     const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
-    stubSupabase(membershipRoutes([makeMembership(ORG_ID, 'member')]));
+    stubSupabase(membershipRoutes([makeMembership(ORG_ID, role)]));
     const res = await callHandler(makeRequest(token));
-    await expectForbidden(res, `${operation} requires owner or billing_admin role`);
+    await expectForbidden(res, `${operation} requires owner role`);
   });
 }
 
@@ -465,33 +465,6 @@ describe('POST /v1/orgs/:id/billing-portal', () => {
         target_type: 'org',
         target_id: ORG_ID,
         metadata: { actor_auth0_id: AUTH0_SUB },
-      }),
-    ]);
-  });
-
-  it('returns portal URL for billing_admin role', async () => {
-    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
-    const stub = stubSupabase(portalRoutes('cus_456', [makeMembership(ORG_ID, 'billing_admin')]));
-    const create = vi.fn().mockResolvedValue({ url: 'https://billing.stripe.com/session/yyy' });
-
-    const req = authedRequest(`/v1/orgs/${ORG_ID}/billing-portal`, token, 'POST');
-    const res = await handleBillingPortal(req, ORG_ID, makePortalOpts(stripeWith(create)));
-    expect(res.status).toBe(200);
-    const body = await res.json() as { url: string };
-    expect(body.url).toBe('https://billing.stripe.com/session/yyy');
-    expect(create).toHaveBeenCalledWith({
-      customer: 'cus_456',
-      return_url: RETURN_URL,
-    });
-
-    // Audit log written exactly once on billing_admin path
-    const audits = stub.findAll('POST', 'audit_log');
-    expect(audits).toHaveLength(1);
-    expect(audits[0].body).toEqual([
-      expect.objectContaining({
-        action: 'billing_portal.accessed',
-        target_type: 'org',
-        target_id: ORG_ID,
       }),
     ]);
   });
@@ -718,19 +691,6 @@ describe('POST /v1/orgs/:id/checkout-session', () => {
         metadata: { actor_auth0_id: AUTH0_SUB, plan: 'growth' },
       }),
     ]);
-  });
-
-  it('allows billing_admin as well as owner', async () => {
-    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
-    stubSupabase(checkoutRoutes(null, undefined, [makeMembership(ORG_ID, 'billing_admin')]));
-    const create = vi.fn().mockResolvedValue({ url: 'https://checkout.stripe.com/c/pay/yyy' });
-
-    const res = await handleCreateCheckoutSession(
-      checkoutRequest(token),
-      ORG_ID,
-      makeCheckoutOpts(checkoutStripeWith(create)),
-    );
-    expect(res.status).toBe(200);
   });
 
   // S2: every session for an org uses one customer, linked before the buyer pays, so two

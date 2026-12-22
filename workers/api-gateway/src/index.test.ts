@@ -1038,6 +1038,7 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
   const ORG = 'org-admin-read';
   const STAFF_SUB = 'auth0|staff-user';
   const STAFF_USER_ID = 'user-staff';
+  const HOME_ORG = '99999999-9999-4999-8999-999999999999';
   const OWNER_SUB = 'auth0|owner-user';
   const OWNER_USER_ID = 'user-owner';
 
@@ -1054,7 +1055,7 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
   }) as unknown as ExecutionContext;
 
   const env = () => makeEnv({
-    STAFF_USER_IDS: JSON.stringify([STAFF_USER_ID]),
+    HOME_ORG_ID: HOME_ORG,
     QUOTA_DO: admittingQuotaDo((body) => reserved.push(body)),
     RATE_LIMIT_KV: mapKv(),
   });
@@ -1079,7 +1080,16 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
         const row = sub === `eq.${STAFF_SUB}` ? { id: STAFF_USER_ID } : sub === `eq.${OWNER_SUB}` ? { id: OWNER_USER_ID } : null;
         return new Response(JSON.stringify(row ? [row] : []), { status: 200, headers: { 'content-type': 'application/json' } });
       },
-      'GET organization_memberships': okRows([{ user_id: OWNER_USER_ID, organization_id: ORG, role: 'owner', status: 'active' }]),
+      'GET organization_memberships': (req) => {
+        const rows = [
+          { user_id: STAFF_USER_ID, organization_id: HOME_ORG, role: 'owner', status: 'active' },
+          { user_id: OWNER_USER_ID, organization_id: ORG, role: 'owner', status: 'active' },
+        ].filter((row) => ['user_id', 'organization_id'].every((column) => {
+          const filter = req.url.searchParams.get(column);
+          return filter === null || filter === `eq.${row[column as 'user_id' | 'organization_id']}`;
+        }));
+        return new Response(JSON.stringify(rows), { status: 200, headers: { 'content-type': 'application/json' } });
+      },
       'GET organizations': okRows([{ id: ORG, name: 'Admin Read Org', slug: 'admin-read', billing_status: 'active', current_plan: 'growth', quota_version: 1, stripe_customer_id: null }]),
       'GET usage_buckets_daily': okRows([]),
       'GET entitlements': okRows([]),
@@ -1151,7 +1161,7 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
     expect(auditRows).toHaveLength(0);
   });
 
-  it('refuses everyone when STAFF_USER_IDS is unset', async () => {
+  it('refuses everyone when HOME_ORG_ID is unset', async () => {
     const res = await worker.fetch(
       makeRequest('GET', `/v1/admin/orgs/${ORG}/billing-status`, { headers: { Authorization: `Bearer ${staffToken}` } }),
       makeEnv({ QUOTA_DO: admittingQuotaDo(), RATE_LIMIT_KV: mapKv() }),

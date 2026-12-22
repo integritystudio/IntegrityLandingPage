@@ -36,7 +36,7 @@ export const GATEWAY_ERROR_CODE = {
   API_KEY_WRONG_ORG: 'gateway_api_key_wrong_org',
   /** 403: the caller's role in the organization does not allow this action. */
   ROLE_INSUFFICIENT: 'gateway_role_insufficient',
-  /** 403: the `/v1/admin` routes are for the users on `STAFF_USER_IDS` only. */
+  /** 403: the `/v1/admin` routes are for active owners of the home org only. */
   STAFF_ONLY: 'gateway_staff_only',
   /** 429: the per-identity throttle on the routes with no org quota (`/v1/me`, `/v1/orgs`, `/bootstrap`, ...). */
   IDENTITY_RATE_LIMITED: 'gateway_identity_rate_limited',

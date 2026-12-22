@@ -11,6 +11,7 @@ import { resetAdminViewAudit } from '../lib/admin-view-audit';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 
 const ORG_ID = 'org-id-1';
+const HOME_ORG_ID = 'org-home';
 const STAFF = { sub: 'auth0|staff', id: 'user-staff' };
 const OWNER = { sub: 'auth0|owner', id: 'user-owner' };
 const CUSTOMER = 'cus_123';
@@ -56,6 +57,10 @@ function setup({ stripe = fakeStripe(), routes = {} }: { stripe?: ReturnType<typ
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   const db = createSupabaseFetchStub({
     'GET users': (req) => Response.json([STAFF, OWNER].filter((u) => req.url.searchParams.get('auth0_id') === `eq.${u.sub}`).map(({ id }) => ({ id }))),
+    // Staff own the home org; the other caller owns only the org being changed.
+    'GET organization_memberships': (req) => Response.json([[STAFF.id, HOME_ORG_ID], [OWNER.id, ORG_ID]]
+      .filter(([user, org]) => req.url.searchParams.get('user_id') === `eq.${user}` && req.url.searchParams.get('organization_id') === `eq.${org}`)
+      .map(() => ({ role: 'owner' }))),
     'GET organizations': okRows([{ id: ORG_ID, billing_status: 'active', current_plan: 'growth', stripe_customer_id: CUSTOMER }]),
     'GET plans': okRows(PLANS),
     'GET subscriptions': okRows([LIVE]),
@@ -65,7 +70,7 @@ function setup({ stripe = fakeStripe(), routes = {} }: { stripe?: ReturnType<typ
   vi.stubGlobal('fetch', jwt.wrap(db.fetch));
   const opts = {
     ...TEST_AUTH0_OPTS, supabaseUrl: TEST_SUPABASE_URL, serviceRoleKey: TEST_SERVICE_ROLE_KEY,
-    staffUserIds: JSON.stringify([STAFF.id]), stripeSecretKey: 'sk_test_x', _stripeOverride: stripe as unknown as Stripe,
+    homeOrgId: HOME_ORG_ID, stripeSecretKey: 'sk_test_x', _stripeOverride: stripe as unknown as Stripe,
   };
   const request = async (method: string, body?: unknown, sub = STAFF.sub) => new Request(`https://api.test/v1/admin/orgs/${ORG_ID}/plan`, {
     method,

@@ -112,15 +112,15 @@ select assert_eq('A2g billing_event_log: an owner reads it',
   (select string_agg(stripe_event_id, ',') from public.billing_event_log), 'evt_a');
 rollback;
 
--- A3 role narrowing: an admin reads audit_log but not billing_event_log; a member neither
+-- A3 role narrowing: an admin reads audit_log and billing_event_log (20261222010000); a member neither
 begin;
 set local role authenticated;
 select assert_role('authenticated');
 select act_as('auth0|other');
 select assert_eq('A3a an admin reads its org audit_log',
   (select string_agg(action, ',') from public.audit_log), 'al-b');
-select assert_eq('A3b an admin does not read billing_event_log',
-  (select count(*)::text from public.billing_event_log), '0');
+select assert_eq('A3b an admin reads its org billing_event_log, and no other org''s',
+  (select string_agg(stripe_event_id, ',') from public.billing_event_log), 'evt_b');
 select assert_eq('A3c an admin reads its org subscriptions',
   (select string_agg(stripe_subscription_id, ',') from public.subscriptions), 'sub_b');
 select act_as('auth0|linked');
@@ -258,6 +258,21 @@ select assert_eq('C4 resolver definitions',
   'current_app_user_id:true:search_path="":authenticated+service_role, ' ||
   'current_user_org_ids:true:search_path="":authenticated+service_role, ' ||
   'user_ancestor_org_ids:true:search_path="":anon+authenticated+service_role');
+
+-- C5 20261222010000: the billing_admin membership role is gone and the other four remain
+do $$
+begin
+  update public.organization_memberships set role = 'billing_admin';
+  raise exception 'FAIL C5 billing_admin was accepted';
+exception when check_violation then
+  raise notice 'PASS C5 billing_admin is refused';
+end $$;
+begin;
+update public.organization_memberships set role = 'owner';
+update public.organization_memberships set role = 'admin';
+update public.organization_memberships set role = 'member';
+update public.organization_memberships set role = 'viewer';
+rollback;
 
 -- Z1 at rest, after every block above: nothing was added or changed
 select assert_eq('Z1 the seeded rows are all that exist',

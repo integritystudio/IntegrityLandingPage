@@ -215,7 +215,7 @@ const stripeDown = (): Reply => () => new Response(JSON.stringify({ error: { typ
 /** What every `POST /v1/admin/orgs/:id/plan` case shares: a staff caller asking for growth. */
 const ADMIN_PLAN = {
   method: 'POST', path: `/v1/admin/orgs/${ORG}/plan`, token: () => userToken, body: '{"plan":"growth"}',
-  env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }),
+  env: () => ({ HOME_ORG_ID: ORG }),
 };
 const GROWTH_PLAN_ROWS = () => rows([{ key: 'growth', stripe_price_id: 'price_growth' }]);
 /** An org whose live subscription is on `priceId`, for a customer with nothing to charge. */
@@ -437,15 +437,16 @@ const CASES: Case[] = [
   // /v1/admin/*
   { name: 'admin: API key', status: 403, code: GATEWAY_ERROR_CODE.USER_SESSION_REQUIRED, path: '/v1/admin/orgs', token: () => orgKey.token },
   { name: 'admin: not staff', status: 403, code: GATEWAY_ERROR_CODE.STAFF_ONLY, path: '/v1/admin/orgs', token: bearer },
-  { name: 'admin: directory read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/admin/orgs', token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }) },
-  { name: 'admin: no such org', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': rows([]) }), env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }) },
-  { name: 'admin: org read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ STAFF_USER_IDS: JSON.stringify([USER]) }) },
+  { name: 'admin: home org membership read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/admin/orgs', token: bearer, db: () => ({ 'GET organization_memberships': fail() }), env: () => ({ HOME_ORG_ID: ORG }) },
+  { name: 'admin: directory read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: '/v1/admin/orgs', token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ HOME_ORG_ID: ORG }) },
+  { name: 'admin: no such org', status: 404, code: GATEWAY_ERROR_CODE.ORG_NOT_FOUND, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': rows([]) }), env: () => ({ HOME_ORG_ID: ORG }) },
+  { name: 'admin: org read fails', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNAVAILABLE, path: `/v1/admin/orgs/${ORG}/billing-status`, token: bearer, db: () => ({ 'GET organizations': fail() }), env: () => ({ HOME_ORG_ID: ORG }) },
   { name: 'admin plan: no plan', ...ADMIN_PLAN, status: 400, code: GATEWAY_ERROR_CODE.PLAN_INVALID, body: '{}' },
   { name: 'admin plan: contract-billed plan', ...ADMIN_PLAN, status: 400, code: GATEWAY_ERROR_CODE.PLAN_NOT_SELF_SERVE, db: () => ({ 'GET plans': rows([{ key: 'growth', stripe_price_id: null }]) }) },
   { name: 'admin plan: no subscription', ...ADMIN_PLAN, status: 409, code: GATEWAY_ERROR_CODE.SUBSCRIPTION_NOT_CHANGEABLE, db: () => ({ 'GET plans': GROWTH_PLAN_ROWS() }) },
   { name: 'admin plan: already on it', ...ADMIN_PLAN, status: 409, code: GATEWAY_ERROR_CODE.PLAN_UNCHANGED, db: () => adminPlanDb({ priceId: 'price_growth' }) },
   { name: 'admin plan: no payment method', ...ADMIN_PLAN, status: 409, code: GATEWAY_ERROR_CODE.PLAN_PAYMENT_REQUIRED, db: () => adminPlanDb({ priceId: 'price_starter' }) },
-  { name: 'admin plan: STRIPE_API_KEY unset', ...ADMIN_PLAN, status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, env: () => ({ STRIPE_API_KEY: '', STAFF_USER_IDS: JSON.stringify([USER]) }) },
+  { name: 'admin plan: STRIPE_API_KEY unset', ...ADMIN_PLAN, status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, env: () => ({ STRIPE_API_KEY: '', HOME_ORG_ID: ORG }) },
 
   // POST /v1/ingest/events, /v1/ingest/otel
   { name: 'ingest event: no bearer token', status: 401, code: GATEWAY_ERROR_CODE.AUTH_MISSING, method: 'POST', path: '/v1/ingest/events' },

@@ -4,7 +4,7 @@
 
 export type HandlerResult = { ok: true } | { ok: false; error: string };
 
-export type OrgRole = 'owner' | 'admin' | 'member' | 'billing_admin' | 'viewer';
+export type OrgRole = 'owner' | 'admin' | 'member' | 'viewer';
 /**
  * Mirrors Stripe's subscription lifecycle verbatim, plus `inactive`.
  *

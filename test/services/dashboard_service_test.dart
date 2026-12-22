@@ -1211,7 +1211,7 @@ void main() {
 
     test('returns sanitized permission message on 403', () async {
       serverHandler.mockPostResponse(
-        {'error': 'Checkout requires owner or billing_admin role'},
+        {'error': 'Checkout requires owner role'},
         statusCode: 403,
       );
 

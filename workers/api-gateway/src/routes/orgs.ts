@@ -46,10 +46,11 @@ interface CheckoutSessionHandlerOptions extends OrgsHandlerOptions {
   _stripeOverride?: Stripe;
 }
 
-const BILLING_ROLES: OrgRole[] = ['owner', 'billing_admin'];
+/** Checkout and the billing portal are the owner's alone. An admin may read the billing event log (RLS), never pay. */
+const BILLING_ROLE: OrgRole = 'owner';
 
 /**
- * Shared gate for the billing routes: each requires a user session holding a billing-capable
+ * Shared gate for the billing routes: each requires a user session holding the owner
  * role on the org. The router has already authenticated the caller and checked membership;
  * an API key is refused here with a reason rather than a JWT-shaped 401 ([[CR22]]).
  *
@@ -61,8 +62,8 @@ function authorizeBillingRequest(
 ): { ok: true; sub: string } | { ok: false; error: Response } {
   const session = requireUserSession(caller, operation);
   if (!session.ok) return session;
-  if (!BILLING_ROLES.includes(session.caller.role)) {
-    return { ok: false, error: forbidden(`${operation} requires owner or billing_admin role`, undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT) };
+  if (session.caller.role !== BILLING_ROLE) {
+    return { ok: false, error: forbidden(`${operation} requires owner role`, undefined, GATEWAY_ERROR_CODE.ROLE_INSUFFICIENT) };
   }
   return { ok: true, sub: session.caller.sub };
 }
@@ -225,7 +226,7 @@ export async function handleOrgBillingStatus(
 /**
  * POST /v1/orgs/:id/billing-portal
  * Creates a Stripe Customer Portal session and returns the session URL.
- * Requires a user session (the router's verified Auth0 JWT) with owner or billing_admin
+ * Requires a user session (the router's verified Auth0 JWT) with the owner
  * role. The router accepts org API keys too, so a key-authenticated caller is refused here
  * with 403 "keys can't do this" (`authorizeBillingRequest`).
  */
@@ -421,7 +422,7 @@ async function expireOtherOpenSessions(stripe: Stripe, customerId: string, keepS
 /**
  * POST /v1/orgs/:id/checkout-session
  * Starts a Stripe Checkout session so an org with no billing account can subscribe.
- * Requires a user session (owner or billing_admin), like the billing portal.
+ * Requires a user session (owner), like the billing portal.
  *
  * The org comes from the authenticated, membership-checked route parameter, never from
  * the caller's email: an email resolves to the user's default org, which for a member of

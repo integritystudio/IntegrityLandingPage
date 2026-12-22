@@ -49,7 +49,7 @@ npx vitest run                    # Tests
 - OpenTelemetry span ingestion with quota enforcement
 - Org quota tracking via Durable Objects
 - Org routes (`/v1/orgs/:id/*`): dashboard, billing status, usage summary, entitlements, quota status, billing portal, checkout session, API key create/revoke; plus `/v1/me` and `POST /bootstrap`
-- Staff-only admin reads (`/v1/admin/orgs`) and plan changes (`POST /v1/admin/orgs/:id/plan`), gated by `STAFF_USER_IDS`
+- Staff-only admin reads (`/v1/admin/orgs`) and plan changes (`POST /v1/admin/orgs/:id/plan`), for active owners of the home org (`HOME_ORG_ID`)
 - Auth0 log poller (15-minute cron) feeding `auth0_logs`
 - Tests: 422 passing
 

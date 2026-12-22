@@ -9,8 +9,9 @@
  * own Usage page. These routes are dispatched outside that branch, so they do none of it.
  *
  * Three rules hold on every handler here:
- * - Staff only, decided here from `STAFF_USER_IDS`. The dashboard's own `isStaff` check is
- *   presentation; this is the enforcement.
+ * - Staff only: the active owners of the home org (`HOME_ORG_ID`), read here on every request.
+ *   The dashboard's own `isStaff` check is presentation; this is the enforcement. The dashboard
+ *   Worker applies the same rule (`worker/auth.ts` `isHomeOrgOwner`); change both together.
  * - The routes in this file are read-only, and use the same loaders as the customer routes, so the payloads match byte for
  *   byte (`role` is `null` on billing-status, because a staff caller holds no membership).
  * - One `audit_log` row per org opened, not per poll (`recordAdminOrgView`).
@@ -21,7 +22,7 @@
 import { ok, forbidden, notFound } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
 import { createSupabaseClient, type SupabaseClient } from '../../../lib/supabase';
-import type { Organization } from '../../../lib/types';
+import { ACTIVE_MEMBERSHIP, type Organization, type OrgMembership, type OrgRole } from '../../../lib/types';
 import { readOrgRow, resolveJwtRateLimited, resolveUserId, type LoadResult, type OrgRowRead, type UserTokenOptions } from '../lib/helpers';
 import { requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
@@ -35,11 +36,10 @@ export interface AdminRouteOptions extends UserTokenOptions {
   supabaseUrl: string;
   serviceRoleKey: string;
   /**
-   * `STAFF_USER_IDS`: a JSON array of `users.id` UUIDs. Absent, empty or malformed means
-   * nobody is staff, so every route here answers 403 — fail closed, as the dashboard's
-   * copy of the list does.
+   * `HOME_ORG_ID`: the org whose active owners are staff. Absent or empty means nobody is, so
+   * every route here answers 403.
    */
-  staffUserIds?: string;
+  homeOrgId?: string;
   waitUntil?: WaitUntil;
 }
 
@@ -53,6 +53,8 @@ export type AdminOrgSummary = Pick<Organization, 'id' | 'name' | 'slug' | 'billi
 /** The billing routes refuse keys the same way; a key-authenticated caller gets a reason, not a JWT-shaped 401. */
 export const ADMIN_API_KEYS_REFUSED = 'Admin routes require a user session; API keys are not accepted';
 export const ADMIN_STAFF_ONLY = 'Staff access required';
+/** Owner, not any role: dev's e2e users are home-org viewers. */
+const STAFF_ROLE: OrgRole = 'owner';
 export const ADMIN_ORG_SELECT = 'id, name, slug, billing_status, current_plan';
 /**
  * The hub shows the whole directory in one dropdown, so it arrives sorted. Names repeat, so
@@ -64,21 +66,36 @@ const ADMIN_ORG_PATH_TEMPLATE = '/v1/admin/orgs/:id';
 
 type StaffResult = { ok: true; sub: string; userId: string } | { ok: false; error: Response };
 
-/** Parse `STAFF_USER_IDS` — fail closed on malformed input, as the dashboard Worker does. */
-export function parseStaffUserIds(raw: string | undefined): Set<string> {
-  if (!raw) return new Set();
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? new Set(parsed.filter((v): v is string => typeof v === 'string')) : new Set();
-  } catch {
-    console.error('[admin] STAFF_USER_IDS is not valid JSON — treating as empty allowlist');
-    return new Set();
+/**
+ * Whether the user is an active owner of the home org. An unset home org makes nobody staff; a
+ * failed read is a 503, since "not staff" is final to a caller and an outage is not.
+ */
+async function isHomeOrgOwner(
+  sb: SupabaseClient,
+  userId: string,
+  homeOrgId: string | undefined,
+): Promise<{ ok: true; owner: boolean } | { ok: false; error: Response }> {
+  if (!homeOrgId) return { ok: true, owner: false };
+  const result = await sb.query<Pick<OrgMembership, 'role'>>('organization_memberships', {
+    select: 'role',
+    filters: [
+      { column: 'user_id', operator: 'eq', value: userId },
+      { column: 'organization_id', operator: 'eq', value: homeOrgId },
+      { column: 'status', operator: 'eq', value: ACTIVE_MEMBERSHIP },
+      { column: 'role', operator: 'eq', value: STAFF_ROLE },
+    ],
+    limit: 1,
+  });
+  if (!result.ok) {
+    console.error('[admin] home org membership lookup failed', result.error);
+    return { ok: false, error: supabaseFailure('Membership query failed', result.error) };
   }
+  return { ok: true, owner: result.data.length > 0 };
 }
 
 /**
- * The caller must hold a user session (never an API key) whose `users.id` is on the staff
- * list. The per-identity throttle applies, as on the other routes with no org quota.
+ * The caller must hold a user session (never an API key) of an active home org
+ * owner. The per-identity throttle applies, as on the other routes with no org quota.
  */
 async function resolveStaff(request: Request, opts: AdminRouteOptions, sb: SupabaseClient): Promise<StaffResult> {
   const tokenResult = await requireBearer(request);
@@ -91,7 +108,9 @@ async function resolveStaff(request: Request, opts: AdminRouteOptions, sb: Supab
   const user = await resolveUserId(auth.sub, sb);
   if (!user.ok) return user;
 
-  if (!parseStaffUserIds(opts.staffUserIds).has(user.userId)) {
+  const staff = await isHomeOrgOwner(sb, user.userId, opts.homeOrgId);
+  if (!staff.ok) return staff;
+  if (!staff.owner) {
     return { ok: false, error: forbidden(ADMIN_STAFF_ONLY, undefined, GATEWAY_ERROR_CODE.STAFF_ONLY) };
   }
   return { ok: true, sub: auth.sub, userId: user.userId };

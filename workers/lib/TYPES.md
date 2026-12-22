@@ -30,7 +30,7 @@ Workers import each module by its own relative path (no path alias is configured
 
 ### String-union enums
 
-- **`OrgRole`** — `'owner' | 'admin' | 'member' | 'billing_admin' | 'viewer'`
+- **`OrgRole`** — `'owner' | 'admin' | 'member' | 'viewer'`
 - **`BillingStatus`** — Stripe's eight subscription statuses verbatim plus `inactive` ("no subscription exists"): `'inactive' | 'incomplete' | 'incomplete_expired' | 'trialing' | 'active' | 'past_due' | 'canceled' | 'unpaid' | 'paused'`. Several of these grant access; use `isEntitled` from `billing.ts` rather than comparing to `'active'` — that comparison silently excluded trial users for four months (CR27). For the plan an org's limits follow, use `effectivePlan(current_plan, billing_status)` from the same file (CR37). Zod twin: `BillingStatusSchema`.
 - **`OrgMembershipStatus`** — `'active' | 'invited' | 'suspended'`
 - **`ApiKeyStatus`** — `'active' | 'revoked' | 'expired'`
@@ -96,7 +96,7 @@ No Zod schema validates a response: handlers assemble the JSON directly, typed b
 | `GET /v1/me` | JWT | authenticated user |
 | `GET /v1/orgs` | JWT | authenticated user |
 | `GET /v1/orgs/{id}/dashboard` | JWT | org member |
-| `GET /v1/orgs/{id}/billing-status` | JWT | `owner` or `billing_admin` |
+| `GET /v1/orgs/{id}/billing-status` | JWT | `owner` |
 | `GET /v1/orgs/{id}/usage/summary` | JWT or API key | org member, or the key's own org |
 | `GET /v1/orgs/{id}/entitlements` | JWT or API key | org member |
 

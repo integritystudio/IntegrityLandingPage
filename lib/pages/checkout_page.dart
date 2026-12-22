@@ -11,7 +11,7 @@ import 'package:integrity_studio_ai/widgets/common/containers.dart';
 ///
 /// Resolves the signed-in user's active org through /bootstrap, creates a Stripe
 /// checkout session for it through api-gateway's org-scoped route (owner or
-/// billing_admin only), and redirects the browser to the Stripe-hosted payment
+/// owner only), and redirects the browser to the Stripe-hosted payment
 /// page. On error, navigates to /request_failure.
 class CheckoutPage extends StatefulWidget {
   final CheckoutArgs args;
