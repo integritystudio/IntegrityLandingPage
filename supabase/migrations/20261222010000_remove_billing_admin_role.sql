@@ -4,7 +4,7 @@
 -- anyone does when this runs, adding the constraint fails and the whole change rolls back:
 -- choose that person's new role by hand.
 --
--- NOT YET APPLIED to any project. Deploy api-gateway and the dashboard in either order around it.
+-- Applied to dev 2026-12-22; NOT YET APPLIED to production. Deploy api-gateway and the dashboard in either order around it.
 
 begin;
 

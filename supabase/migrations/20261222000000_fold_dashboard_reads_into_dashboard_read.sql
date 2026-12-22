@@ -2,7 +2,7 @@
 -- read permissions are retired (owner decision 2026-12-22). Removes them from every role, and
 -- gives `dashboard.read` to a role that held one of them without it.
 --
--- NOT YET APPLIED to any project. The dashboard shows these strings and enforces none of them:
+-- Applied to dev 2026-12-22; NOT YET APPLIED to production. The dashboard shows these strings and enforces none of them:
 -- its permissions come from organization_memberships.role. Order against its deploy is free.
 -- Idempotent: a role listing none of the five is left alone.
 
