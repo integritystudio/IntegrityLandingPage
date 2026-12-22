@@ -159,6 +159,8 @@ export const REASON_DESCRIPTIONS: Readonly<Record<string, string>> = {
     "The receiver could not create or read the organization, its membership, its plan or the dashboard role. No key was made; an organization may exist and is reused on retry.",
   key_service_failed:
     "The api-keys-create function refused the request, before inserting anything, for a reason other than the key limit. No key was made. A 4xx repeats: the same request will be refused again. A 503 is transient, so retry with the same request_id.",
+  rate_limit_user_judge_config:
+    "This account made too many judge configuration changes this hour. Nothing was changed. Wait for details.retryAfterSeconds; switching network does not help.",
   rate_limit_user_provider_accounts:
     "This account asked for too many provider-account bindings this hour. Wait for details.retryAfterSeconds; switching network does not help.",
   nonce_store_failed:

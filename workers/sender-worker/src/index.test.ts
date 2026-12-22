@@ -1196,7 +1196,7 @@ describe('Sender Worker', () => {
 describe('receiver error codes', () => {
   const BARE_CODES = [
     'ACCOUNT_ALREADY_BOUND', 'JUDGE_CONFIG_CONFLICT', 'JUDGE_CONFIG_ERROR', 'JUDGE_CONFIG_UNAVAILABLE',
-    'JUDGE_KEY_MISSING', 'JUDGE_MODEL_UNSUPPORTED', 'JUDGE_PROVIDER_MISMATCH', 'KEY_ALREADY_BOUND',
+    'JUDGE_KEY_MISSING', 'JUDGE_KEY_REJECTED', 'JUDGE_MODEL_UNSUPPORTED', 'JUDGE_PROVIDER_MISMATCH', 'KEY_ALREADY_BOUND',
     'KEY_REVOKE_FAILED', 'key_binding_policy_forbidden', 'key_binding_policy_key_shared',
     'provider_account_key_not_active', 'provider_account_not_found',
   ];
