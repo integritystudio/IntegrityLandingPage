@@ -1066,3 +1066,34 @@ UA08's rule, refuse before charging, holds for membership but not for these chec
 - **Test adapter:** `src/test-support/routed.ts` skips the quota and ledger steps, which is why no test caught this. Have the route tests go through `worker.fetch` with a stubbed `QUOTA_DO`, or share the router's pre-dispatch steps with the adapter, so the fix is pinned where it happens.
 
 **Related, same layer:** the router could also turn a `failed` or `missing` org-row read into 503/404 once, before the quota. Today each handler decides with `requireOrgRow`, entitlements answers 200 with no plan, and a missing org is charged before its 404. Decide both together, since both move a refusal ahead of the charge.
+
+## Admin plan change 2026-12-22 (AP01)
+
+### AP01: compare carrying each org's plan tier on every session with having the quota object look it up
+**Priority:** P3 | `workers/api-gateway/src/durable-objects/quota.ts`, `src/lib/quota.ts`, `src/lib/helpers.ts` `readOrgRow`; observability-toolkit `services/shared/{org-quota,key-access,org-plan}.ts`
+
+`QuotaDurableObject` never reads a plan. Every caller sends `planKey` and `quotaVersion` with its reservation, and the object applies the limits for whatever it was sent. Decide whether that stays, or the object checks the org's current plan itself when it decides whether usage has been reached.
+
+**What happens today:**
+- **api-gateway** reads the `organizations` row on every `/v1/orgs/:id/*` request (`readOrgRow`), takes `effectivePlan()` of it, and sends `planKey` with `quota_version`. A plan change applies on the org's next request. The read is shared with the route handler, so it is not only a quota cost.
+- **obtool-ingest and obtool-judge** carry the tier on the authenticated request (`keyTier`), from a key-access result each isolate caches for up to 60 s. They send a constant `quotaVersion: 0`, so the object takes a differing `planKey` at the same version as a change. Within those 60 s, isolates holding different tiers for one org flip its limits back and forth, and **each flip resets `minuteUsed` to 0**. `monthlyUsed` is kept. The effect is small while `ORG_QUOTA_ENFORCE` is `"false"`.
+- **Separate objects:** the gateway counts in object `<orgId>` and the toolkit in `<orgId>:ingest` and `<orgId>:judge`, so one plan change has to reach three objects.
+
+| | A: the tier travels with each session or request | B: the object checks the org's plan |
+|---|---|---|
+| Freshness | The caller's cache: next request at the gateway, up to 60 s in the toolkit. In a login token or a long session it would be as old as the token | The object's own refresh interval, the same for every caller |
+| Cost per request | No extra read where the caller already reads the org; a read or cache per caller elsewhere | No plan read in callers that need it only for quota; one read per object per interval |
+| Consistency | Callers can disagree, as above | One answer per object; three objects still refresh separately |
+| Supabase down | Gateway admits and logs `quota_fail_open`; the toolkit skips the count | The object keeps its last known plan and still enforces it |
+| Trust | The object believes its caller; any Worker with the binding can name a plan | The plan comes only from the database |
+| New needs | None | Supabase credentials and a timeout in the object, whose requests are serialised: a slow read must not hold up the org's traffic |
+
+**Also consider C, a push:** `stripe-webhook` already bumps `quota_version` when it writes a plan. It could tell the org's three objects directly, with A or B as the fallback for a missed push. Plans set by hand (contract-billed enterprise) would not be pushed.
+
+**Work:**
+1. **Measure:** plan reads per day from quota checks, added latency at p50 and p95, and the delay from a Stripe plan change to the new limit, for the gateway and for ingest.
+2. **Prototype B** on `api-gateway-dev`: cache the plan in object storage, refresh it in the background after an interval, and never await the read on a request except the object's first.
+3. **Test both** against: an upgrade while the org is at its limit, a downgrade below current usage, a lapsed subscription (`effectivePlan` falls to starter), and Supabase unavailable.
+4. **Decide**, record the reason here, and file the change. If A stays, send the real `quota_version` from the toolkit so a stale tier cannot flip the limits.
+
+**Done when:** one option is chosen with the numbers from step 1, and a test shows a plan change reaching every meter within a stated time.
