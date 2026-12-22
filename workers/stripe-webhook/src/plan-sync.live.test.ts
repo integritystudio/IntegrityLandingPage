@@ -22,7 +22,7 @@
  * kept (so late events still match it) and the run fails naming the ids.
  *
  * Required env (injected by Doppler `dev`):
- *   STRIPE_SECRET_KEY — the sandbox key; a live-mode key is refused.
+ *   STRIPE_API_KEY — the sandbox key; a live-mode key is refused.
  *   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY — the dev project; any other is refused.
  * Precondition: the dev project's `plans` table maps SANDBOX_GROWTH_PRICE_ID to growth
  * (`plans.stripe_price_id` for the growth row), which is where `stripe-webhook-dev`
@@ -62,20 +62,20 @@ const POLL_INTERVAL_MS = 1000;
 const WEBHOOK_SETTLE_TIMEOUT_MS = 30000;
 const TEST_TIMEOUT_MS = 90000;
 
-const STRIPE_SECRET_KEY = process.env['STRIPE_SECRET_KEY'];
+const STRIPE_API_KEY = process.env['STRIPE_API_KEY'];
 const SUPABASE_URL = process.env['SUPABASE_URL'];
 const SUPABASE_SERVICE_ROLE_KEY = process.env['SUPABASE_SERVICE_ROLE_KEY'];
-const HAS_CREDENTIALS = Boolean(STRIPE_SECRET_KEY && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
+const HAS_CREDENTIALS = Boolean(STRIPE_API_KEY && SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY);
 
 // Absent credentials skip; present-but-wrong ones fail. A CI or LIVE_TESTS run
 // with a missing slot must not report "1 skipped, exit 0".
 if ((process.env['CI'] ?? process.env['LIVE_TESTS']) && !HAS_CREDENTIALS) {
   throw new Error(
-    'STRIPE_SECRET_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when CI or LIVE_TESTS is set.',
+    'STRIPE_API_KEY, SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required when CI or LIVE_TESTS is set.',
   );
 }
-if (STRIPE_SECRET_KEY && !TEST_MODE_KEY_PREFIXES.some((prefix) => STRIPE_SECRET_KEY.startsWith(prefix))) {
-  throw new Error('Refusing to run: STRIPE_SECRET_KEY is not a test-mode key. Run under Doppler --config dev.');
+if (STRIPE_API_KEY && !TEST_MODE_KEY_PREFIXES.some((prefix) => STRIPE_API_KEY.startsWith(prefix))) {
+  throw new Error('Refusing to run: STRIPE_API_KEY is not a test-mode key. Run under Doppler --config dev.');
 }
 if (SUPABASE_URL && !SUPABASE_URL.includes(DEV_SUPABASE_PROJECT_REF)) {
   throw new Error(`Refusing to run: SUPABASE_URL is not the dev project (${DEV_SUPABASE_PROJECT_REF}).`);
@@ -97,7 +97,7 @@ async function stripeRequest<T>(method: string, path: string, form: Record<strin
   const response = await fetch(`${STRIPE_API_BASE}${path}`, {
     method,
     headers: {
-      authorization: `Bearer ${STRIPE_SECRET_KEY}`,
+      authorization: `Bearer ${STRIPE_API_KEY}`,
       'content-type': 'application/x-www-form-urlencoded',
     },
     body: method === 'DELETE' ? undefined : new URLSearchParams(form).toString(),

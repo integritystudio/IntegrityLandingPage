@@ -111,7 +111,7 @@ function makeEnv(overrides: Partial<Env> = {}): Env {
     AUTH0_AUDIENCE: TEST_AUTH0_OPTS.auth0Audience,
     API_KEY_HMAC_SECRET: HMAC,
     QUOTA_DO: quotaDo(),
-    STRIPE_SECRET_KEY: 'sk_test_placeholder',
+    STRIPE_API_KEY: 'sk_test_placeholder',
     RATE_LIMIT_KV: mapKv(),
     AUTH0_LOG_STREAM_TOKEN: LOG_TOKEN,
     PROVISION_ACTION_TOKEN: PROVISION_TOKEN,
@@ -310,12 +310,12 @@ const CASES: Case[] = [
   { name: 'billing-portal: no Stripe customer', status: 404, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_MISSING, method: 'POST', path: orgPath('/billing-portal'), token: bearer },
   { name: 'billing-portal: malformed customer id', status: 500, code: GATEWAY_ERROR_CODE.BILLING_ACCOUNT_INVALID, method: 'POST', path: orgPath('/billing-portal'), token: bearer, db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'not-a-customer' }) }) },
   {
-    name: 'billing-portal: STRIPE_SECRET_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
-    db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }) }), env: () => ({ STRIPE_SECRET_KEY: '' }),
+    name: 'billing-portal: STRIPE_API_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, method: 'POST', path: orgPath('/billing-portal'), token: bearer,
+    db: () => ({ 'GET organizations': orgRow({ stripe_customer_id: 'cus_ABC123' }) }), env: () => ({ STRIPE_API_KEY: '' }),
   },
   {
-    name: 'checkout-session: STRIPE_SECRET_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, method: 'POST', path: orgPath('/checkout-session'), token: bearer,
-    body: JSON.stringify({ plan: 'growth' }), env: () => ({ STRIPE_SECRET_KEY: '' }),
+    name: 'checkout-session: STRIPE_API_KEY unset', status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, method: 'POST', path: orgPath('/checkout-session'), token: bearer,
+    body: JSON.stringify({ plan: 'growth' }), env: () => ({ STRIPE_API_KEY: '' }),
   },
   // Every route but /health reads the database: an unbound URL or key is "not configured".
   { name: 'any route: SUPABASE_URL unset', status: 503, code: GATEWAY_ERROR_CODE.SUPABASE_UNCONFIGURED, path: '/v1/me', token: bearer, env: () => ({ SUPABASE_URL: '' }) },
@@ -445,7 +445,7 @@ const CASES: Case[] = [
   { name: 'admin plan: no subscription', ...ADMIN_PLAN, status: 409, code: GATEWAY_ERROR_CODE.SUBSCRIPTION_NOT_CHANGEABLE, db: () => ({ 'GET plans': GROWTH_PLAN_ROWS() }) },
   { name: 'admin plan: already on it', ...ADMIN_PLAN, status: 409, code: GATEWAY_ERROR_CODE.PLAN_UNCHANGED, db: () => adminPlanDb({ priceId: 'price_growth' }) },
   { name: 'admin plan: no payment method', ...ADMIN_PLAN, status: 409, code: GATEWAY_ERROR_CODE.PLAN_PAYMENT_REQUIRED, db: () => adminPlanDb({ priceId: 'price_starter' }) },
-  { name: 'admin plan: STRIPE_SECRET_KEY unset', ...ADMIN_PLAN, status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, env: () => ({ STRIPE_SECRET_KEY: '', STAFF_USER_IDS: JSON.stringify([USER]) }) },
+  { name: 'admin plan: STRIPE_API_KEY unset', ...ADMIN_PLAN, status: 503, code: GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED, env: () => ({ STRIPE_API_KEY: '', STAFF_USER_IDS: JSON.stringify([USER]) }) },
 
   // POST /v1/ingest/events, /v1/ingest/otel
   { name: 'ingest event: no bearer token', status: 401, code: GATEWAY_ERROR_CODE.AUTH_MISSING, method: 'POST', path: '/v1/ingest/events' },
@@ -571,8 +571,8 @@ describe('every refusal carries a code (step 6)', () => {
     'org route: api_keys read refused',
     'org route: users read refused',
     'dashboard: organization read refused',
-    'billing-portal: STRIPE_SECRET_KEY unset',
-    'checkout-session: STRIPE_SECRET_KEY unset',
+    'billing-portal: STRIPE_API_KEY unset',
+    'checkout-session: STRIPE_API_KEY unset',
     'any route: SUPABASE_URL unset',
     'any route: SUPABASE_SERVICE_ROLE_KEY unset',
   ];

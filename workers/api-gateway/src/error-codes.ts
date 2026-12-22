@@ -103,7 +103,7 @@ export const GATEWAY_ERROR_CODE = {
   STRIPE_UNAVAILABLE: 'gateway_stripe_unavailable',
   /** 503: Stripe refused this Worker's own key (401 or 403). An operator fixes the key or its permissions. */
   STRIPE_REFUSED: 'gateway_stripe_refused',
-  /** 503, no `Retry-After`: `STRIPE_SECRET_KEY` is not bound, so no billing portal or checkout session can be made. An operator binds it. */
+  /** 503, no `Retry-After`: `STRIPE_API_KEY` is not bound, so no billing portal or checkout session can be made. An operator binds it. */
   STRIPE_UNCONFIGURED: 'gateway_stripe_unconfigured',
   /** 404: no API key with that id in this organization. */
   API_KEY_NOT_FOUND: 'gateway_api_key_not_found',

@@ -7,7 +7,7 @@
  * Read-only: lists the account's webhook endpoints and compares the one whose URL is the
  * target with HANDLED_EVENT_TYPES.
  *
- * Required env (Doppler): STRIPE_SECRET_KEY — `dev` holds the test-mode key, `prd` the
+ * Required env (Doppler): STRIPE_API_KEY — `dev` holds the test-mode key, `prd` the
  *   restricted live key; either needs read access to Webhook Endpoints.
  * Optional env: STRIPE_WEBHOOK_TARGET_URL — defaults to the dev Worker.
  *
@@ -24,11 +24,11 @@ import { STRIPE_API_VERSION } from './stripe-api';
 declare const process: { env: Record<string, string | undefined> };
 
 const DEFAULT_TARGET_URL = 'https://stripe-webhook-dev.alyshia-b38.workers.dev/webhook';
-const SECRET_KEY = process.env['STRIPE_SECRET_KEY'];
+const SECRET_KEY = process.env['STRIPE_API_KEY'];
 const TARGET_URL = process.env['STRIPE_WEBHOOK_TARGET_URL'] ?? DEFAULT_TARGET_URL;
 
 if ((process.env['CI'] ?? process.env['LIVE_TESTS']) && !SECRET_KEY) {
-  throw new Error('STRIPE_SECRET_KEY is required when CI or LIVE_TESTS is set');
+  throw new Error('STRIPE_API_KEY is required when CI or LIVE_TESTS is set');
 }
 
 interface WebhookEndpoint { url: string; status: string; enabled_events: string[] }

@@ -539,6 +539,6 @@ describe('handleSubscriptionUpdated with a Stripe reader (S3)', () => {
     const result = await handleSubscriptionUpdated(makeSubEvent(VALID_SUBSCRIPTION), w.db, MAPPED);
     expect(result.ok).toBe(true);
     expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'active', current_plan: 'growth' });
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('STRIPE_SECRET_KEY unbound'));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('STRIPE_API_KEY unbound'));
   });
 });

@@ -96,7 +96,7 @@ export async function handleInvoicePaymentActionRequired(
   readSubscription?: SubscriptionReader,
 ): Promise<HandlerResult> {
   if (readSubscription) return syncInvoiceSubscription(event, db, priceToPlan, readSubscription);
-  console.warn(`STRIPE_SECRET_KEY unbound: ${event.type} ${event.id} writes nothing; the subscription events carry the change`);
+  console.warn(`STRIPE_API_KEY unbound: ${event.type} ${event.id} writes nothing; the subscription events carry the change`);
   return { ok: true };
 }
 

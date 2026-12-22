@@ -37,7 +37,7 @@ export interface Env {
    * wrong-secret 401). The receiver hashes minted keys with plain SHA-256, so this HMAC layer
    * is entirely this Worker's own; the earlier belief that a canonical value had to come from
    * `api-provisioning-receiver` was wrong. Still optional because the binding can be absent —
-   * it is on `api-gateway-dev`, which binds only STRIPE_SECRET_KEY, SUPABASE_SERVICE_ROLE_KEY
+   * it is on `api-gateway-dev`, which binds only STRIPE_API_KEY, SUPABASE_SERVICE_ROLE_KEY
    * and SUPABASE_URL (2026-09-27) — and while unset, API-key auth answers 503 and JWT routes
    * are unaffected.
    */
@@ -61,7 +61,7 @@ export interface Env {
    */
   AUTH0_AUDIENCE?: string;
   /** Stripe secret key for billing portal session creation. */
-  STRIPE_SECRET_KEY: string;
+  STRIPE_API_KEY: string;
   /** App URL used as Stripe billing portal return URL (e.g. https://app.integritystudio.ai). */
   APP_URL?: string;
   /** Deployment environment: 'production' | 'staging' | 'development'. Controls log severity for missing config. */
@@ -211,8 +211,8 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
     }
     auth0Warned = true;
   }
-  if (!stripeKeyWarned && !env.STRIPE_SECRET_KEY) {
-    console.error('[api-gateway] STRIPE_SECRET_KEY is not set: billing portal and checkout will 503.');
+  if (!stripeKeyWarned && !env.STRIPE_API_KEY) {
+    console.error('[api-gateway] STRIPE_API_KEY is not set: billing portal and checkout will 503.');
     stripeKeyWarned = true;
   }
   if (!appUrlWarned && !env.APP_URL) {
@@ -310,9 +310,9 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       case 'quotaStatus':
         return await handleAdminQuotaStatus(request, orgId, { ...adminRouteOpts, doNamespace: env.QUOTA_DO });
       case 'plan':
-        return await handleAdminOrgPlan(request, orgId, { ...adminRouteOpts, stripeSecretKey: env.STRIPE_SECRET_KEY });
+        return await handleAdminOrgPlan(request, orgId, { ...adminRouteOpts, stripeSecretKey: env.STRIPE_API_KEY });
       case 'changePlan':
-        return await handleAdminChangePlan(request, orgId, { ...adminRouteOpts, stripeSecretKey: env.STRIPE_SECRET_KEY });
+        return await handleAdminChangePlan(request, orgId, { ...adminRouteOpts, stripeSecretKey: env.STRIPE_API_KEY });
       case undefined:
         return notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND);
     }
@@ -424,13 +424,13 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       case 'billingPortal':
         return withRateLimitHeaders(await handleBillingPortal(orgCtx, {
           ...routeOpts,
-          stripeSecretKey: env.STRIPE_SECRET_KEY,
+          stripeSecretKey: env.STRIPE_API_KEY,
           returnUrl: `${env.APP_URL ?? APP_URL_FALLBACK}/#/billing`,
         }));
       case 'checkoutSession':
         return withRateLimitHeaders(await handleCreateCheckoutSession(request, orgCtx, {
           ...routeOpts,
-          stripeSecretKey: env.STRIPE_SECRET_KEY,
+          stripeSecretKey: env.STRIPE_API_KEY,
           appBaseUrl: env.APP_URL ?? APP_URL_FALLBACK,
         }));
       case 'createApiKey':
