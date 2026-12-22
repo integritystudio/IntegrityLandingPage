@@ -52,9 +52,9 @@ export function chargesMonthlyQuota(method: string, subPath: string): boolean {
 
 /**
  * The staff twins of the four customer read routes, under `/v1/admin/orgs/:id/*`
- * (ADMIN-CV-GATEWAY-READ). Same sub-paths and payloads as `ORG_ROUTES`, so the
- * observability dashboard's admin view reads exactly what the customer reads; GET only,
- * because the gateway's CORS allows `GET, POST, OPTIONS` and these must never mutate.
+ * (ADMIN-CV-GATEWAY-READ), plus the staff plan routes. The twins have the same sub-paths
+ * and payloads as `ORG_ROUTES`, so the observability dashboard's admin view reads exactly
+ * what the customer reads. `changePlan` is the one route here that changes anything.
  * They are dispatched outside the `/v1/orgs/:id` branch, so none of them pays the
  * per-org rate limit, reserves quota, or writes a ledger row.
  */
@@ -63,6 +63,9 @@ export const ADMIN_ORG_ROUTES = {
   usageSummary: { method: 'GET', subPath: ORG_ROUTES.usageSummary.subPath },
   entitlements: { method: 'GET', subPath: ORG_ROUTES.entitlements.subPath },
   quotaStatus: { method: 'GET', subPath: ORG_ROUTES.quotaStatus.subPath },
+  /** Staff only, no customer twin: the org's subscription and the plans it can move to. */
+  plan: { method: 'GET', subPath: '/plan' },
+  changePlan: { method: 'POST', subPath: '/plan' },
 } as const satisfies Record<string, OrgRoute>;
 
 export type AdminOrgRouteName = keyof typeof ADMIN_ORG_ROUTES;

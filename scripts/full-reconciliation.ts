@@ -141,6 +141,17 @@ export function isTerminalSubscriptionStatus(status: string): boolean {
   return status === CANCELED_STATUS || status === 'incomplete_expired';
 }
 
+/**
+ * Whether the subscription ends with its current period: the flag, or a `cancel_at` date no
+ * later than the period's end. Mirrors workers/lib/billing.ts, which this script cannot
+ * import; the tests pin the two.
+ */
+export function cancelsAtPeriodEnd(sub: Stripe.Subscription): boolean {
+  if (sub.cancel_at_period_end) return true;
+  const periodEnd = sub.items.data[0]?.current_period_end;
+  return sub.cancel_at != null && periodEnd !== undefined && sub.cancel_at <= periodEnd;
+}
+
 // ---------------------------------------------------------------------------
 // Supabase HTTP client (minimal — avoids SDK dependency in scripts)
 // ---------------------------------------------------------------------------
@@ -456,7 +467,7 @@ export async function processCustomer(
     status: sub.status,
     current_period_start: new Date((sub.items.data[0]?.current_period_start ?? 0) * 1000).toISOString(),
     current_period_end: new Date((sub.items.data[0]?.current_period_end ?? 0) * 1000).toISOString(),
-    cancel_at_period_end: sub.cancel_at_period_end,
+    cancel_at_period_end: cancelsAtPeriodEnd(sub),
     updated_at: now,
   };
 

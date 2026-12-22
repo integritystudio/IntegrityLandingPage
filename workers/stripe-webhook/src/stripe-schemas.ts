@@ -28,6 +28,9 @@ export const SubscriptionSchema = z.object({
   status: z.string(),
   items: z.object({ data: z.array(SubscriptionItemSchema) }).optional(),
   metadata: OrgMetadataSchema.nullable().optional(),
+  cancel_at_period_end: z.boolean().nullable().optional(),
+  // Epoch seconds. A subscription can be set to end on a date without the flag above.
+  cancel_at: z.number().int().nullable().optional(),
 }).passthrough();
 
 // Stripe API 2025-04-30 removed the top-level `invoice.subscription` field and moved

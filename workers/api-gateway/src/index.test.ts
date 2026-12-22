@@ -1084,6 +1084,7 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
       'GET usage_buckets_daily': okRows([]),
       'GET entitlements': okRows([]),
       'GET plans': okRows([]),
+      'GET subscriptions': okRows([]),
       'POST usage_events': (req) => { ledgerRows.push(req.body); return new Response('[]', { status: 201 }); },
       'POST audit_log': (req) => { auditRows.push(...(req.body as typeof auditRows)); return new Response('[]', { status: 201 }); },
     });
@@ -1103,7 +1104,7 @@ describe('ADMIN-CV-GATEWAY-READ: staff reads are unmetered', () => {
   const read = (path: string, token: string) =>
     worker.fetch(makeRequest('GET', path, { headers: { Authorization: `Bearer ${token}` } }), env(), ctx());
 
-  it.each(Object.values(ADMIN_ORG_ROUTES).map((r) => r.subPath))(
+  it.each(Object.values(ADMIN_ORG_ROUTES).filter((r) => r.method === 'GET').map((r) => r.subPath))(
     'a staff read of %s is 200 with no quota reservation, no org rate limit entry and no ledger row',
     async (subPath) => {
       const enforce = vi.spyOn(quotaLib, 'enforceOrgQuota');

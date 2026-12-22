@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
+  cancelsAtPeriodEnd,
   isEntitled,
   effectivePlan,
   UNPAID_PLAN,
@@ -134,5 +135,24 @@ describe('terminal subscription statuses (SW02)', () => {
     const terminal = STRIPE_SUBSCRIPTION_STATUSES.filter(isTerminalSubscriptionStatus);
 
     expect([...terminal].sort()).toEqual([...TERMINAL_SUBSCRIPTION_STATUSES].sort());
+  });
+});
+
+describe('cancelsAtPeriodEnd', () => {
+  const PERIOD_END = 1_790_750_217;
+  const items = { data: [{ current_period_end: PERIOD_END }] };
+
+  it.each([
+    ['the flag is set', { cancel_at_period_end: true }, true],
+    ['the flag is clear', { cancel_at_period_end: false, cancel_at: null }, false],
+    ['only a cancel_at at the period end is set', { cancel_at_period_end: false, cancel_at: PERIOD_END }, true],
+    ['cancel_at falls after the period, so it renews first', { cancel_at_period_end: false, cancel_at: PERIOD_END + 1 }, false],
+    ['the payload carries neither', {}, undefined],
+  ])('when %s', (_label, fields, expected) => {
+    expect(cancelsAtPeriodEnd({ items, ...fields })).toBe(expected);
+  });
+
+  it('is undefined for a cancel_at with no period to compare it with', () => {
+    expect(cancelsAtPeriodEnd({ cancel_at: PERIOD_END })).toBeUndefined();
   });
 });

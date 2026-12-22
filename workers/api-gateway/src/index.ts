@@ -10,6 +10,7 @@ import {
   handleAdminOrgEntitlements,
   handleAdminQuotaStatus,
 } from './routes/admin';
+import { handleAdminChangePlan, handleAdminOrgPlan } from './routes/admin-plan';
 import { handleCreateApiKey, handleRevokeApiKey } from './routes/api-keys';
 import { handleHealthCheck } from './routes/health';
 import { handleIngestEvent, handleIngestOtel, OTEL_INGEST_ROUTE } from './routes/ingest';
@@ -308,6 +309,10 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
         return await handleAdminOrgEntitlements(request, orgId, adminRouteOpts);
       case 'quotaStatus':
         return await handleAdminQuotaStatus(request, orgId, { ...adminRouteOpts, doNamespace: env.QUOTA_DO });
+      case 'plan':
+        return await handleAdminOrgPlan(request, orgId, { ...adminRouteOpts, stripeSecretKey: env.STRIPE_SECRET_KEY });
+      case 'changePlan':
+        return await handleAdminChangePlan(request, orgId, { ...adminRouteOpts, stripeSecretKey: env.STRIPE_SECRET_KEY });
       case undefined:
         return notFound(ROUTER_NOT_FOUND_MESSAGE, undefined, GATEWAY_ERROR_CODE.ROUTE_NOT_FOUND);
     }

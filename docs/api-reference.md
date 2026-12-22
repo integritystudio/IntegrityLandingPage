@@ -49,7 +49,8 @@ Dispatch is hand-rolled on `pathname` + `method` in `workers/api-gateway/src/ind
 | GET | `/v1/orgs/:id/dashboard`, `/billing-status`, `/usage/summary`, `/entitlements`, `/quota/status` | JWT, active member |
 | POST | `/v1/orgs/:id/billing-portal`, `/checkout-session`, `/api-keys` | JWT, active member |
 | POST | `/v1/orgs/:id/api-keys/:keyId/revoke` | JWT, active member |
-| GET | `/v1/admin/orgs`, `/v1/admin/orgs/:id/{billing-status,usage/summary,entitlements,quota/status}` | JWT, `users.id` in `STAFF_USER_IDS` |
+| GET | `/v1/admin/orgs`, `/v1/admin/orgs/:id/{billing-status,usage/summary,entitlements,quota/status,plan}` | JWT, `users.id` in `STAFF_USER_IDS` |
+| POST | `/v1/admin/orgs/:id/plan` | JWT, `users.id` in `STAFF_USER_IDS` — `{ plan }` moves the org's Stripe subscription; `stripe-webhook` then writes `current_plan` |
 | POST | `/bootstrap` | JWT |
 | POST | `/v1/auth0-logs` | `AUTH0_LOG_STREAM_TOKEN` (the scheduled Auth0 log poller is the primary feed) |
 | POST | `/v1/internal/provision` | `PROVISION_ACTION_TOKEN` — the Auth0 post-login Action only; resolves or creates the identity's `users` row and answers `{ app_user_id }` |

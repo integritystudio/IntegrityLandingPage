@@ -357,6 +357,7 @@ describe('upsertSubscription', () => {
     const [row] = rowsBody(stub.find('POST', SUBSCRIPTIONS_TABLE)!) as Record<string, unknown>[];
     expect(row).not.toHaveProperty('current_period_start');
     expect(row).not.toHaveProperty('current_period_end');
+    expect(row).not.toHaveProperty('cancel_at_period_end');
   });
 
   // Nothing wrote organizations.active_subscription_id before 2026-08-01 — not this
