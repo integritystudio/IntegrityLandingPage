@@ -25,7 +25,8 @@
  *   npx ts-node scripts/full-reconciliation.ts [--dry-run]
  *
  * Required env vars:
- *   STRIPE_SECRET_KEY      — Stripe secret or restricted key
+ *   STRIPE_SECRET_KEY      — Stripe secret or restricted key. Under `doppler run --config prd`
+ *                            this is the full-access key employees use; Workers get STRIPE_API_KEY
  *   SUPABASE_URL           — Supabase project URL
  *   SUPABASE_SERVICE_ROLE_KEY — Supabase service-role or secret key
  *

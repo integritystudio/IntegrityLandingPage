@@ -78,6 +78,8 @@ SENTRY_ENVIRONMENT = "production"
 # orgs a run. Commenting the line out turns it off; an earlier time also takes in the
 # orgs that already exist. Two things it depends on:
 # - STRIPE_SECRET_KEY is a restricted key: it needs WRITE on Customers and Subscriptions.
+#   Its value is Doppler prd's STRIPE_API_KEY, NOT prd's STRIPE_SECRET_KEY (full access,
+#   for employees; docs/provisioning-environment-setup.md).
 #   Without it every run logs `ALERT stripe_starter_customer_failed`.
 # - A subscribed starter org is `active`, so the billing page sends it to the Customer
 #   Portal and api-gateway's checkout answers 409: the Portal is its only way to upgrade.

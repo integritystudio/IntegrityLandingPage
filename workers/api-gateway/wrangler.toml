@@ -192,7 +192,8 @@ enabled = true
 # SUPABASE_JWT_SECRET — REMOVED: browser tokens are Auth0-issued and verified against
 #   AUTH0_DOMAIN's JWKS, so nothing reads this. Unbound from the Worker 2026-07-30.
 # API_KEY_HMAC_SECRET
-# STRIPE_SECRET_KEY
+# STRIPE_SECRET_KEY (the restricted key: Doppler prd's STRIPE_API_KEY, NOT its STRIPE_SECRET_KEY, which has
+#   full access and is for employees; docs/provisioning-environment-setup.md)
 # APP_URL (optional; defaults to https://app.integritystudio.ai)
 # PAGERDUTY_INTEGRATION_KEY (optional; when set, fires PagerDuty trigger on unhealthy /health responses)
 # AUTH0_LOG_STREAM_TOKEN (the Auth0 log stream's bearer token; /v1/auth0-logs answers 503 while unbound — CR40)

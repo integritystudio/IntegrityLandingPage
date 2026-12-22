@@ -119,14 +119,12 @@ SECRETS=(
 # marker, so it can only be checked for distinctness. Its isolation rests on the
 # two endpoints living on different accounts.
 #
-# STRIPE_API_KEY is deliberately absent here too, as of 2026-08-07 (CR18 item 2):
-# the prd slot was deleted outright — it held an already-expired rk_live_ key,
-# was read by no code in either repo, and was bound to no worker. A mode check
-# on a credential that no longer exists in prd would misreport dev's still-live
-# sk_test_ value as "unset or unrecognised prefix" — a manufactured failure, not
-# a real isolation gap. See is_dead_slot below.
+# Two keys since 2026-12-22: STRIPE_API_KEY is the restricted key the Workers get,
+# STRIPE_SECRET_KEY the full-access key employees use. (The STRIPE_API_KEY slot was
+# deleted from prd on 2026-08-07, CR18 item 2, and has since been reused.)
 STRIPE_MODED_KEYS=(
   STRIPE_SECRET_KEY
+  STRIPE_API_KEY
 )
 LIVE_KEY_RE='^(sk|rk|pk)_live_'
 TEST_KEY_RE='^(sk|rk|pk)_test_'
@@ -192,11 +190,7 @@ printf '%s\n' "-----------------------------------------------------------------
 #   (SUPABASE_ACCESS_TOKEN was listed here from 2026-09-14 to 2026-09-30, while
 #   dev held no value and the toolkit read SUPABASE_MGMT_PAT instead. It is live
 #   in both configs again and is compared in SECRETS above.)
-#   STRIPE_API_KEY — deleted from prd 2026-08-07 (CR18 item 2): dead, expired
-#   (verified 401 api_key_expired), unbound from every worker, and read by no
-#   code — `STRIPE_SECRET_KEY` is the name the code actually reads. dev's
-#   sk_test_ value is likewise unread; left as-is, out of scope for that fix.
-is_dead_slot() { case "$1" in SUPABASE_JWT_SECRET|STRIPE_API_KEY) return 0;; *) return 1;; esac; }
+is_dead_slot() { case "$1" in SUPABASE_JWT_SECRET) return 0;; *) return 1;; esac; }
 
 failures=0
 unmeasured=0
