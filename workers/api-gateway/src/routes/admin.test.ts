@@ -40,6 +40,7 @@ const OTHER_ORG_ROW = { id: OTHER_ORG_ID, slug: 'zeta', name: 'Zeta', billing_st
 // Mirrors the live `plans` row for growth, as usage.test.ts does.
 const GROWTH_PLAN = {
   key: 'growth',
+  display_name: 'Growth',
   monthly_units: 500000,
   requests_per_minute: 600,
   concurrent_jobs: 5,
@@ -101,6 +102,8 @@ function stubSupabase(routes: Record<string, RouteResponder>): SupabaseFetchStub
   const stub = createSupabaseFetchStub({
     'GET users': usersRoute(),
     'GET organizations': okRows([ORG_ROW]),
+    'GET plans': okRows([GROWTH_PLAN]),
+    'GET subscriptions': okRows([{ stripe_subscription_id: 'sub_123', status: 'active', current_period_end: '2027-01-15T00:00:00+00:00', cancel_at_period_end: false }]),
     'POST audit_log': createdRows([]),
     ...routes,
   });
@@ -279,7 +282,11 @@ describe('the org routes for a staff caller', () => {
       quota_version: 1,
       role: null,
       has_billing_account: true,
+      plan_display_name: 'Growth',
+      current_period_end: '2027-01-15T00:00:00+00:00',
+      cancel_at_period_end: false,
     });
+    expect(text).not.toContain('sub_123');
     expect(text).not.toContain('cus_123');
   });
 

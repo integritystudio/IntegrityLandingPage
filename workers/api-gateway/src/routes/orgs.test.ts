@@ -52,7 +52,12 @@ const opts = {
 function stubSupabase(routes: Record<string, RouteResponder>): SupabaseFetchStub {
   // Every authenticated route now translates the JWT sub to users.id, so stub that
   // lookup by default; a test overrides it to exercise the resolution failures.
-  const stub = createSupabaseFetchStub({ 'GET users': okRows([{ id: USER_ID }]), ...routes });
+  const stub = createSupabaseFetchStub({
+    'GET users': okRows([{ id: USER_ID }]),
+    'GET plans': okRows([]),
+    'GET subscriptions': okRows([]),
+    ...routes,
+  });
   vi.stubGlobal('fetch', jwt.wrap(stub.fetch));
   return stub;
 }
@@ -275,6 +280,31 @@ describe('GET /v1/orgs/:orgId/billing-status', () => {
     expect(res.status).toBe(200);
     const body = await res.json() as { has_billing_account: boolean };
     expect(body.has_billing_account).toBe(expected);
+  });
+
+  const LIVE = { stripe_subscription_id: 'sub_1', status: 'active', current_period_end: '2027-01-15T00:00:00+00:00', cancel_at_period_end: false };
+  const NO_RENEWAL = { current_period_end: null, cancel_at_period_end: false };
+
+  async function billingStatus(routes: Record<string, RouteResponder>): Promise<Response> {
+    const token = await jwt.sign({ sub: AUTH0_SUB, email: 'u@test.com' });
+    stubSupabase({ ...membershipRoutes(), 'GET organizations': okRows([makeOrg({ billing_status: 'active', current_plan: 'growth' })]), ...routes });
+    return handleOrgBillingStatus(authedRequest(`/v1/orgs/${ORG_ID}/billing-status`, token), ORG_ID, opts);
+  }
+
+  it.each([
+    ['a subscription that renews', [LIVE], { current_period_end: LIVE.current_period_end, cancel_at_period_end: false }],
+    ['one that ends with its period', [{ ...LIVE, cancel_at_period_end: true }], { current_period_end: LIVE.current_period_end, cancel_at_period_end: true }],
+    // Its row outlives it, and the old period end is not a renewal date.
+    ['one already canceled', [{ ...LIVE, status: 'canceled' }], NO_RENEWAL],
+    ['no subscription', [], NO_RENEWAL],
+  ])('reports the plan name and renewal for %s', async (_label, subscriptions, expected) => {
+    const res = await billingStatus({ 'GET plans': okRows([{ display_name: 'Growth' }]), 'GET subscriptions': okRows(subscriptions) });
+    expect(await res.json()).toMatchObject({ plan_display_name: 'Growth', ...expected });
+  });
+
+  it.each(['GET plans', 'GET subscriptions'])('answers 503, not an empty renewal, when %s fails', async (route) => {
+    const res = await billingStatus({ [route]: httpError(500) });
+    expect(res.status).toBe(503);
   });
 
   it('never leaks the Stripe customer id to the client', async () => {

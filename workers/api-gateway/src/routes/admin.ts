@@ -1,5 +1,5 @@
 /**
- * Staff read routes for the observability dashboard's admin customer view
+ * Staff routes for the observability dashboard's admin customer view
  * (observability-toolkit dashboard backlog, ADMIN-CV-GATEWAY-READ, option A).
  *
  * `GET /v1/admin/orgs` lists every org, and `GET /v1/admin/orgs/:id/*` serves the four
@@ -11,9 +11,12 @@
  * Three rules hold on every handler here:
  * - Staff only, decided here from `STAFF_USER_IDS`. The dashboard's own `isStaff` check is
  *   presentation; this is the enforcement.
- * - Read-only, and the same loaders as the customer routes, so the payloads match byte for
+ * - The routes in this file are read-only, and use the same loaders as the customer routes, so the payloads match byte for
  *   byte (`role` is `null` on billing-status, because a staff caller holds no membership).
  * - One `audit_log` row per org opened, not per poll (`recordAdminOrgView`).
+ *
+ * The one staff route that changes anything, `POST /v1/admin/orgs/:id/plan`, is in
+ * `admin-plan.ts` and writes an audit row per call.
  */
 import { ok, forbidden, notFound } from '../../../lib/http';
 import { parseApiKey } from '../../../lib/api-keys';
@@ -24,7 +27,7 @@ import { requireBearer, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
 import { recordAdminOrgView } from '../lib/admin-view-audit';
 import { ADMIN_ORG_ROUTES, type AdminOrgRouteName } from '../lib/org-routes';
-import { billingStatusPayload } from './orgs';
+import { loadBillingStatus } from './orgs';
 import { loadEntitlements, loadQuotaStatus, loadUsageSummary } from './usage';
 import { afterResponse, type WaitUntil } from '../lib/wait-until';
 
@@ -110,32 +113,45 @@ function adminRouteLabel(name: AdminOrgRouteName): string {
   return `${ADMIN_ORG_ROUTES[name].method} ${ADMIN_ORG_PATH_TEMPLATE}${ADMIN_ORG_ROUTES[name].subPath}`;
 }
 
+type FoundOrg = Extract<OrgRowRead, { status: 'found' }>;
+
+/** Staff check, then org check: who is asking, and the org row the check read. */
+export async function authorizeStaffForOrg(
+  request: Request,
+  orgId: string,
+  opts: AdminRouteOptions,
+  sb: SupabaseClient,
+): Promise<{ ok: true; staff: { sub: string; userId: string }; org: FoundOrg } | { ok: false; error: Response }> {
+  const staff = await resolveStaff(request, opts, sb);
+  if (!staff.ok) return staff;
+  const org = await readExistingOrg(sb, orgId);
+  if (!org.ok) return org;
+  return { ok: true, staff: { sub: staff.sub, userId: staff.userId }, org: org.data };
+}
+
 /**
  * Staff check, org check, and the per-view audit row, in that order; the loaders run after,
  * on the org row the check read.
  */
-async function authorizeOrgView(
+export async function authorizeOrgView(
   request: Request,
   orgId: string,
   route: AdminOrgRouteName,
   opts: AdminRouteOptions,
   sb: SupabaseClient,
-): Promise<{ ok: true; org: Extract<OrgRowRead, { status: 'found' }> } | { ok: false; error: Response }> {
-  const staff = await resolveStaff(request, opts, sb);
-  if (!staff.ok) return staff;
-
-  const org = await readExistingOrg(sb, orgId);
-  if (!org.ok) return org;
+): Promise<{ ok: true; org: FoundOrg } | { ok: false; error: Response }> {
+  const access = await authorizeStaffForOrg(request, orgId, opts, sb);
+  if (!access.ok) return access;
 
   const audit = recordAdminOrgView(sb, opts.rateLimitKv, {
-    userId: staff.userId,
-    sub: staff.sub,
+    userId: access.staff.userId,
+    sub: access.staff.sub,
     orgId,
     route: adminRouteLabel(route),
   });
   await afterResponse(audit, opts.waitUntil);
 
-  return { ok: true, org: org.data };
+  return { ok: true, org: access.org };
 }
 
 /** `GET /v1/admin/orgs` — every org, for the hub's directory. Not an org view, so no audit row. */
@@ -159,7 +175,8 @@ export async function handleAdminOrgBillingStatus(request: Request, orgId: strin
   const access = await authorizeOrgView(request, orgId, 'billingStatus', opts, sb);
   if (!access.ok) return access.error;
 
-  return ok(billingStatusPayload(orgId, null, access.org.org));
+  const status = await loadBillingStatus(sb, orgId, null, access.org.org);
+  return status.ok ? ok(status.data) : status.error;
 }
 
 export async function handleAdminUsageSummary(request: Request, orgId: string, opts: AdminRouteOptions): Promise<Response> {

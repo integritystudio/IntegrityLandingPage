@@ -75,6 +75,15 @@ export const GATEWAY_ERROR_CODE = {
   PLAN_INVALID: 'gateway_plan_invalid',
   /** 400: the plan exists but is billed by contract, not through checkout. */
   PLAN_NOT_SELF_SERVE: 'gateway_plan_not_self_serve',
+  /** 409: a staff plan change names the plan the subscription is already on. */
+  PLAN_UNCHANGED: 'gateway_plan_unchanged',
+  /**
+   * 409: a staff plan change was refused because the org has no subscription, or one that must
+   * not be repriced here (not in good standing, several items, or run by a schedule). `message` says which.
+   */
+  SUBSCRIPTION_NOT_CHANGEABLE: 'gateway_subscription_not_changeable',
+  /** 409: the org has no payment method for a paid plan, or its payment failed. Nothing changed. */
+  PLAN_PAYMENT_REQUIRED: 'gateway_plan_payment_required',
   /** 404: the organization has no Stripe customer, so there is no billing portal; use checkout. */
   BILLING_ACCOUNT_MISSING: 'gateway_billing_account_missing',
   /** 409: the organization already has a billing account; use the billing portal. */

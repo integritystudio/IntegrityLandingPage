@@ -8,6 +8,7 @@ import { ApiKeyTierSchema } from '../../../lib/types/schemas';
 import { requireOrgRow, requireUserSession, resolveJwtRateLimited, buildEntitlementMap, loadPlan, writeAuditLog, resolveUserId, type OrgCaller, type OrgContextRow, type OrgRequestContext, type UserTokenOptions, type LoadResult } from '../lib/helpers';
 import { dependencyUnavailable, supabaseFailure } from '../lib/coded-errors';
 import { GATEWAY_ERROR_CODE } from '../error-codes';
+import { loadLiveSubscription } from '../lib/org-subscription';
 import { afterResponse, type WaitUntil } from '../lib/wait-until';
 
 interface OrgsHandlerOptions extends UserTokenOptions {
@@ -24,6 +25,11 @@ export interface BillingStatusPayload {
   /** The caller's membership role; `null` for a staff caller, who holds no membership. */
   role: OrgRole | null;
   has_billing_account: boolean;
+  /** `plans.display_name` of `current_plan`; null when no plan row has that key. */
+  plan_display_name: string | null;
+  /** When the live Stripe subscription renews, or ends if `cancel_at_period_end`; null without one. */
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
 }
 
 interface BillingPortalHandlerOptions extends OrgsHandlerOptions {
@@ -116,7 +122,7 @@ export async function handleListOrgs(
 }
 
 /** The injected test double, or a fetch-based client for the configured key. */
-function stripeClient(opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Stripe {
+export function stripeClient(opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Stripe {
   return opts._stripeOverride ?? new Stripe(opts.stripeSecretKey, { httpClient: Stripe.createFetchHttpClient() });
 }
 
@@ -155,14 +161,29 @@ export async function handleOrgDashboard(
  * The billing-status payload for an org. Shared by `GET /v1/orgs/:id/billing-status`
  * and its staff twin; authorisation is the caller's, and `role` is whatever the caller
  * established (its membership role, or `null` for staff).
+ *
+ * The renewal fields come from the `subscriptions` row stripe-webhook mirrors, not from
+ * Stripe. A failed read is a 503 rather than a null date, which would read as "no renewal".
  */
-export function billingStatusPayload(
+export async function loadBillingStatus(
+  sb: SupabaseClient,
   orgId: string,
   role: OrgRole | null,
   /** The org row as read for this request: by the router for a customer, by the staff check for staff. */
   org: OrgContextRow,
-): BillingStatusPayload {
-  return {
+): Promise<LoadResult<BillingStatusPayload>> {
+  const [subscription, plan] = await Promise.all([
+    loadLiveSubscription(sb, orgId),
+    sb.query<{ display_name: string }>('plans', {
+      select: 'display_name',
+      filters: [{ column: 'key', operator: 'eq', value: org.current_plan }],
+      limit: 1,
+    }),
+  ]);
+  if (!subscription.ok) return subscription;
+  if (!plan.ok) return { ok: false, error: supabaseFailure('Plans query failed', plan.error) };
+
+  return { ok: true, data: {
     org_id: orgId,
     billing_status: org.billing_status,
     current_plan: org.current_plan,
@@ -181,7 +202,10 @@ export function billingStatusPayload(
      * nothing for the portal to manage and is offered checkout again.
      */
     has_billing_account: Boolean(org.stripe_customer_id) && org.billing_status !== 'inactive',
-  };
+    plan_display_name: plan.data[0]?.display_name ?? null,
+    current_period_end: subscription.data?.current_period_end ?? null,
+    cancel_at_period_end: subscription.data?.cancel_at_period_end ?? false,
+  } };
 }
 
 export async function handleOrgBillingStatus(
@@ -193,7 +217,9 @@ export async function handleOrgBillingStatus(
   const orgResult = requireOrgRow(ctx);
   if (!orgResult.ok) return orgResult.error;
 
-  return ok(billingStatusPayload(ctx.orgId, session.caller.role, orgResult.data));
+  const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
+  const status = await loadBillingStatus(sb, ctx.orgId, session.caller.role, orgResult.data);
+  return status.ok ? ok(status.data) : status.error;
 }
 
 /**
@@ -257,7 +283,7 @@ export async function handleBillingPortal(
  * stands in for Stripe), else undefined. "Not configured" (§ 2): no `Retry-After`, since waiting
  * does not bind it. Checked after the caller is authorized, so a stranger learns nothing.
  */
-function stripeUnconfigured(route: string, opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Response | undefined {
+export function stripeUnconfigured(route: string, opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Response | undefined {
   if (opts._stripeOverride || opts.stripeSecretKey) return undefined;
   console.error(`[${route}] STRIPE_SECRET_KEY is not bound; no Stripe session can be made`);
   return serviceUnavailable('Billing is not configured', undefined, GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED);
@@ -300,7 +326,7 @@ function classifyStripeFailure(e: unknown): StripeFailureClass {
   return 'unavailable';
 }
 
-function stripeErrorResponse(route: string, message: string, e: unknown): Response {
+export function stripeErrorResponse(route: string, message: string, e: unknown): Response {
   const failure = classifyStripeFailure(e);
   console.error(`[${route}] Stripe error (${failure}):`, e);
   if (failure === 'refused') return serviceUnavailable(message, undefined, GATEWAY_ERROR_CODE.STRIPE_REFUSED);
@@ -362,7 +388,7 @@ async function ensureStripeCustomer(
   });
   if (!current.ok) return { ok: false, error: supabaseFailure('Failed to link billing account', current.error) };
   // An answered read: the row is gone (deleted after the membership check, as
-  // `billingStatusPayload` also allows), or it holds no customer although the guarded update
+  // `requireOrgRow` also allows), or it holds no customer although the guarded update
   // matched nothing, which no concurrent writer explains: this deployment's bug.
   if (current.data.length === 0) return { ok: false, error: notFound('Organization not found', undefined, GATEWAY_ERROR_CODE.ORG_NOT_FOUND) };
   const winner = current.data[0].stripe_customer_id;
