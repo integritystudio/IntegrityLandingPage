@@ -1067,7 +1067,7 @@ UA08's rule, refuse before charging, holds for membership but not for these chec
 
 **Related, same layer:** the router could also turn a `failed` or `missing` org-row read into 503/404 once, before the quota. Today each handler decides with `requireOrgRow`, entitlements answers 200 with no plan, and a missing org is charged before its 404. Decide both together, since both move a refusal ahead of the charge.
 
-## Admin plan change 2026-12-22 (AP01)
+## Admin plan change 2026-12-22 (AP01–AP02)
 
 ### AP01: compare carrying each org's plan tier on every session with having the quota object look it up
 **Priority:** P3 | `workers/api-gateway/src/durable-objects/quota.ts`, `src/lib/quota.ts`, `src/lib/helpers.ts` `readOrgRow`; observability-toolkit `services/shared/{org-quota,key-access,org-plan}.ts`
@@ -1097,3 +1097,27 @@ UA08's rule, refuse before charging, holds for membership but not for these chec
 4. **Decide**, record the reason here, and file the change. If A stays, send the real `quota_version` from the toolkit so a stale tier cannot flip the limits.
 
 **Done when:** one option is chosen with the numbers from step 1, and a test shows a plan change reaching every meter within a stated time.
+
+### AP02: remove `STRIPE_SECRET_KEY` from production `api-gateway` (do on 2026-12-23)
+**Priority:** P1 | **Due:** 2026-12-23 | production `api-gateway` secrets; no code change
+
+Production `api-gateway` still has `STRIPE_SECRET_KEY` bound, and nothing reads it: version `54b006b7` (deployed 2026-12-22) uses the restricted `STRIPE_API_KEY`. Doppler's key of that name has full access and is for employees, never a Worker (`docs/provisioning-environment-setup.md`).
+
+**Before removing it:**
+1. Confirm the live version still reads `STRIPE_API_KEY`. Code from before `d946ca8`, which on 2026-12-22 included GitHub's `main` and `refactor/workers-simplify`, reads `STRIPE_SECRET_KEY`; if that is live, checkout, the billing portal and plan changes stop when the secret goes.
+2. Confirm no rollback is planned. The rollback version `f5f9b5b6` may need the old secret; do not roll back to it afterwards without checking.
+
+**Remove it**, from `workers/api-gateway`:
+
+```bash
+npx wrangler deployments list --name api-gateway
+npx wrangler secret delete STRIPE_SECRET_KEY --name api-gateway
+npx wrangler secret list --name api-gateway
+```
+
+**Not in this item:**
+- `api-gateway-dev` holds only `STRIPE_SECRET_KEY` (the sandbox key). Bind `STRIPE_API_KEY` and deploy there before removing it.
+- `stripe-webhook` also has both names bound in production. Check its live version the same way before removing its copy.
+- Keep `STRIPE_SECRET_KEY` in Doppler.
+
+**Done when:** the secret list shows `STRIPE_API_KEY` and not `STRIPE_SECRET_KEY`, `/health` answers 200, and an org owner can open the billing portal.
