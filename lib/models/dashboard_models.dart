@@ -67,6 +67,23 @@ abstract class UsageBucket with _$UsageBucket {
   factory UsageBucket.fromJson(Map<String, dynamic> json) => _$UsageBucketFromJson(json);
 }
 
+/// This month's telemetry requests, which the ingest Worker counts apart from the
+/// gateway's own. Each meter has the plan's whole monthly allowance.
+@Freezed(toJson: false)
+abstract class IngestUsage with _$IngestUsage {
+  const factory IngestUsage({
+    @JsonKey(name: 'monthly_used') @Default(0) int monthlyUsed,
+
+    /// Null for a plan with no monthly limit, and when [planKey] is null.
+    @JsonKey(name: 'monthly_limit') int? monthlyLimit,
+
+    /// Null when the org has never sent telemetry, so its limit is unknown.
+    @JsonKey(name: 'plan_key') String? planKey,
+  }) = _IngestUsage;
+
+  factory IngestUsage.fromJson(Map<String, dynamic> json) => _$IngestUsageFromJson(json);
+}
+
 /// Usage summary data returned from the API.
 @Freezed(fromJson: false, toJson: false)
 abstract class UsageSummaryData with _$UsageSummaryData {
@@ -74,16 +91,21 @@ abstract class UsageSummaryData with _$UsageSummaryData {
     @Default('') String orgId,
     @Default('') String periodStart,
     @Default([]) List<UsageBucket> buckets,
+
+    /// Null when the gateway could not read the count, or predates the field.
+    IngestUsage? ingest,
   }) = _UsageSummaryData;
 
   factory UsageSummaryData.fromJson(Map<String, dynamic> json) {
     final bucketsRaw = json['buckets'];
+    final ingestRaw = json['ingest'];
     return UsageSummaryData(
       orgId: json['org_id'] as String? ?? '',
       periodStart: json['period_start'] as String? ?? '',
       buckets: bucketsRaw is List
           ? bucketsRaw.map((b) => UsageBucket.fromJson(b as Map<String, dynamic>)).toList()
           : <UsageBucket>[],
+      ingest: ingestRaw is Map<String, dynamic> ? IngestUsage.fromJson(ingestRaw) : null,
     );
   }
 }

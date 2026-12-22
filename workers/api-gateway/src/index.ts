@@ -303,7 +303,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       case 'billingStatus':
         return await handleAdminOrgBillingStatus(request, orgId, adminRouteOpts);
       case 'usageSummary':
-        return await handleAdminUsageSummary(request, orgId, adminRouteOpts);
+        return await handleAdminUsageSummary(request, orgId, { ...adminRouteOpts, doNamespace: env.QUOTA_DO });
       case 'entitlements':
         return await handleAdminOrgEntitlements(request, orgId, adminRouteOpts);
       case 'quotaStatus':
@@ -415,7 +415,7 @@ async function route(request: Request, env: Env, ctx?: ExecutionContext): Promis
       case 'billingStatus':
         return withRateLimitHeaders(await handleOrgBillingStatus(orgCtx, routeOpts));
       case 'usageSummary':
-        return withRateLimitHeaders(await handleUsageSummary(orgCtx, routeOpts));
+        return withRateLimitHeaders(await handleUsageSummary(orgCtx, { ...routeOpts, doNamespace: env.QUOTA_DO }));
       case 'entitlements':
         return withRateLimitHeaders(await handleOrgEntitlements(orgCtx, routeOpts));
       case 'quotaStatus':

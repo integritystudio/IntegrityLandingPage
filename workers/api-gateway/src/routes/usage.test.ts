@@ -131,20 +131,36 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** A quota object that refuses every call. */
+const brokenDoNamespace = () => ({
+  idFromName: vi.fn().mockReturnValue('stub-id'),
+  get: vi.fn().mockReturnValue({ fetch: vi.fn().mockRejectedValue(new Error('DO unavailable')) }),
+} as unknown as DurableObjectNamespace);
+
+const makeDoNamespace = (statusPayload: unknown) => ({
+  idFromName: vi.fn().mockReturnValue('stub-id'),
+  get: vi.fn().mockReturnValue({
+    fetch: vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(statusPayload), { status: 200 }),
+    ),
+  }),
+} as unknown as DurableObjectNamespace);
+
 describe('GET /v1/orgs/:orgId/usage/summary', () => {
+  const summaryOpts = (doNamespace = makeDoNamespace({ status: 'uninitialized' })) => ({ ...opts, doNamespace });
   const PATH = `/v1/orgs/${ORG_ID}/usage/summary`;
 
   it('returns 401 when no auth', async () => {
     const stub = stubSupabase({});
     const req = new Request(`https://api.test${PATH}`, { method: 'GET' });
-    const res = await handleUsageSummary(req, ORG_ID, opts);
+    const res = await handleUsageSummary(req, ORG_ID, summaryOpts());
     expect(res.status).toBe(401);
     expect(stub.requests).toHaveLength(0);
   });
 
   it('returns 403 when JWT user is not a member', async () => {
     const stub = stubSupabase(membershipRoute([]));
-    const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, opts);
+    const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, summaryOpts());
     expect(res.status).toBe(403);
     expect(stub.findAll('GET', 'usage_buckets_daily')).toHaveLength(0);
   });
@@ -158,7 +174,7 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
       'GET usage_buckets_daily': okRows(usageBuckets),
     });
 
-    const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, opts);
+    const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, summaryOpts());
     expect(res.status).toBe(200);
     const body = await res.json() as { org_id: string; period_start: string; buckets: { total_quantity: number }[] };
     expect(body.org_id).toBe(ORG_ID);
@@ -187,7 +203,7 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
       'GET usage_buckets_daily': okRows(usageBuckets),
     });
 
-    const res = await handleUsageSummary(makeApiKeyRequest(PATH), ORG_ID, opts);
+    const res = await handleUsageSummary(makeApiKeyRequest(PATH), ORG_ID, summaryOpts());
     expect(res.status).toBe(200);
 
     const keyParams = stub.find('GET', 'api_keys')!.url.searchParams;
@@ -199,7 +215,7 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
 
   it('returns 403 when API key belongs to different org', async () => {
     const stub = stubSupabase(await apiKeyRoute(await makeApiKeyRow('other-org-id')));
-    const res = await handleUsageSummary(makeApiKeyRequest(PATH), ORG_ID, opts);
+    const res = await handleUsageSummary(makeApiKeyRequest(PATH), ORG_ID, summaryOpts());
     expect(res.status).toBe(403);
     expect(stub.findAll('GET', 'usage_buckets_daily')).toHaveLength(0);
   });
@@ -209,7 +225,7 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
       ...membershipRoute(),
       'GET usage_buckets_daily': httpError(500, 'DB error'),
     });
-    const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, opts);
+    const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, summaryOpts());
     expect(res.status).toBe(503);
   });
 
@@ -223,7 +239,7 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
         ...membershipRoute(),
         'GET usage_buckets_daily': okRows([]),
       });
-      await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, opts);
+      await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, summaryOpts());
 
       const now = new Date();
       const expected = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}-01`;
@@ -235,6 +251,57 @@ describe('GET /v1/orgs/:orgId/usage/summary', () => {
       if (originalTz === undefined) delete process.env.TZ;
       else process.env.TZ = originalTz;
     }
+  });
+
+  describe('ingest', () => {
+    const INGEST_STATUS = {
+      orgId: ORG_ID,
+      planKey: 'growth',
+      quotaVersion: 0,
+      minuteLimit: 600,
+      monthlyLimit: 500000,
+      minuteUsed: 3,
+      monthlyUsed: 4321,
+      minuteWindowExpiresIn: 45000,
+    };
+
+    async function readSummary(doNamespace: DurableObjectNamespace) {
+      stubSupabase({ ...membershipRoute(), 'GET usage_buckets_daily': okRows([]) });
+      const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, summaryOpts(doNamespace));
+      expect(res.status).toBe(200);
+      return await res.json() as { buckets: unknown[]; ingest: unknown };
+    }
+
+    it('is the count in the object obtool-ingest charges, not the gateway\'s own', async () => {
+      const doNamespace = makeDoNamespace(INGEST_STATUS);
+      const body = await readSummary(doNamespace);
+      expect(body.ingest).toEqual({ monthly_used: 4321, monthly_limit: 500000, plan_key: 'growth' });
+      // The literal name observability-toolkit's `orgQuotaObjectName(orgId, 'ingest')` builds.
+      expect(vi.mocked(doNamespace.idFromName).mock.calls).toEqual([[`${ORG_ID}:ingest`]]);
+    });
+
+    it('keeps a null limit for an unlimited plan', async () => {
+      const body = await readSummary(makeDoNamespace({ ...INGEST_STATUS, planKey: 'enterprise', monthlyLimit: null }));
+      expect(body.ingest).toEqual({ monthly_used: 4321, monthly_limit: null, plan_key: 'enterprise' });
+    });
+
+    it('is zero with no plan for an org that has never sent telemetry', async () => {
+      const body = await readSummary(makeDoNamespace({ status: 'uninitialized' }));
+      expect(body.ingest).toEqual({ monthly_used: 0, monthly_limit: null, plan_key: null });
+    });
+
+    it.each([
+      ['the object is unavailable', brokenDoNamespace()],
+      ['the namespace is unbound', undefined as unknown as DurableObjectNamespace],
+    ])('is null, with the buckets still served, when %s', async (_name, doNamespace) => {
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      stubSupabase({ ...membershipRoute(), 'GET usage_buckets_daily': okRows([]) });
+      const res = await handleUsageSummary(await makeJwtRequest(PATH), ORG_ID, { ...opts, doNamespace });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ buckets: [], ingest: null });
+      expect(logged).toHaveBeenCalledWith('[usage] ingest usage read failed', expect.any(Error));
+      logged.mockRestore();
+    });
   });
 });
 
@@ -367,15 +434,6 @@ describe('GET /v1/orgs/:orgId/quota/status', () => {
     ...opts,
     doNamespace: doOverride ?? {} as DurableObjectNamespace,
   });
-
-  const makeDoNamespace = (statusPayload: unknown) => ({
-    idFromName: vi.fn().mockReturnValue('stub-id'),
-    get: vi.fn().mockReturnValue({
-      fetch: vi.fn().mockResolvedValue(
-        new Response(JSON.stringify(statusPayload), { status: 200 }),
-      ),
-    }),
-  } as unknown as DurableObjectNamespace);
 
   it('returns 401 when no auth', async () => {
     const stub = stubSupabase({});

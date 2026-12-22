@@ -198,12 +198,12 @@ export async function handleAdminOrgBillingStatus(request: Request, orgId: strin
   return status.ok ? ok(status.data) : status.error;
 }
 
-export async function handleAdminUsageSummary(request: Request, orgId: string, opts: AdminRouteOptions): Promise<Response> {
+export async function handleAdminUsageSummary(request: Request, orgId: string, opts: AdminOrgRouteOptions): Promise<Response> {
   const sb = createSupabaseClient(opts.supabaseUrl, opts.serviceRoleKey);
   const access = await authorizeOrgView(request, orgId, 'usageSummary', opts, sb);
   if (!access.ok) return access.error;
 
-  const summary = await loadUsageSummary(sb, orgId);
+  const summary = await loadUsageSummary(sb, opts.doNamespace, orgId);
   return summary.ok ? ok(summary.data) : summary.error;
 }
 

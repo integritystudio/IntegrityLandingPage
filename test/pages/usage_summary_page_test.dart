@@ -193,6 +193,74 @@ void main() {
       expect(find.byType(Alert), findsNothing);
     });
 
+    void stubIngest(Map<String, Object?>? ingest) {
+      adapter.stubJson('GET', {...summaryBody, 'ingest': ingest}, path: summaryPath);
+    }
+
+    testWidgets('shows telemetry ingest on its own meter, above the API requests', (tester) async {
+      final handle = tester.ensureSemantics();
+      stubQuota(used: 40);
+      stubIngest({'monthly_used': 1500, 'monthly_limit': monthlyLimit, 'plan_key': 'starter'});
+      await pumpPage(tester);
+
+      expect(find.text('1500 / $monthlyLimit units'), findsOneWidget);
+      expect(find.text('50% used'), findsOneWidget);
+      expect(find.text('40 / $monthlyLimit units'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(RegExp('^Telemetry ingest, '))),
+        isSemantics(label: 'Telemetry ingest, 1500 of $monthlyLimit units', value: '50'),
+      );
+      expect(
+        tester.getTopLeft(find.text('Telemetry ingest')).dy,
+        lessThan(tester.getTopLeft(find.text('API requests')).dy),
+      );
+      expect(
+        find.text('Telemetry ingest is not included in the daily chart or the breakdown.'),
+        findsOneWidget,
+      );
+      handle.dispose();
+    });
+
+    testWidgets('says ingest is at its limit without claiming requests are refused', (
+      tester,
+    ) async {
+      stubQuota(used: 40);
+      stubIngest({
+        'monthly_used': monthlyLimit,
+        'monthly_limit': monthlyLimit,
+        'plan_key': 'starter',
+      });
+      await pumpPage(tester);
+
+      expect(find.text('Monthly limit reached'), findsOneWidget);
+      expect(find.byType(Alert), findsNothing);
+    });
+
+    testWidgets('says "Unlimited plan" for ingest only when a plan is known', (tester) async {
+      stubQuota(used: 40);
+      stubIngest({'monthly_used': 1500, 'monthly_limit': null, 'plan_key': 'enterprise'});
+      await pumpPage(tester);
+      expect(find.text('1500 units'), findsOneWidget);
+      expect(find.text('Unlimited plan'), findsOneWidget);
+
+      stubIngest({'monthly_used': 0, 'monthly_limit': null, 'plan_key': null});
+      await tester.pump(pollInterval);
+      await tester.pump();
+      expect(find.text('0 units'), findsOneWidget);
+      expect(find.text('Unlimited plan'), findsNothing);
+    });
+
+    testWidgets('says telemetry is unavailable, never 0, when the gateway sends no count', (
+      tester,
+    ) async {
+      stubQuota(used: 40);
+      stubIngest(null);
+      await pumpPage(tester);
+
+      expect(find.text('Unavailable'), findsOneWidget);
+      expect(find.text('0 units'), findsNothing);
+    });
+
     testWidgets('shows the bucket total alone when the quota fetch fails', (tester) async {
       final handle = tester.ensureSemantics();
       adapter.stubJson('GET', {'error': 'Forbidden'}, statusCode: 403, path: quotaPath);

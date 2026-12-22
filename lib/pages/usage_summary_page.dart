@@ -272,15 +272,21 @@ class _UsageSummaryCard extends StatelessWidget {
       children: [
         if (summary != null) ...[
           const SizedBox(height: AppSpacing.md),
-          // Usage bar
-          _UsageBar(
-            quota: quota,
-            bucketTotal: total,
-            periodLabel: periodLabel,
-            resetLabel: resetLabel,
+          Text(
+            periodLabel,
+            style: AppTypography.bodySM.copyWith(color: AppColors.gray400),
           ),
+          const SizedBox(height: AppSpacing.md),
+          _IngestBar(ingest: summary!.ingest, resetLabel: resetLabel),
+          const SizedBox(height: AppSpacing.md),
+          _UsageBar(quota: quota, bucketTotal: total, resetLabel: resetLabel),
           if (summary!.buckets.isNotEmpty) ...[
             const SizedBox(height: AppSpacing.lg),
+            Text(
+              'Telemetry ingest is not included in the daily chart or the breakdown.',
+              style: AppTypography.bodySM.copyWith(color: AppColors.gray400),
+            ),
+            const SizedBox(height: AppSpacing.sm),
             // Daily bar chart
             _DailyBarChart(
               buckets: summary!.buckets,
@@ -319,50 +325,55 @@ class _UsageSummaryCard extends StatelessWidget {
 /// Where the org stands against its monthly limit.
 enum _QuotaLevel { normal, warning, danger, reached }
 
-/// Usage against the monthly limit, read from the quota the gateway enforces.
-///
-/// With no [quota] (the fetch failed) it shows the bucket total alone. Colour
-/// never carries the level by itself: the status line says it in words, and at
-/// the warning threshold and above an [Alert] states what it means.
-class _UsageBar extends StatelessWidget {
+/// Rounded down, so "100% used" never shows before the limit is reached, and
+/// capped at 100: usage can exceed a limit that a plan downgrade lowered, and the
+/// progress-bar semantics value must stay within 0-100.
+int _percentOf(int used, int? limit) => limit == null ? 0 : min((used * 100) ~/ limit, 100);
+
+double _ratioOf(int used, int? limit) => limit == null ? 0 : (used / limit).clamp(0.0, 1.0);
+
+_QuotaLevel _levelOf(int used, int? limit) {
+  if (limit == null) return _QuotaLevel.normal;
+  if (used >= limit) return _QuotaLevel.reached;
+  final ratio = _ratioOf(used, limit);
+  if (ratio >= QuotaThresholds.danger) return _QuotaLevel.danger;
+  if (ratio >= QuotaThresholds.warning) return _QuotaLevel.warning;
+  return _QuotaLevel.normal;
+}
+
+/// A monthly limit there is a bar to draw against, or null.
+int? _drawableLimit(int? limit) => limit != null && limit > 0 ? limit : null;
+
+/// One meter's usage against its monthly limit. Colour never carries the level by
+/// itself: the status line says it in words.
+class _MeterBar extends StatelessWidget {
   static const double _statusIconSize = 14;
 
-  final QuotaStatusData? quota;
-  final int bucketTotal;
-  final String periodLabel;
+  final String label;
+
+  /// Leads the bar's accessible name.
+  final String semanticsName;
+  final int used;
+
+  /// Null when unlimited or unknown; [isUnlimited] says which.
+  final int? limit;
+  final bool isUnlimited;
   final String resetLabel;
 
-  const _UsageBar({
-    required this.quota,
-    required this.bucketTotal,
-    required this.periodLabel,
+  const _MeterBar({
+    required this.label,
+    required this.semanticsName,
+    required this.used,
+    required this.limit,
+    required this.isUnlimited,
     required this.resetLabel,
   });
 
-  int get _used => quota?.monthlyUsed ?? bucketTotal;
+  double get _ratio => _ratioOf(used, limit);
 
-  /// The monthly limit, or null when unlimited or unknown.
-  int? get _limit {
-    final limit = quota?.monthlyLimit;
-    return limit != null && limit > 0 ? limit : null;
-  }
+  int get _percent => _percentOf(used, limit);
 
-  bool get _isUnlimited => quota != null && quota!.monthlyLimit == null;
-
-  double get _ratio => _limit == null ? 0 : (_used / _limit!).clamp(0.0, 1.0);
-
-  /// Rounded down, so "100% used" never shows before the limit is reached, and
-  /// capped at 100: usage can exceed a limit that a plan downgrade lowered, and the
-  /// progress-bar semantics value must stay within 0-100.
-  int get _percent => _limit == null ? 0 : min((_used * 100) ~/ _limit!, 100);
-
-  _QuotaLevel get _level {
-    if (_limit == null) return _QuotaLevel.normal;
-    if (_used >= _limit!) return _QuotaLevel.reached;
-    if (_ratio >= QuotaThresholds.danger) return _QuotaLevel.danger;
-    if (_ratio >= QuotaThresholds.warning) return _QuotaLevel.warning;
-    return _QuotaLevel.normal;
-  }
+  _QuotaLevel get _level => _levelOf(used, limit);
 
   Color get _levelColor => switch (_level) {
     _QuotaLevel.reached || _QuotaLevel.danger => AppColors.error,
@@ -370,37 +381,18 @@ class _UsageBar extends StatelessWidget {
     _QuotaLevel.normal => AppColors.blue500,
   };
 
-  String _usageLabel() => _limit != null ? '$_used / $_limit units' : '$_used units';
+  String _usageLabel() => limit != null ? '$used / $limit units' : '$used units';
 
   String? _statusLabel() {
-    if (_isUnlimited) return 'Unlimited plan';
-    if (_limit == null) return null;
+    if (isUnlimited) return 'Unlimited plan';
+    if (limit == null) return null;
     if (_level == _QuotaLevel.reached) return 'Monthly limit reached';
     return '$_percent% used';
   }
 
-  Widget? _alert() => switch (_level) {
-    _QuotaLevel.reached => Alert(
-      variant: AlertVariant.error,
-      title: 'Monthly limit reached',
-      message:
-          'New requests are refused until the quota resets. '
-          '$resetLabel.',
-    ),
-    _QuotaLevel.danger || _QuotaLevel.warning => Alert(
-      variant: AlertVariant.warning,
-      title: 'Approaching your monthly limit',
-      message:
-          "You have used $_percent% of this month's $_limit units. "
-          '$resetLabel.',
-    ),
-    _QuotaLevel.normal => null,
-  };
-
   @override
   Widget build(BuildContext context) {
     final status = _statusLabel();
-    final alert = _alert();
     final isRaised = _level != _QuotaLevel.normal;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -408,10 +400,10 @@ class _UsageBar extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            // The period label gives way first, so the usage figure is never cut.
+            // The label gives way first, so the usage figure is never cut.
             Flexible(
               child: Text(
-                periodLabel,
+                label,
                 overflow: TextOverflow.ellipsis,
                 style: AppTypography.bodySM.copyWith(color: AppColors.gray400),
               ),
@@ -426,7 +418,7 @@ class _UsageBar extends StatelessWidget {
             ),
           ],
         ),
-        if (_limit != null) ...[
+        if (limit != null) ...[
           const SizedBox(height: AppSpacing.xs),
           ClipRRect(
             borderRadius: BorderRadius.circular(AppSpacing.radiusFull),
@@ -437,7 +429,7 @@ class _UsageBar extends StatelessWidget {
               valueColor: AlwaysStoppedAnimation(_levelColor),
               // The progress-bar role takes a number from 0 to 100 as its value,
               // so the units go in the label.
-              semanticsLabel: 'Monthly usage, $_used of $_limit units',
+              semanticsLabel: '$semanticsName, $used of $limit units',
               semanticsValue: '$_percent',
             ),
           ),
@@ -473,6 +465,94 @@ class _UsageBar extends StatelessWidget {
             ],
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// This month's telemetry requests. It raises no alert, because the alerts say
+/// requests are refused and the ingest Worker does not refuse them.
+class _IngestBar extends StatelessWidget {
+  static const String _label = 'Telemetry ingest';
+
+  final IngestUsage? ingest;
+  final String resetLabel;
+
+  const _IngestBar({required this.ingest, required this.resetLabel});
+
+  @override
+  Widget build(BuildContext context) {
+    final ingest = this.ingest;
+    if (ingest == null) {
+      final style = AppTypography.bodySM.copyWith(color: AppColors.gray400);
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(child: Text(_label, style: style)),
+          Text('Unavailable', style: style),
+        ],
+      );
+    }
+    return _MeterBar(
+      label: _label,
+      semanticsName: _label,
+      used: ingest.monthlyUsed,
+      limit: _drawableLimit(ingest.monthlyLimit),
+      isUnlimited: ingest.planKey != null && ingest.monthlyLimit == null,
+      resetLabel: resetLabel,
+    );
+  }
+}
+
+/// The gateway's own requests, read from the quota it enforces.
+///
+/// With no [quota] (the fetch failed) it shows the bucket total alone. At the
+/// warning threshold and above an [Alert] states what the level means.
+class _UsageBar extends StatelessWidget {
+  final QuotaStatusData? quota;
+  final int bucketTotal;
+  final String resetLabel;
+
+  const _UsageBar({
+    required this.quota,
+    required this.bucketTotal,
+    required this.resetLabel,
+  });
+
+  Widget? _alert(_QuotaLevel level, int percent, int? limit) => switch (level) {
+    _QuotaLevel.reached => Alert(
+      variant: AlertVariant.error,
+      title: 'Monthly limit reached',
+      message:
+          'New requests are refused until the quota resets. '
+          '$resetLabel.',
+    ),
+    _QuotaLevel.danger || _QuotaLevel.warning => Alert(
+      variant: AlertVariant.warning,
+      title: 'Approaching your monthly limit',
+      message:
+          "You have used $percent% of this month's $limit units. "
+          '$resetLabel.',
+    ),
+    _QuotaLevel.normal => null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final used = quota?.monthlyUsed ?? bucketTotal;
+    final limit = _drawableLimit(quota?.monthlyLimit);
+    final alert = _alert(_levelOf(used, limit), _percentOf(used, limit), limit);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _MeterBar(
+          label: 'API requests',
+          semanticsName: 'Monthly usage',
+          used: used,
+          limit: limit,
+          isUnlimited: quota != null && quota!.monthlyLimit == null,
+          resetLabel: resetLabel,
+        ),
         if (alert != null) ...[
           const SizedBox(height: AppSpacing.md),
           alert,

@@ -159,7 +159,7 @@ const ADMIN_PATH = `/v1/admin/orgs/${ORG_ID}`;
 /** Every org route, so the access rules below are asserted on each rather than on one. */
 const ORG_ROUTES = [
   ['billing-status', (req: Request, orgId = ORG_ID) => handleAdminOrgBillingStatus(req, orgId, opts)],
-  ['usage/summary', (req: Request, orgId = ORG_ID) => handleAdminUsageSummary(req, orgId, opts)],
+  ['usage/summary', (req: Request, orgId = ORG_ID) => handleAdminUsageSummary(req, orgId, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) })],
   ['entitlements', (req: Request, orgId = ORG_ID) => handleAdminOrgEntitlements(req, orgId, opts)],
   ['quota/status', (req: Request, orgId = ORG_ID) => handleAdminQuotaStatus(req, orgId, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) })],
 ] as const;
@@ -303,8 +303,9 @@ describe('the org routes for a staff caller', () => {
 
   it('usage/summary reads the current UTC month, newest bucket first', async () => {
     const stub = stubSupabase(orgDataRoutes());
-    const res = await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, opts);
-    const body = await res.json() as { org_id: string; period_start: string; buckets: unknown[] };
+    const res = await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
+    const body = await res.json() as { org_id: string; period_start: string; buckets: unknown[]; ingest: unknown };
+    expect(body.ingest).toEqual({ monthly_used: 12345, monthly_limit: 500000, plan_key: 'growth' });
     expect(body.org_id).toBe(ORG_ID);
     expect(body.buckets).toHaveLength(1);
     const params = stub.find('GET', 'usage_buckets_daily')!.url.searchParams;
@@ -366,8 +367,8 @@ describe('parity with the customer routes', () => {
       (req: Request) => handleOrgBillingStatus(req, ORG_ID, customerOpts),
       (req: Request) => handleAdminOrgBillingStatus(req, ORG_ID, opts)],
     ['usage/summary',
-      (req: Request) => handleUsageSummary(req, ORG_ID, customerOpts),
-      (req: Request) => handleAdminUsageSummary(req, ORG_ID, opts)],
+      (req: Request) => handleUsageSummary(req, ORG_ID, { ...customerOpts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) }),
+      (req: Request) => handleAdminUsageSummary(req, ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) })],
     ['entitlements',
       (req: Request) => handleOrgEntitlements(req, ORG_ID, customerOpts),
       (req: Request) => handleAdminOrgEntitlements(req, ORG_ID, opts)],
@@ -405,7 +406,7 @@ describe('the audit row per org opened', () => {
 
   it('writes one row on the first read, naming who opened which org on which route', async () => {
     const stub = stubSupabase(orgDataRoutes());
-    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, opts);
+    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
     const audits = stub.findAll('POST', 'audit_log');
     expect(audits).toHaveLength(1);
     expect(audits[0].body).toEqual([expect.objectContaining(EXPECTED_ROW)]);
@@ -413,16 +414,16 @@ describe('the audit row per org opened', () => {
 
   it('writes nothing for the same org again inside the window, whichever route polls it', async () => {
     const stub = stubSupabase(orgDataRoutes());
-    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, opts);
-    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, opts);
+    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
+    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
     await handleAdminOrgEntitlements(await staffRequest(ADMIN_PATH), ORG_ID, opts);
     expect(stub.findAll('POST', 'audit_log')).toHaveLength(1);
   });
 
   it('writes a row per org, so opening a second org is recorded', async () => {
     const stub = stubSupabase({ 'GET organizations': okRows([ORG_ROW, OTHER_ORG_ROW]), ...orgDataRoutes() });
-    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, opts);
-    await handleAdminUsageSummary(await staffRequest(`/v1/admin/orgs/${OTHER_ORG_ID}`), OTHER_ORG_ID, opts);
+    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
+    await handleAdminUsageSummary(await staffRequest(`/v1/admin/orgs/${OTHER_ORG_ID}`), OTHER_ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
     const targets = stub.findAll('POST', 'audit_log').map((r) => (r.body as Array<{ target_id: string }>)[0].target_id);
     expect(targets).toEqual([ORG_ID, OTHER_ORG_ID]);
   });
@@ -430,7 +431,7 @@ describe('the audit row per org opened', () => {
   it('hands the write to waitUntil when the router provides it', async () => {
     const stub = stubSupabase(orgDataRoutes());
     const pending: Promise<unknown>[] = [];
-    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, waitUntil: (p) => { pending.push(p); } });
+    await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD), waitUntil: (p) => { pending.push(p); } });
     expect(pending).toHaveLength(1);
     await Promise.all(pending);
     expect(stub.findAll('POST', 'audit_log')).toHaveLength(1);
@@ -439,7 +440,7 @@ describe('the audit row per org opened', () => {
   it('still answers 200 when the audit insert fails', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
     stubSupabase({ ...orgDataRoutes(), 'POST audit_log': httpError(500) });
-    const res = await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, opts);
+    const res = await handleAdminUsageSummary(await staffRequest(ADMIN_PATH), ORG_ID, { ...opts, doNamespace: makeDoNamespace(QUOTA_PAYLOAD) });
     expect(res.status).toBe(200);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('[audit]'), 'admin.org_viewed', expect.anything());
   });

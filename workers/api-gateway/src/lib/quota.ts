@@ -118,11 +118,23 @@ export async function checkAndReserve(
   return parsed.data;
 }
 
+/**
+ * Name of the quota object that counts an org's telemetry ingest, one unit per
+ * authenticated request to `obtool-ingest`. That Worker writes it through its own binding
+ * to this class; the name is a contract with `orgQuotaObjectName` in
+ * observability-toolkit `services/shared/org-quota.ts`. The gateway only reads it: its own
+ * requests are counted in the object named by the bare org id.
+ */
+export function ingestQuotaObjectName(orgId: string): string {
+  return `${orgId}:ingest`;
+}
+
+/** `/status` of one quota object: an org id for the gateway's own meter, or a name above. */
 export async function getQuotaStatus(
   doNamespace: DurableObjectNamespace,
-  orgId: string,
+  objectName: string,
 ): Promise<QuotaStatusResponse> {
-  const id = doNamespace.idFromName(orgId);
+  const id = doNamespace.idFromName(objectName);
   const obj = doNamespace.get(id);
 
   const response = await obj.fetch(
