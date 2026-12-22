@@ -1121,3 +1121,45 @@ npx wrangler secret list --name api-gateway
 - Keep `STRIPE_SECRET_KEY` in Doppler.
 
 **Done when:** the secret list shows `STRIPE_API_KEY` and not `STRIPE_SECRET_KEY`, `/health` answers 200, and an org owner can open the billing portal.
+
+### AP03: decide how to offer a trial or an introductory price; make the billing code safe for Stripe trial offers first
+**Priority:** P3 | **Status:** open, needs a product decision (free trial, paid introductory price, or neither) | `workers/stripe-webhook`, `workers/api-gateway`, `scripts/full-reconciliation.ts`, the dashboard's admin Billing page
+
+No plan has a trial today. Stripe's [trial offers](https://docs.stripe.com/api/product-catalog/trial-offer.md) (generally available since API version `2026-09-30.endive`) charge a trial price for a number of billing periods, then move the subscription item to its normal price.
+
+**Recommendation:**
+- **Free trial:** `trial_period_days` on the normal price. The price stays the plan's, so the plan maps correctly, and `trialing` already grants access.
+- **Paid introductory price:** try a limited-time coupon on the normal price first. Not tested.
+- **Trial offers:** wait until Checkout accepts them.
+
+**Measured in the sandbox, 2026-12-22:**
+
+| Question | Result |
+|---|---|
+| Subscription status | Free offer: `trialing`. Paid offer: `active`. Status alone does not show a trial offer |
+| What does show it | `items.data[].current_trial` (`trial_offer`, `start_date`, `end_date`). The subscription's own `trial_end` stays null |
+| Two-period paid offer, $10 then $50 | Invoices of $10, $10, then $50; the item moved to the normal price by itself, though the offer was archived mid-trial |
+| Checkout | Refused: `line_items[].trial_offer` and `line_items[].current_trial` are unknown parameters on `2026-12-16.endive`, and `trial_offer` on its preview version too. Customers subscribe only through Checkout |
+| Offer added to an existing subscription | Accepted, after the customer had paid the full price; no new invoice or credit was seen |
+| API version | `2025-09-30.clover`, the version the Workers use, creates, reads and applies offers |
+| Restricted key | The dev `STRIPE_API_KEY` reads offers. The live key was not checked |
+| Creating an offer | `duration[type]=relative` is required, though Stripe's example omits it. Only `active` can be updated |
+
+**What breaks if a trial offer is used as the code is now:**
+1. **Wrong plan.** The trial price is in no `plans` row, so `handlers/subscription.ts` sets the org to starter, raises `ALERT stripe_unmapped_price` and fails the event, which is then retried. `stripe-reconcile.ts` and `scripts/full-reconciliation.ts` map prices the same way.
+2. **A staff plan change ends the trial and charges the card at once.** `routes/admin-plan.ts` swaps the item's price with `always_invoice`. "Changing" a trialing item to the same plan's normal price passes the already-on-this-plan check, because the prices differ, and charged $40 in the test.
+3. **The Billing page says "Renews on"** with nothing about the trial or the price that follows.
+
+**If trial offers are chosen:**
+1. For an unmapped price on an item with `current_trial`, read the offer and map its `end_behavior.transition.price` instead, in all three places above. `transition` is optional, so keep the starter fallback and the alert.
+2. Refuse a staff plan change while the item has a `current_trial`, as is done for a Stripe schedule.
+3. Show the trial's end date and the next price on the Billing page.
+
+**Customer Portal, for either kind of trial:** the live configuration (`bpc_1Ty2XDAwEfePbhfk9PndBNgW`) has `trial_update_behavior: end_trial`, so a customer who changes plan or quantity there loses the rest of the trial.
+
+**Portal settings checked the same day (no action needed):**
+- Growth's quantity is no longer adjustable in the live portal. It is a flat price, so a quantity of 2 would have billed twice for the same limits.
+- An Enterprise (6 seats) to Growth switch, through a sandbox portal with the same rules, came out at quantity 1 and $79 a month, with the unused time as account credit rather than a refund. It was not tested with Growth's quantity adjustable: test it again before turning that back on.
+- The sandbox's default portal has plan switching off, and dev has a Stripe price only for Growth, so rehearsing a switch needs a temporary configuration and prices.
+
+**Done when:** the choice is recorded here; and if a trial ships, a sandbox test shows the org on the right plan during and after it.
