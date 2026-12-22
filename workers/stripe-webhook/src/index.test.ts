@@ -366,13 +366,13 @@ describe('handleWebhook (fetch handler)', () => {
     expect(firstRow(w.supabase.find('POST', 'webhook_events_log'))).toMatchObject({ stripe_event_id: 'evt_created' });
   });
 
-  // S3: with STRIPE_SECRET_KEY bound, handlers write the subscription as Stripe holds it now.
-  it('reads the subscription from Stripe once STRIPE_SECRET_KEY is bound, and writes Stripe\'s copy over the event\'s', async () => {
+  // S3: with STRIPE_API_KEY bound, handlers write the subscription as Stripe holds it now.
+  it('reads the subscription from Stripe once STRIPE_API_KEY is bound, and writes Stripe\'s copy over the event\'s', async () => {
     const w = world({}, async () => Response.json(subscriptionObject({ status: 'past_due' })));
 
     const response = await deliver(
       stripeEvent('evt_keyed', 'customer.subscription.updated', subscriptionObject({ status: 'active' })),
-      { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' },
+      { ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1' },
     );
 
     expect(response.status).toBe(200);
@@ -386,7 +386,7 @@ describe('handleWebhook (fetch handler)', () => {
   it('a failed Stripe read dead-letters the event instead of writing the event\'s own copy', async () => {
     const w = world({}, async () => new Response('{}', { status: 500 }));
 
-    const response = await deliver(stripeEvent('evt_stale', 'customer.subscription.updated'), { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' });
+    const response = await deliver(stripeEvent('evt_stale', 'customer.subscription.updated'), { ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1' });
 
     expect(await response.json()).toMatchObject({ deadLettered: true });
     expect(stateWrites(w)).toEqual([]);
@@ -666,7 +666,7 @@ describe('runReconciliation', () => {
       expect(w.supabase.find('POST', 'subscriptions')).toBeUndefined();
       expect(billingWrite(w.supabase)).toMatchObject({ billing_status: 'past_due' });
     }],
-    // The rest. The cron runs with no STRIPE_SECRET_KEY, so the handlers that need a Stripe
+    // The rest. The cron runs with no STRIPE_API_KEY, so the handlers that need a Stripe
     // reader log that they wrote nothing, each in its own words; the alert-only ones raise their
     // own ALERT and write no state. A type that fell through to the router's default would do
     // none of these, so it fails here rather than passing as an unhandled event.
@@ -742,14 +742,14 @@ describe('runReconciliation', () => {
   });
 
   // SW05 (1/2): with-reader variants for the three "nothing to write" event types. The routing
-  // table above tests them without STRIPE_SECRET_KEY; these confirm that binding the key routes
+  // table above tests them without STRIPE_API_KEY; these confirm that binding the key routes
   // through syncSubscription and writes Stripe's current subscription state rather than logging
   // "nothing to write". A test-message assertion tied to log text cannot prove this.
   it.each<[string, Record<string, unknown>]>([
     ['checkout.session.expired', checkoutObject()],
     ['checkout.session.async_payment_failed', checkoutObject()],
     ['invoice.payment_action_required', { customer: 'cus_1', subscription: 'sub_1' }],
-  ])('%s: with STRIPE_SECRET_KEY bound the cron writes Stripe\'s current subscription state', async (eventType, object) => {
+  ])('%s: with STRIPE_API_KEY bound the cron writes Stripe\'s current subscription state', async (eventType, object) => {
     const w = world(
       {
         'GET webhook_dead_letters': okRows([
@@ -765,7 +765,7 @@ describe('runReconciliation', () => {
       async () => Response.json(subscriptionObject({ status: 'past_due' })),
     );
 
-    await runCron({ ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' });
+    await runCron({ ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1' });
 
     // The handler wrote Stripe's copy, not the "nothing to write" branch.
     expect(firstRow(w.supabase.find('POST', 'subscriptions'))).toMatchObject({ stripe_subscription_id: 'sub_1', status: 'past_due' });
@@ -887,7 +887,7 @@ describe('handleWebhook edge cases', () => {
     const w = world();
     const charge = { id: 'ch_1', customer: 'cus_1', amount: 100, amount_refunded: 100, refunded: true };
 
-    const response = await deliver(stripeEvent('evt_refund', 'charge.refunded', charge), { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' });
+    const response = await deliver(stripeEvent('evt_refund', 'charge.refunded', charge), { ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1' });
 
     expect(response.status).toBe(200);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_charge_refunded /));
@@ -909,7 +909,7 @@ describe('handleWebhook edge cases', () => {
 });
 
 describe('scheduled: daily Stripe reconciliation (S5)', () => {
-  it('the daily cron skips with a warning and touches nothing when STRIPE_SECRET_KEY is unbound', async () => {
+  it('the daily cron skips with a warning and touches nothing when STRIPE_API_KEY is unbound', async () => {
     const w = world();
 
     await runCron(MOCK_ENV, STRIPE_RECONCILE_CRON);
@@ -922,7 +922,7 @@ describe('scheduled: daily Stripe reconciliation (S5)', () => {
   it('the daily cron alerts on a failed Stripe listing and drains no dead letter', async () => {
     const w = world({}, async () => new Response('{}', { status: 401 }));
 
-    await runCron({ ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, STRIPE_RECONCILE_CRON);
+    await runCron({ ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1' }, STRIPE_RECONCILE_CRON);
 
     expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_reconcile_failed .*HTTP 401/));
     expect(w.supabase.find('GET', 'webhook_dead_letters')).toBeUndefined();
@@ -938,7 +938,7 @@ describe('scheduled: daily Stripe reconciliation (S5)', () => {
 });
 
 describe('scheduled: starter customers', () => {
-  const STARTER_ENV: Env = { ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1', STARTER_CUSTOMERS_SINCE: '2026-12-19T00:00:00Z' };
+  const STARTER_ENV: Env = { ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1', STARTER_CUSTOMERS_SINCE: '2026-12-19T00:00:00Z' };
 
   /** One starter org with no customer; `organizations` answers its id to every read. */
   const starterWorld = (stripe: (...args: unknown[]) => Promise<Response>) =>
@@ -952,7 +952,7 @@ describe('scheduled: starter customers', () => {
   it('does nothing while STARTER_CUSTOMERS_SINCE is unset', async () => {
     const w = world();
 
-    await runCron({ ...MOCK_ENV, STRIPE_SECRET_KEY: 'sk_test_1' }, STARTER_CUSTOMER_CRON);
+    await runCron({ ...MOCK_ENV, STRIPE_API_KEY: 'sk_test_1' }, STARTER_CUSTOMER_CRON);
 
     expect(logSpy).toHaveBeenCalledWith(expect.stringContaining('STARTER_CUSTOMERS_SINCE unset'));
     expect(w.supabase.requests).toEqual([]);
@@ -970,12 +970,12 @@ describe('scheduled: starter customers', () => {
     expect(w.stripeFetch).not.toHaveBeenCalled();
   });
 
-  it('alerts when it is switched on with STRIPE_SECRET_KEY unbound', async () => {
+  it('alerts when it is switched on with STRIPE_API_KEY unbound', async () => {
     const w = world();
 
-    await runCron({ ...STARTER_ENV, STRIPE_SECRET_KEY: undefined }, STARTER_CUSTOMER_CRON);
+    await runCron({ ...STARTER_ENV, STRIPE_API_KEY: undefined }, STARTER_CUSTOMER_CRON);
 
-    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_starter_customer_failed .*STRIPE_SECRET_KEY is unbound/));
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/^ALERT stripe_starter_customer_failed .*STRIPE_API_KEY is unbound/));
     expect(w.supabase.requests).toEqual([]);
   });
 

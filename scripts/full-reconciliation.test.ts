@@ -48,7 +48,7 @@ const OrgRowSchema = z.array(z.object({ id: z.string().uuid() })).min(1);
 // ─── Environment Schema Tests ────────────────────────────────────────────
 
 const VALID_ENV = {
-  STRIPE_SECRET_KEY: 'sk_test_abc123def456',
+  STRIPE_API_KEY: 'sk_test_abc123def456',
   SUPABASE_URL: 'https://proj.supabase.co',
   SUPABASE_SERVICE_ROLE_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
 };
@@ -57,7 +57,7 @@ describe('EnvSchema validation', () => {
   it.each(['sk_test_abc123', 'sk_live_production123', 'rk_live_restricted123', 'a-format-not-invented-yet'])(
     'accepts any non-empty Stripe key (%s)',
     (key) => {
-      expect(EnvSchema.safeParse({ ...VALID_ENV, STRIPE_SECRET_KEY: key }).success).toBe(true);
+      expect(EnvSchema.safeParse({ ...VALID_ENV, STRIPE_API_KEY: key }).success).toBe(true);
     },
   );
 
@@ -68,7 +68,7 @@ describe('EnvSchema validation', () => {
     },
   );
 
-  it.each(['STRIPE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY'] as const)('rejects an empty %s', (field) => {
+  it.each(['STRIPE_API_KEY', 'SUPABASE_SERVICE_ROLE_KEY'] as const)('rejects an empty %s', (field) => {
     const result = EnvSchema.safeParse({ ...VALID_ENV, [field]: '' });
     expect(result.success).toBe(false);
     if (!result.success) {
@@ -76,7 +76,7 @@ describe('EnvSchema validation', () => {
     }
   });
 
-  it.each(['STRIPE_SECRET_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const)('rejects a missing %s', (field) => {
+  it.each(['STRIPE_API_KEY', 'SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] as const)('rejects a missing %s', (field) => {
     const { [field]: _omitted, ...rest } = VALID_ENV;
     const result = EnvSchema.safeParse(rest);
     expect(result.success).toBe(false);
@@ -88,11 +88,11 @@ describe('EnvSchema validation', () => {
   });
 
   it('reports every bad field, in the format runFullReconciliation prints', () => {
-    const result = EnvSchema.safeParse({ STRIPE_SECRET_KEY: '', SUPABASE_URL: 'not-a-url', SUPABASE_SERVICE_ROLE_KEY: '' });
+    const result = EnvSchema.safeParse({ STRIPE_API_KEY: '', SUPABASE_URL: 'not-a-url', SUPABASE_SERVICE_ROLE_KEY: '' });
     expect(result.success).toBe(false);
     if (!result.success) {
       const issues = result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
-      expect(issues).toMatch(/^STRIPE_SECRET_KEY: is required; SUPABASE_URL: .+; SUPABASE_SERVICE_ROLE_KEY: is required$/);
+      expect(issues).toMatch(/^STRIPE_API_KEY: is required; SUPABASE_URL: .+; SUPABASE_SERVICE_ROLE_KEY: is required$/);
     }
   });
 });

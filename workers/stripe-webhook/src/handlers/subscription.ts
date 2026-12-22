@@ -149,7 +149,7 @@ export async function writeSubscriptionState(
 
 /**
  * Write the subscription as Stripe holds it now, read through `readSubscription` (S3).
- * With no reader bound (STRIPE_SECRET_KEY unset) it writes `fallback`, the event's own
+ * With no reader bound (STRIPE_API_KEY unset) it writes `fallback`, the event's own
  * copy, as before — order-sensitive, and logged so the gap stays visible.
  */
 export async function syncSubscription(
@@ -161,7 +161,7 @@ export async function syncSubscription(
 ): Promise<HandlerResult> {
   if (!readSubscription) {
     if (!fallback) return { ok: false, error: `No Stripe reader bound to read subscription ${subscriptionId}` };
-    console.warn(`STRIPE_SECRET_KEY unbound: writing the event's copy of ${subscriptionId}, which a stale or replayed event can regress (S3)`);
+    console.warn(`STRIPE_API_KEY unbound: writing the event's copy of ${subscriptionId}, which a stale or replayed event can regress (S3)`);
     return writeSubscriptionState(fallback, db, priceToPlan);
   }
   const read = await readSubscription(subscriptionId);

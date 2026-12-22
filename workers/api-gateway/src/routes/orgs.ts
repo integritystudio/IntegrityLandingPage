@@ -279,13 +279,13 @@ export async function handleBillingPortal(
 }
 
 /**
- * 503 `gateway_stripe_unconfigured` when `STRIPE_SECRET_KEY` is not bound (and no test client
+ * 503 `gateway_stripe_unconfigured` when `STRIPE_API_KEY` is not bound (and no test client
  * stands in for Stripe), else undefined. "Not configured" (§ 2): no `Retry-After`, since waiting
  * does not bind it. Checked after the caller is authorized, so a stranger learns nothing.
  */
 export function stripeUnconfigured(route: string, opts: { stripeSecretKey: string; _stripeOverride?: Stripe }): Response | undefined {
   if (opts._stripeOverride || opts.stripeSecretKey) return undefined;
-  console.error(`[${route}] STRIPE_SECRET_KEY is not bound; no Stripe session can be made`);
+  console.error(`[${route}] STRIPE_API_KEY is not bound; no Stripe session can be made`);
   return serviceUnavailable('Billing is not configured', undefined, GATEWAY_ERROR_CODE.STRIPE_UNCONFIGURED);
 }
 
@@ -308,7 +308,7 @@ type StripeFailureClass = 'unavailable' | 'refused' | 'failed';
  *   database, the price from `plans`, the URLs from configuration; the caller's `plan` is
  *   checked against the catalogue first), so Stripe refusing the request is this deployment's
  *   fault, not the caller's, and a retry cannot pass. A throw that is not a Stripe error at
- *   all is here too. An unset `STRIPE_SECRET_KEY` never reaches this: `stripeUnconfigured`
+ *   all is here too. An unset `STRIPE_API_KEY` never reaches this: `stripeUnconfigured`
  *   answers it before a client is built.
  */
 function classifyStripeFailure(e: unknown): StripeFailureClass {

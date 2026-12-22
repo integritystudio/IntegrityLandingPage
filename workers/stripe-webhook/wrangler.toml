@@ -53,7 +53,7 @@ preview_urls = false
 #   cannot see an event Stripe never delivered (sign-up review S5).
 # - daily 06:30 UTC (STRIPE_RECONCILE_CRON): compare Stripe's live subscriptions with
 #   `organizations` and log `ALERT stripe_reconcile_drift` per difference. Report only;
-#   it needs STRIPE_SECRET_KEY and skips with a warning without it.
+#   it needs STRIPE_API_KEY and skips with a warning without it.
 # - every 15 minutes, five past the first (STARTER_CUSTOMER_CRON): give new starter orgs a
 #   Stripe customer on the starter price (src/starter-customers.ts). It does nothing
 #   until STARTER_CUSTOMERS_SINCE is set under [vars] below.
@@ -77,7 +77,9 @@ SENTRY_ENVIRONMENT = "production"
 # price in `plans` (the free price of the `observability-toolkit-starter` product), ten
 # orgs a run. Commenting the line out turns it off; an earlier time also takes in the
 # orgs that already exist. Two things it depends on:
-# - STRIPE_SECRET_KEY is a restricted key: it needs WRITE on Customers and Subscriptions.
+# - STRIPE_API_KEY is a restricted key: it needs WRITE on Customers and Subscriptions.
+#   Never bind Doppler's STRIPE_SECRET_KEY here: it has full access and is for employees
+#   (docs/provisioning-environment-setup.md).
 #   Without it every run logs `ALERT stripe_starter_customer_failed`.
 # - A subscribed starter org is `active`, so the billing page sends it to the Customer
 #   Portal and api-gateway's checkout answers 409: the Portal is its only way to upgrade.

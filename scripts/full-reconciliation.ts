@@ -25,7 +25,8 @@
  *   npx ts-node scripts/full-reconciliation.ts [--dry-run]
  *
  * Required env vars:
- *   STRIPE_SECRET_KEY      — Stripe secret or restricted key
+ *   STRIPE_API_KEY         — Stripe key; the restricted one is enough (it only lists
+ *                            customers and subscriptions)
  *   SUPABASE_URL           — Supabase project URL
  *   SUPABASE_SERVICE_ROLE_KEY — Supabase service-role or secret key
  *
@@ -87,7 +88,7 @@ const REQUIRED_MESSAGE = 'is required';
 
 /** Presence only: key formats change (rk_, sb_secret_), and a bad key fails the first request anyway. */
 export const EnvSchema = z.object({
-  STRIPE_SECRET_KEY: z.string().min(1, REQUIRED_MESSAGE),
+  STRIPE_API_KEY: z.string().min(1, REQUIRED_MESSAGE),
   SUPABASE_URL: z.string().url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(1, REQUIRED_MESSAGE),
 });
@@ -547,7 +548,7 @@ function initSentry(dryRun: boolean): void {
   }
   Sentry.init({
     dsn,
-    environment: isLiveStripeKey(process.env.STRIPE_SECRET_KEY) ? 'production' : 'test',
+    environment: isLiveStripeKey(process.env.STRIPE_API_KEY) ? 'production' : 'test',
     initialScope: { tags: { script: SENTRY_SCRIPT_TAG, dry_run: String(dryRun) } },
   });
 }
@@ -581,7 +582,7 @@ async function runFullReconciliation(dryRun: boolean): Promise<ReconciliationSum
     throw new Error(`Invalid environment: ${issues}`);
   }
 
-  const { STRIPE_SECRET_KEY: stripeKey, SUPABASE_URL: supabaseUrl, SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey } = envResult.data;
+  const { STRIPE_API_KEY: stripeKey, SUPABASE_URL: supabaseUrl, SUPABASE_SERVICE_ROLE_KEY: serviceRoleKey } = envResult.data;
 
   const stripe = new Stripe(stripeKey, { apiVersion: '2026-03-25.dahlia' });
   const priceToPlan = await loadPriceToPlan(supabaseUrl, serviceRoleKey);

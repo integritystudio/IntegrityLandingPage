@@ -141,7 +141,27 @@ sender-worker/wrangler.toml:
 | Auth0 credentials | ✅ canonical | `wrangler secret put` |
 | Supabase credentials | ✅ canonical | `wrangler secret put` |
 | `STRIPE_WEBHOOK_SECRET` | ✅ canonical (only copy) | `wrangler secret put` on `stripe-webhook` |
-| `STRIPE_SECRET_KEY` | ✅ canonical | `wrangler secret put` on `api-gateway`, `sender-worker` |
+| `STRIPE_API_KEY` (restricted, `rk_live_`) | ✅ canonical | `wrangler secret put` on `api-gateway` and `stripe-webhook`: see below |
+| `STRIPE_SECRET_KEY` (full access, `sk_live_`) | ✅ canonical | no Worker. For actions an employee runs by hand |
+
+**The two Stripe keys (since 2026-12-22).** Workers use the restricted key, bound under its Doppler name. From `workers/api-gateway` or `workers/stripe-webhook`:
+
+```bash
+doppler secrets get STRIPE_API_KEY --project integrity-studio --config prd --plain \
+  | tr -d '\n' | npx wrangler secret put STRIPE_API_KEY --env=""
+```
+
+Both Workers held it as `STRIPE_SECRET_KEY` before. Bind the new name first, deploy, then delete the old secret: the running version still reads the old name until the deploy.
+
+The restricted key needs these permissions:
+
+| Permission | Used by |
+|---|---|
+| Customers: write | both |
+| Subscriptions: write | both |
+| Checkout Sessions: write | `api-gateway` |
+| Customer Portal: write | `api-gateway` |
+| Prices: read | `api-gateway` |
 
 To verify what is actually bound to a Worker (names only, never values):
 

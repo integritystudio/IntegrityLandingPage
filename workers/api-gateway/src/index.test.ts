@@ -18,7 +18,7 @@ const makeEnv = (overrides: Partial<Env> = {}): Env => ({
   AUTH0_AUDIENCE: TEST_AUTH0_OPTS.auth0Audience,
   API_KEY_HMAC_SECRET: 'hmac-secret-at-least-32-chars-long!',
   QUOTA_DO: {} as DurableObjectNamespace,
-  STRIPE_SECRET_KEY: 'sk_test_placeholder',
+  STRIPE_API_KEY: 'sk_test_placeholder',
   ...overrides,
 });
 

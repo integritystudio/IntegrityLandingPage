@@ -32,7 +32,7 @@ export interface Env {
    * from Stripe instead of trusting the event's copy (sign-up review S3). Unset: the
    * handlers write the event's copy, as before, and log each time.
    */
-  STRIPE_SECRET_KEY?: string;
+  STRIPE_API_KEY?: string;
   /**
    * Secret. The secret of the webhook on the app's GitHub Marketplace listing page, which
    * signs each `marketplace_purchase` delivery. Unset: the route answers 503.
@@ -65,9 +65,9 @@ const sentryOptions = (env: Env): Sentry.CloudflareOptions => ({
 });
 
 
-/** The Stripe reader, when STRIPE_SECRET_KEY is bound. */
+/** The Stripe reader, when STRIPE_API_KEY is bound. */
 function subscriptionReader(env: Env): SubscriptionReader | undefined {
-  return env.STRIPE_SECRET_KEY ? createSubscriptionReader(env.STRIPE_SECRET_KEY) : undefined;
+  return env.STRIPE_API_KEY ? createSubscriptionReader(env.STRIPE_API_KEY) : undefined;
 }
 
 /** Handlers that only raise an ALERT for an operator and write no subscription state (S6). */
@@ -178,7 +178,7 @@ async function processEvent(
  *
  * - success → the event is logged as processed, then 200. A failed log write answers 500:
  *   Stripe retries and the handler runs again, which is safe because every handler is
- *   idempotent (each writes a state, and with STRIPE_SECRET_KEY bound, Stripe's current one).
+ *   idempotent (each writes a state, and with STRIPE_API_KEY bound, Stripe's current one).
  * - failure → a dead letter, then 200; the cron owns the retry, in Stripe's event order.
  *   A failed dead-letter write answers 500, so Stripe keeps the event instead.
  *
@@ -346,12 +346,12 @@ async function runReconciliation(env: Env): Promise<void> {
  * difference (S5). It reports and writes nothing; see stripe-reconcile.ts.
  */
 async function runStripeReconciliation(env: Env): Promise<void> {
-  if (!env.STRIPE_SECRET_KEY) {
-    console.warn('STRIPE_SECRET_KEY unbound: skipping the daily Stripe reconciliation (S5)');
+  if (!env.STRIPE_API_KEY) {
+    console.warn('STRIPE_API_KEY unbound: skipping the daily Stripe reconciliation (S5)');
     return;
   }
   const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
-  const report = await reconcileWithStripe(createSubscriptionLister(env.STRIPE_SECRET_KEY), db);
+  const report = await reconcileWithStripe(createSubscriptionLister(env.STRIPE_API_KEY), db);
   if (!report.ok) {
     alert('stripe_reconcile_failed', { error: report.error });
     return;
@@ -375,12 +375,12 @@ async function runStarterCustomerSync(env: Env): Promise<void> {
     alert('stripe_starter_customer_failed', { step: 'config', error: 'STARTER_CUSTOMERS_SINCE is not an ISO-8601 time' });
     return;
   }
-  if (!env.STRIPE_SECRET_KEY) {
-    alert('stripe_starter_customer_failed', { step: 'config', error: 'STRIPE_SECRET_KEY is unbound' });
+  if (!env.STRIPE_API_KEY) {
+    alert('stripe_starter_customer_failed', { step: 'config', error: 'STRIPE_API_KEY is unbound' });
     return;
   }
   const db = createSupabaseAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
-  const report = await syncStarterCustomers(createStarterBillingWriter(env.STRIPE_SECRET_KEY), db, since);
+  const report = await syncStarterCustomers(createStarterBillingWriter(env.STRIPE_API_KEY), db, since);
   if (report.failure) alert('stripe_starter_customer_failed', { ...report.failure });
   console.log(`Starter customers: ${report.created} created of ${report.candidates} orgs found`);
 }
@@ -398,7 +398,7 @@ export default Sentry.withSentry(sentryOptions, {
       if (planMapSize === 0) {
         console.warn('CR38: plans has no stripe_price_id — subscription events will not update current_plan');
       }
-      return ok({ ok: true, service: 'stripe-webhook', priceToPlanEntries: planMapSize, stripeReadsCurrentState: Boolean(env.STRIPE_SECRET_KEY), githubMarketplaceConfigured: Boolean(env.GITHUB_MARKETPLACE_WEBHOOK_SECRET) });
+      return ok({ ok: true, service: 'stripe-webhook', priceToPlanEntries: planMapSize, stripeReadsCurrentState: Boolean(env.STRIPE_API_KEY), githubMarketplaceConfigured: Boolean(env.GITHUB_MARKETPLACE_WEBHOOK_SECRET) });
     }
 
     if (pathname === '/webhook' && request.method === 'POST') {
