@@ -537,7 +537,7 @@ class DashboardService {
   /// Fetch a Stripe Customer Portal URL for an organization.
   ///
   /// Calls POST /v1/orgs/:orgId/billing-portal with the provided JWT.
-  /// Requires owner or billing_admin role.
+  /// Requires owner role.
   /// Retries up to [_maxRetries] times on transient network errors
   /// with exponential backoff (1s, 2s).
   static Future<BillingPortalResponse> fetchBillingPortalUrl({
@@ -615,7 +615,7 @@ class DashboardService {
   }
 
   /// Calls POST /v1/orgs/:orgId/checkout-session to start a Stripe Checkout
-  /// session for [plan]. Requires owner or billing_admin role.
+  /// session for [plan]. Requires owner role.
   ///
   /// The org comes from [orgId], a membership-checked path parameter, never from
   /// the caller's email: for a user in more than one org, an email resolves to the
