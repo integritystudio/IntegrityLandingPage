@@ -18,6 +18,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type Stripe from 'stripe';
 import {
+  cancelsAtPeriodEnd,
   EnvSchema,
   isTerminalSubscriptionStatus,
   linkDecision,
@@ -29,6 +30,7 @@ import {
 } from './full-reconciliation.js';
 import {
   STRIPE_SUBSCRIPTION_STATUSES,
+  cancelsAtPeriodEnd as webhookCancelsAtPeriodEnd,
   isTerminalSubscriptionStatus as webhookIsTerminalSubscriptionStatus,
   toBillingStatus as webhookToBillingStatus,
 } from '../workers/lib/billing.js';
@@ -358,6 +360,20 @@ describe('isTerminalSubscriptionStatus', () => {
   it('clears the pointer only for canceled and incomplete_expired', () => {
     expect(STRIPE_SUBSCRIPTION_STATUSES.filter((status) => isTerminalSubscriptionStatus(status)))
       .toEqual(['incomplete_expired', 'canceled']);
+  });
+});
+
+describe('cancelsAtPeriodEnd', () => {
+  const items = { data: [{ current_period_end: 100 }] };
+  it.each([
+    [{ cancel_at_period_end: true, cancel_at: null }, true],
+    [{ cancel_at_period_end: false, cancel_at: null }, false],
+    [{ cancel_at_period_end: false, cancel_at: 100 }, true],
+    [{ cancel_at_period_end: false, cancel_at: 101 }, false],
+  ])('agrees with stripe-webhook on %j', (fields, expected) => {
+    const sub = { ...fields, items } as unknown as Stripe.Subscription;
+    expect(cancelsAtPeriodEnd(sub)).toBe(expected);
+    expect(webhookCancelsAtPeriodEnd({ ...fields, items })).toBe(expected);
   });
 });
 

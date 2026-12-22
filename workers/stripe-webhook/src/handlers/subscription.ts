@@ -2,7 +2,7 @@ import * as Sentry from '@sentry/cloudflare';
 import type { SubscriptionPeriod, SupabaseAdmin } from '../supabase';
 import type { HandlerResult, ApiKeyTier, StripeEvent } from '../../../lib/types';
 import { MS_PER_SECOND } from '../../../lib/constants';
-import { UNPAID_PLAN, isEntitled, isTerminalSubscriptionStatus, toBillingStatus } from '../../../lib/billing';
+import { UNPAID_PLAN, cancelsAtPeriodEnd, isEntitled, isTerminalSubscriptionStatus, toBillingStatus } from '../../../lib/billing';
 import { alert } from '../alert';
 import { SubscriptionSchema, type Subscription, type SubscriptionItem } from '../stripe-schemas';
 import type { SubscriptionReader } from '../stripe-api';
@@ -99,6 +99,7 @@ export async function writeSubscriptionState(
       priceId,
       subscription.status,
       subscriptionPeriod(firstItem),
+      cancelsAtPeriodEnd(subscription),
     );
     if (!upsertResult.ok) {
       return { ok: false, error: `Failed to upsert subscription: ${upsertResult.error}` };
@@ -219,6 +220,7 @@ export async function handleSubscriptionDeleted(
       firstItem.price.id,
       'canceled',
       subscriptionPeriod(firstItem),
+      cancelsAtPeriodEnd(subscription),
     );
     if (!upsertResult.ok) {
       return { ok: false, error: `Failed to mark subscription canceled: ${upsertResult.error}` };

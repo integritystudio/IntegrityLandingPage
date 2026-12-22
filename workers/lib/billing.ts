@@ -130,3 +130,23 @@ export const TERMINAL_SUBSCRIPTION_STATUSES = ['canceled', 'incomplete_expired']
 export function isTerminalSubscriptionStatus(status: string): boolean {
   return (TERMINAL_SUBSCRIPTION_STATUSES as readonly string[]).includes(status);
 }
+
+/** The parts of a Stripe subscription that say when it ends. Dates are epoch seconds. */
+interface SubscriptionEnd {
+  cancel_at_period_end?: boolean | null;
+  cancel_at?: number | null;
+  items?: { data: ReadonlyArray<{ current_period_end?: number }> };
+}
+
+/**
+ * Whether a subscription ends with its current period instead of renewing, or `undefined`
+ * when the payload does not say. Stripe expresses it two ways: `cancel_at_period_end`, or a
+ * `cancel_at` date with the flag left false. A date after the period's end is not this
+ * period's cancellation: the subscription renews at least once more first.
+ */
+export function cancelsAtPeriodEnd(subscription: SubscriptionEnd): boolean | undefined {
+  if (subscription.cancel_at_period_end) return true;
+  const periodEnd = subscription.items?.data[0]?.current_period_end;
+  if (subscription.cancel_at != null && periodEnd !== undefined && subscription.cancel_at <= periodEnd) return true;
+  return subscription.cancel_at_period_end ?? undefined;
+}

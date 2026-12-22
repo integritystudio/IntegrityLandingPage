@@ -88,6 +88,7 @@ const PERIOD_ITEM = {
 const SUBSCRIPTION_WITH_PERIOD = { ...VALID_SUBSCRIPTION, items: { data: [PERIOD_ITEM] } };
 
 
+
 // What both handlers do before any state is written, and how they fail. Only the upsert's
 // error text differs, so it is a column of the table, not a reason to write each test twice.
 describe.each([
@@ -185,6 +186,12 @@ describe('handleSubscriptionUpdated', () => {
       current_period_start: PERIOD_START_ISO,
       current_period_end: PERIOD_END_ISO,
     });
+  });
+
+  it.each([true, false])('writes cancel_at_period_end %s, so undoing a cancellation clears it', async (cancel) => {
+    const w = world();
+    expect(await handleSubscriptionUpdated(makeSubEvent({ ...SUBSCRIPTION_WITH_PERIOD, cancel_at_period_end: cancel }), w.db, MAPPED)).toEqual({ ok: true });
+    expect(subscriptionRow(w)).toMatchObject({ cancel_at_period_end: cancel });
   });
 
   it('skips the subscription upsert when items is absent', async () => {

@@ -18,6 +18,7 @@ interface SubscriptionUpsertRow extends Record<string, unknown> {
   status: string;
   current_period_start?: string;
   current_period_end?: string;
+  cancel_at_period_end?: boolean;
   created_at?: string;
   updated_at: string;
 }
@@ -134,6 +135,7 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
     stripePriceId: string | null,
     status: string,
     period?: SubscriptionPeriod,
+    cancelAtPeriodEnd?: boolean,
   ): Promise<VoidResult> {
     const now = new Date().toISOString();
     // Soft-delete prior active subscriptions with a different ID (free→paid upgrade path).
@@ -161,6 +163,9 @@ export function createSupabaseAdmin(supabaseUrl: string, serviceRoleKey: string)
         // Omitted rather than nulled when unknown: the upsert merges duplicates, so a
         // Checkout stub (no items yet) must not erase a period a later event wrote.
         ...(period ? { current_period_start: period.start, current_period_end: period.end } : {}),
+        // Nothing wrote this column before 2026-12-22, so it read false for a subscription
+        // that was about to end. Omitted when unknown, as the period is.
+        ...(cancelAtPeriodEnd !== undefined ? { cancel_at_period_end: cancelAtPeriodEnd } : {}),
         // UA05: omit created_at so the column keeps the first-insert value on conflict.
         // The column has `default now()`, so inserts always stamp it; the upsert's
         // merge-duplicates strategy only sets columns present in the body.
