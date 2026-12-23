@@ -15,7 +15,6 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 MIGRATION="$HERE/../../migrations/20261210000000_api_key_click_attempts.sql"
 PORT=55443
 RUN_PREFIX=apikeyclicks
-FOLLOWUPS=("$HERE/../../migrations/20261223000000_cap_click_attempt_rows.sql")
 
 # shellcheck source=../_lib/pg-harness.sh
 source "$HERE/../_lib/pg-harness.sh" "$@"

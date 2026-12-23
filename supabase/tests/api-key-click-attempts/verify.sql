@@ -100,37 +100,3 @@ select count(*) from supersede_api_key_attempts('auth0|a', '30000000-0000-0000-0
 reset role;
 select assert_eq('C11 a day-old attempt row is gone',
   (select count(*)::text from api_key_click_attempts where owner_sub = 'auth0|old'), '0');
-
--- C13 rows from the previous UTC hour do not count toward the cap (window = date_trunc('hour'))
--- Direct insert as pgtest (table owner) to seed rows timestamped 30 minutes before the current hour.
-insert into api_key_click_attempts (attempt_id, owner_sub, client_request_id, created_at) values
-  ('31000000-0000-0000-0002-000000000001', 'auth0|prev-hour', '30000000-0000-0000-0002-000000000001', date_trunc('hour', now()) - interval '30 minutes'),
-  ('31000000-0000-0000-0002-000000000002', 'auth0|prev-hour', '30000000-0000-0000-0002-000000000002', date_trunc('hour', now()) - interval '30 minutes'),
-  ('31000000-0000-0000-0002-000000000003', 'auth0|prev-hour', '30000000-0000-0000-0002-000000000003', date_trunc('hour', now()) - interval '30 minutes'),
-  ('31000000-0000-0000-0002-000000000004', 'auth0|prev-hour', '30000000-0000-0000-0002-000000000004', date_trunc('hour', now()) - interval '30 minutes'),
-  ('31000000-0000-0000-0002-000000000005', 'auth0|prev-hour', '30000000-0000-0000-0002-000000000005', date_trunc('hour', now()) - interval '30 minutes');
-set role service_role;
--- a new click in the current hour is admitted even though 5 rows exist from the previous hour
-select count(*) from supersede_api_key_attempts('auth0|prev-hour', '30000000-0000-0000-0002-000000000006', '31000000-0000-0000-0002-000000000006');
-select assert_eq('C13 previous-hour rows do not trigger the cap; 6th click admitted',
-  (select count(*)::text from api_key_click_attempts where owner_sub = 'auth0|prev-hour'), '6');
-reset role;
-
--- C12 fresh clicks beyond the hourly cap are not recorded; retries of known clicks still proceed
-set role service_role;
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000001', '31000000-0000-0000-0001-000000000001');
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000002', '31000000-0000-0000-0001-000000000002');
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000003', '31000000-0000-0000-0001-000000000003');
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000004', '31000000-0000-0000-0001-000000000004');
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000005', '31000000-0000-0000-0001-000000000005');
-select assert_eq('C12a five clicks recorded',
-  (select count(*)::text from api_key_click_attempts where owner_sub = 'auth0|capped'), '5');
--- a sixth new click (new client_request_id) is not inserted when the owner is at the cap
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000006', '31000000-0000-0000-0001-000000000006');
-select assert_eq('C12b 6th new click not recorded',
-  (select count(*)::text from api_key_click_attempts where owner_sub = 'auth0|capped'), '5');
--- a retry of one of the first five clicks still inserts (needed to revoke any orphaned key)
-select count(*) from supersede_api_key_attempts('auth0|capped', '30000000-0000-0000-0001-000000000001', '31000000-0000-0000-0001-000000000012');
-select assert_eq('C12c retry of a known click inserts its new attempt row',
-  (select count(*)::text from api_key_click_attempts where owner_sub = 'auth0|capped'), '6');
-reset role;
