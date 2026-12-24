@@ -1,40 +1,38 @@
--- Notify org owners when their judge key or active model changes (IKR11, 2026-12-23).
--- One pending notice is created for each active owner when a history row is inserted;
--- the api-provisioning-receiver's 5-minute cron claims and emails them.
+-- Tell an org's owners when its judge key or active model changes (env-settings IKR11).
 --
--- A notice at least 1 minute old lets a key-and-model save share one email.
--- A claimed-but-unsent notice is re-claimable after 30 minutes, so a send failure
--- retries without a manual release step.
+--   - org_judge_change_notices: one row per history row and owner, written by a trigger in the
+--     change's own transaction, so a change cannot commit without its notices nor leave one behind.
+--     Recipients are fixed at the change: removing an owner afterwards does not hide it from them.
+--   - claim_judge_change_notices: the api-provisioning-receiver's 5-minute cron calls it. It groups
+--     notices by org, actor and recipient, one email each, and stamps the group with a batch_id that
+--     a retry keeps, for the email provider's idempotency key.
+--   - mark_judge_change_notices_sent: records a delivered batch.
 --
--- Safe to re-apply: table created if absent, functions replaced, trigger dropped and added.
+-- Safe to re-apply: the table is created if absent, functions replaced, the trigger dropped and added.
 
 create table if not exists public.org_judge_change_notices (
-  id bigint generated always as identity primary key,
-  organization_id uuid not null references public.organizations(id) on delete cascade,
-  owner_id uuid not null references public.users(id) on delete cascade,
   history_id bigint not null references public.org_judge_config_history(id) on delete cascade,
-  created_at timestamptz not null default now(),
+  recipient uuid not null references public.users(id) on delete cascade,
+  batch_id uuid,
   claimed_at timestamptz,
-  -- "provider:model" from org_judge_configs at first claim time, or null when no active
-  -- judge is configured. Preserved on retry so a re-send says the same thing.
+  -- "provider:model" when the batch was first claimed, null for none: a retry says the same thing.
   active_judge text,
-  sent_at timestamptz
+  attempts smallint not null default 0,
+  sent_at timestamptz,
+  primary key (history_id, recipient)
 );
 
--- Covers both unclaimed (claimed_at IS NULL) and stale claimed (not yet sent) rows.
-create index if not exists org_judge_change_notices_pending_idx
-  on public.org_judge_change_notices (organization_id, created_at)
+create index if not exists org_judge_change_notices_unsent_idx
+  on public.org_judge_change_notices (batch_id)
   where sent_at is null;
 
 alter table public.org_judge_change_notices enable row level security;
-revoke all on table public.org_judge_change_notices from anon, authenticated;
-grant select, insert, update on table public.org_judge_change_notices to service_role;
+revoke all on table public.org_judge_change_notices from anon, authenticated, service_role;
+grant select on table public.org_judge_change_notices to service_role;
 
 comment on table public.org_judge_change_notices is
-  'One pending notice per owner per judge-config change. Created by trigger on org_judge_config_history; claimed and sent by the receiver''s cron. See IKR11.';
+  'One notice per owner per judge change. Written by a trigger on org_judge_config_history; claimed and marked sent only through claim_judge_change_notices and mark_judge_change_notices_sent.';
 
--- Trigger function: insert one pending notice for each active owner when a history row appears.
--- Runs in the same statement so a rolled-back change leaves no orphaned notices.
 create or replace function public.org_judge_config_history_add_notices()
 returns trigger
 language plpgsql
@@ -42,8 +40,8 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.org_judge_change_notices (organization_id, owner_id, history_id)
-  select new.organization_id, m.user_id, new.id
+  insert into public.org_judge_change_notices (history_id, recipient)
+  select new.id, m.user_id
   from public.organization_memberships m
   where m.organization_id = new.organization_id
     and m.role = 'owner'
@@ -59,72 +57,94 @@ create trigger org_judge_config_history_add_notices
   after insert on public.org_judge_config_history
   for each row execute function public.org_judge_config_history_add_notices();
 
--- claim_judge_change_notices: marks up to p_batch_size claimable notices, snapshots the
--- active judge (preserved on retry), and returns them joined with their history rows and org names.
--- Claimable = never claimed and at least 1 minute old, OR claimed but not sent for 30+ minutes.
-create or replace function public.claim_judge_change_notices(p_batch_size int default 50)
+-- Returns one row per change of each claimed batch, oldest change first. `is_last_attempt` tells the
+-- sender that a failure now is final. Addresses are read here, never copied into the table.
+create or replace function public.claim_judge_change_notices(p_max_batches int)
 returns table (
-  notice_id bigint,
+  batch_id uuid,
+  is_last_attempt boolean,
   organization_id uuid,
-  owner_id uuid,
-  history_id bigint,
+  organization_name text,
+  recipient_email text,
+  actor_email text,
   active_judge text,
   action text,
   provider text,
   model text,
-  actor uuid,
-  changed_at timestamptz,
-  org_name text
+  changed_at timestamptz
 )
-language sql
+language plpgsql
 security definer
 set search_path = ''
 as $$
-  with claimed as (
-    update public.org_judge_change_notices n
-    set
-      claimed_at = now(),
-      active_judge = coalesce(n.active_judge, (
-        select c.provider || ':' || c.model
-        from public.org_judge_configs c
-        where c.organization_id = n.organization_id
-        limit 1
-      ))
-    where n.id in (
-      select id from public.org_judge_change_notices
-      where sent_at is null
-        and (
-          (claimed_at is null and created_at < now() - interval '1 minute')
-          or (claimed_at is not null and claimed_at < now() - interval '30 minutes')
-        )
-      order by created_at
-      for update skip locked
-      limit p_batch_size
-    )
-    returning n.id, n.organization_id, n.owner_id, n.history_id, n.active_judge
+#variable_conflict use_column
+declare
+  -- A key and a model saved together are two changes; the wait puts them in one email.
+  settle constant interval := interval '1 minute';
+  -- A run that died before marking its batch sent holds it no longer than this.
+  claim_lapse constant interval := interval '10 minutes';
+  max_attempts constant smallint := 5;
+begin
+  -- Two overlapping runs would otherwise split a group between them.
+  perform pg_advisory_xact_lock(hashtext('claim_judge_change_notices'));
+
+  with due as materialized (
+    select h.organization_id as org, h.actor as who, n.recipient as owner, gen_random_uuid() as new_batch
+    from public.org_judge_change_notices n
+    join public.org_judge_config_history h on h.id = n.history_id
+    where n.batch_id is null
+    group by h.organization_id, h.actor, n.recipient
+    having min(h.changed_at) <= now() - settle
   )
-  select
-    c.id              as notice_id,
-    c.organization_id as organization_id,
-    c.owner_id        as owner_id,
-    c.history_id      as history_id,
-    c.active_judge    as active_judge,
-    h.action          as action,
-    h.provider        as provider,
-    h.model           as model,
-    h.actor           as actor,
-    h.changed_at      as changed_at,
-    o.name            as org_name
+  update public.org_judge_change_notices n
+  set batch_id = due.new_batch
+  from public.org_judge_config_history h, due
+  where h.id = n.history_id
+    and n.batch_id is null
+    and h.organization_id = due.org
+    and h.actor is not distinct from due.who
+    and n.recipient = due.owner;
+
+  return query
+  with claimable as materialized (
+    select n.batch_id as id
+    from public.org_judge_change_notices n
+    where n.batch_id is not null
+      and n.sent_at is null
+      and n.attempts < max_attempts
+      and (n.claimed_at is null or n.claimed_at < now() - claim_lapse)
+    group by n.batch_id
+    order by min(n.history_id)
+    limit p_max_batches
+  ), claimed as (
+    update public.org_judge_change_notices n
+    set claimed_at = now(),
+        attempts = n.attempts + 1,
+        active_judge = case when n.attempts > 0 then n.active_judge else (
+          select c.provider || ':' || c.model
+          from public.org_judge_config_history h
+          join public.org_judge_configs c on c.organization_id = h.organization_id
+          where h.id = n.history_id
+        ) end
+    from claimable
+    where n.batch_id = claimable.id
+    returning n.batch_id, n.history_id, n.recipient, n.active_judge, n.attempts
+  )
+  select c.batch_id, c.attempts >= max_attempts, h.organization_id, o.name::text, r.email::text, a.email::text,
+    c.active_judge, h.action, h.provider, h.model, h.changed_at
   from claimed c
   join public.org_judge_config_history h on h.id = c.history_id
-  left join public.organizations o on o.id = c.organization_id
+  join public.organizations o on o.id = h.organization_id
+  join public.users r on r.id = c.recipient
+  left join public.users a on a.id = h.actor
+  order by c.batch_id, h.id;
+end
 $$;
 
 revoke all on function public.claim_judge_change_notices(int) from public, anon, authenticated;
 grant execute on function public.claim_judge_change_notices(int) to service_role;
 
--- mark_judge_change_notices_sent: records successful delivery for a set of notice ids.
-create or replace function public.mark_judge_change_notices_sent(p_ids bigint[])
+create or replace function public.mark_judge_change_notices_sent(p_batch_id uuid)
 returns void
 language sql
 security definer
@@ -132,10 +152,9 @@ set search_path = ''
 as $$
   update public.org_judge_change_notices
   set sent_at = now()
-  where id = any(p_ids)
-    and claimed_at is not null
+  where batch_id = p_batch_id
     and sent_at is null
 $$;
 
-revoke all on function public.mark_judge_change_notices_sent(bigint[]) from public, anon, authenticated;
-grant execute on function public.mark_judge_change_notices_sent(bigint[]) to service_role;
+revoke all on function public.mark_judge_change_notices_sent(uuid) from public, anon, authenticated;
+grant execute on function public.mark_judge_change_notices_sent(uuid) to service_role;

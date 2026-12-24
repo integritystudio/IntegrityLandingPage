@@ -366,6 +366,27 @@ header, else the row's `updated_by`. The seed is `users-tier-derivation/`'s. Por
 | H9 | the service role reads and inserts only; no client role and not `judge_reader` reads it |
 | H10 | re-applying keeps every row |
 
+### `org-judge-change-notices/`
+
+Covers `migrations/20261223000000_org_judge_change_notices.sql` (env-settings IKR11): a notice per
+owner per judge change, and the two functions the receiver's cron calls. The seed is
+`users-tier-derivation/`'s, with owners and an admin added. Port 55473.
+
+| | assertion |
+|---|---|
+| N1 | history from before the migration makes no notice |
+| N2 | a rolled-back change leaves no notice |
+| N3 | each active owner is told, the one who made the change included; a suspended owner and an admin are not |
+| N4 | a change under a minute old is not claimed |
+| N5 | a key and a model saved together are one batch per owner, and the limit counts batches |
+| N6 | a claim holds for 10 minutes; the retry keeps its batch id and its active judge |
+| N7 | a batch marked sent is not claimed again |
+| N8 | each person's changes are a batch of their own, a change with no named person included |
+| N9 | an owner suspended after the change is still told |
+| N10 | the fifth attempt is marked last, and there is no sixth |
+| N11 | the service role claims, marks and reads but writes no row; client roles do nothing |
+| N12 | re-applying keeps every row, and a deleted org leaves none |
+
 ### `org-judge-key-rejections/`
 
 Covers `migrations/20261221030000_org_judge_key_rejections.sql`: `org_judge_keys.last_rejected_at`
