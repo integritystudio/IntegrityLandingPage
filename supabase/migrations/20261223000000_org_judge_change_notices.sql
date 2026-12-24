@@ -81,29 +81,28 @@ as $$
 declare
   -- A key and a model saved together are two changes; the wait puts them in one email.
   settle constant interval := interval '1 minute';
-  -- A run that died before marking its batch sent holds it no longer than this.
+  -- A run that died before marking its batch sent holds it no longer than this. Keep it longer than the
+  -- sender's longest run (its batches per run, two calls each, at the upstream timeout), or two runs send one batch.
   claim_lapse constant interval := interval '10 minutes';
   max_attempts constant smallint := 5;
 begin
   -- Two overlapping runs would otherwise split a group between them.
-  perform pg_advisory_xact_lock(hashtext('claim_judge_change_notices'));
+  perform pg_advisory_xact_lock(hashtextextended('claim_judge_change_notices', 0));
 
-  with due as materialized (
-    select h.organization_id as org, h.actor as who, n.recipient as owner, gen_random_uuid() as new_batch
+  with due as (
+    select array_agg(n.history_id) as history_ids, n.recipient, gen_random_uuid() as new_batch
     from public.org_judge_change_notices n
     join public.org_judge_config_history h on h.id = n.history_id
     where n.batch_id is null
+      and n.sent_at is null
     group by h.organization_id, h.actor, n.recipient
     having min(h.changed_at) <= now() - settle
   )
   update public.org_judge_change_notices n
   set batch_id = due.new_batch
-  from public.org_judge_config_history h, due
-  where h.id = n.history_id
-    and n.batch_id is null
-    and h.organization_id = due.org
-    and h.actor is not distinct from due.who
-    and n.recipient = due.owner;
+  from due
+  where n.recipient = due.recipient
+    and n.history_id = any(due.history_ids);
 
   return query
   with claimable as materialized (
@@ -128,9 +127,10 @@ begin
         ) end
     from claimable
     where n.batch_id = claimable.id
+      and n.sent_at is null
     returning n.batch_id, n.history_id, n.recipient, n.active_judge, n.attempts
   )
-  select c.batch_id, c.attempts >= max_attempts, h.organization_id, o.name::text, r.email::text, a.email::text,
+  select c.batch_id, c.attempts >= max_attempts, h.organization_id, o.name, r.email::text, a.email::text,
     c.active_judge, h.action, h.provider, h.model, h.changed_at
   from claimed c
   join public.org_judge_config_history h on h.id = c.history_id

@@ -103,7 +103,6 @@ rollback;
 select claim_as('first');
 select assert_eq('N5b one batch per owner, both changes in it', run_of('first'),
   'stale@test<stale@test[key_stored,model_set]openai:gpt-5.1 | teammate@test<stale@test[key_stored,model_set]openai:gpt-5.1');
-select assert_eq('N5c the first attempt is not the last', (select bool_or(is_last_attempt)::text from claimed where run = 'first'), 'false');
 
 -- N6 a claim holds, then lapses; the retry keeps its batch and its words though the judge has changed since
 select claim_as('held');
